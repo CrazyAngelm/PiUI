@@ -208,7 +208,8 @@ It builds in an Ubuntu 22.04 container (`tools/linux-build/Dockerfile`, the
 release job's base and glibc floor) from a separate Linux checkout on the WSL
 disk (`~/build/piui-linux`, which keeps the Linux `node_modules` and `target/`
 cache). It builds `HEAD` plus uncommitted changes to tracked files; untracked
-files are left out. The `.deb`, the AppImage and an
+files are left out. In a tree shared with other work in progress,
+`PIUI_LINUX_COMMITTED_ONLY=1` builds exactly the commit and ignores the changes. The `.deb`, the AppImage and an
 updated `SHA256SUMS.txt` land in `artifacts/` next to the Windows files.
 
 What keeps it fast, and what a slow Linux build means:

@@ -25,6 +25,10 @@
 #     about a minute instead of being built again.
 #   * Each phase prints its duration, and every container line its elapsed time.
 #
+# Work in progress: the build includes uncommitted changes to tracked files, which in a
+# tree shared with other sessions can be someone else's unfinished work.
+# PIUI_LINUX_COMMITTED_ONLY=1 builds exactly the commit and ignores them.
+#
 # Updates: the packages carry the updater (and the AppImage a signature) only when the
 # updater key pair is available, by default the one that signs the Windows releases
 # (~/.tauri/piui-updater.key on the Windows side). Then the app's About page shows the
@@ -77,10 +81,13 @@ if [ -n "$UPDATER_KEY_FILE" ]; then KEY_ID="$(sha256sum < "$UPDATER_KEY_FILE.pub
 # What the packages are made from: the commit, the uncommitted changes to tracked
 # files, the builder's Dockerfile and whether release signing is configured (its
 # values stay out of the hash). A secret never reaches the state file.
+uncommitted_changes() {
+  [ "${PIUI_LINUX_COMMITTED_ONLY:-}" = 1 ] || git -C "$REPO" diff --binary HEAD
+}
 build_state() {
   printf '%s %s %s %s\n' \
     "$(git -C "$REPO" rev-parse HEAD)" \
-    "$(git -C "$REPO" diff --binary HEAD | sha256sum | cut -c1-16)" \
+    "$(uncommitted_changes | sha256sum | cut -c1-16)" \
     "$DOCKERFILE_HASH" \
     "$(printf '%s|%s|%s|%s' "${PIUI_UPDATER_PUBKEY:-}" "${PIUI_UPDATER_ENDPOINT:-}" "${TAURI_SIGNING_PRIVATE_KEY:+signing}" "$KEY_ID" | sha256sum | cut -c1-8)"
 }
@@ -114,8 +121,8 @@ git -C "$CHECKOUT" fetch --quiet "$REPO" HEAD
 git -C "$CHECKOUT" checkout --quiet --force --detach FETCH_HEAD
 git -C "$CHECKOUT" clean -fdq
 echo "Building commit $(git -C "$CHECKOUT" rev-parse --short HEAD) in $CHECKOUT"
-if [ -n "$(git -C "$REPO" status --porcelain --untracked-files=no)" ]; then
-  git -C "$REPO" diff --binary HEAD | git -C "$CHECKOUT" apply --whitespace=nowarn
+if [ "${PIUI_LINUX_COMMITTED_ONLY:-}" != 1 ] && [ -n "$(git -C "$REPO" status --porcelain --untracked-files=no)" ]; then
+  uncommitted_changes | git -C "$CHECKOUT" apply --whitespace=nowarn
   echo "With the uncommitted changes to tracked files (untracked files are not included):"
   git -C "$CHECKOUT" status --short
 fi
