@@ -71,7 +71,6 @@
 <Dialog
   open={true}
   title={$t('New chat in a worktree')}
-  description={$t('The chat works in its own git worktree on a new branch, so your project folder stays as it is.')}
   onOpenChange={(open) => {
     if (!open) onClose();
   }}
@@ -102,9 +101,6 @@
       {#if preview.projectChanges}
         <p class="warn">{$t('Uncommitted changes in the project folder are not included: the worktree starts from the last commit.')}</p>
       {/if}
-      <p class="muted">
-        {$t('Nano Desktop creates the folder with git and runs no repository hooks. Removing the worktree later keeps the branch and its commits.')}
-      </p>
     {/if}
   </form>
   {#snippet footer()}

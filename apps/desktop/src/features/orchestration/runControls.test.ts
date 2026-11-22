@@ -25,7 +25,6 @@ describe('RunInspector optional controls', () => {
   it('renders cancel only for an actual running run when supplied', () => {
     const { body } = render(RunInspector, { props: { run: baseRun, onClose: () => {}, onCancelRun: () => {} } });
     expect(body).toContain('Cancel run');
-    expect(body).toContain('distinct from stopping an individual session turn');
   });
 
   it('offers retry only for an uncertain task, never a failed task', () => {

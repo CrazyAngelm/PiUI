@@ -93,7 +93,6 @@ test.describe('Settings → Harnesses → Connect', () => {
     const { row } = await openHarnesses(lab, page);
     await row('Codex').getByRole('button', { name: 'Connect' }).click();
     const dialog = page.getByRole('dialog', { name: 'Connect Codex' });
-    await expect(dialog.getByText('Codex signs in with its own tools. Nano Desktop never sees its credentials.')).toBeVisible();
     await expect(dialog.locator('code', { hasText: /^codex login$/ })).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Copy command' })).toBeVisible();
     await dialog.getByRole('button', { name: 'Open terminal' }).click();
@@ -153,7 +152,6 @@ test.describe('Settings → General and Shortcuts', () => {
     await lab.open();
     await lab.openSettings();
     await expect(page.getByRole('heading', { level: 2, name: 'General' })).toBeVisible();
-    await expect(page.getByText('Chats and prompts are never translated.', { exact: true })).toBeVisible();
     await expect(page.getByText('Compact fits more rows in lists and panels.')).toHaveCount(0);
     await expect(page.getByText('Interface language.')).toHaveCount(0);
   });

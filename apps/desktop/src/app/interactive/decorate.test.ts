@@ -183,7 +183,7 @@ describe('lazy interactive message decoration without DOM', () => {
     const host = lastHost();
     expect(await host.openLink!('https://example.com/a')).toBe(true);
     expect(writeText).toHaveBeenLastCalledWith('https://example.com/a');
-    expect(notify).toHaveBeenLastCalledWith('Link copied. Open it in your browser.');
+    expect(notify).toHaveBeenLastCalledWith('Link copied');
     expect(await host.openLink!('https://example.com/b')).toBe(true);
     expect(writeText).toHaveBeenLastCalledWith('https://example.com/b');
     // Neither the host nor the clipboard worked: the renderer reports the failure itself.

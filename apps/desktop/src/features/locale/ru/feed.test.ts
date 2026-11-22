@@ -16,9 +16,9 @@ function keys(): string[] {
 describe('Russian copy for the chat feed', () => {
   it('translates every phrase the feed components show', () => {
     const phrases = keys();
-    expect(phrases).toContain('Link copied. Open it in your browser.');
+    expect(phrases).toContain('Link copied');
     expect(phrases).toContain('Context compaction failed');
-    expect(phrases).toContain('This answer was shortened to keep the chat responsive.');
+    expect(phrases).toContain('This answer was shortened.');
     expect(phrases.filter((phrase) => translate(phrase, 'ru') === phrase)).toEqual([]);
   });
 

@@ -91,7 +91,7 @@
 
   {#if plugin.description}<p class="description">{plugin.description}</p>{/if}
   {#if plugin.source === 'development' && plugin.folder}
-    <p class="dev">{$t('Runs from {0}. Code changes load with Reload; permission changes need a new review.', [plugin.folder])}</p>
+    <p class="dev">{$t('Runs from {0}', [plugin.folder])}</p>
   {/if}
 
   {#if plugin.problems.length}
@@ -110,7 +110,7 @@
   {#if plugin.contributes.mcpServers?.length}
     <section class="mcp" aria-labelledby="plugin-mcp-{plugin.id}">
       <h4 id="plugin-mcp-{plugin.id}">{$t('MCP tool servers')}</h4>
-      <p class="muted">{$t('An offered server joins each new Claude Code, Hermes or ACP agent chat for that chat only; your harness settings are not changed. Codex, Pi, Prime Agent and pipeline runs never get it. It runs under the same Node.js limits as the backend.')}</p>
+      <p class="muted">{$t('Only new Claude Code, Hermes and ACP agent chats can take it.')}</p>
       <ul>
         {#each plugin.contributes.mcpServers as server (server.id)}
           <li>

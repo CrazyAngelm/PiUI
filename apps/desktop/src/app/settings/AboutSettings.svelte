@@ -3,7 +3,6 @@
   import Download from '@lucide/svelte/icons/download';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
-  import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import { language, t } from '../../features/locale/language';
   import { APP_UPDATE_ERROR_COPY, appUpdateHost, type AppUpdateClient } from '../../host-api/appUpdateClient';
@@ -131,18 +130,13 @@
         {#if offer.notes}
           <!-- Release notes are plain text from the feed, never HTML. -->
           <div class="notes">{offer.notes}</div>
-        {:else}
-          <p class="muted">{$t('This release has no notes.')}</p>
         {/if}
       </article>
     {/if}
 
     <div class="rows">
       <div class="row">
-        <div class="row__text">
-          <strong>{$t('Check for updates automatically')}</strong>
-          <small>{$t('When Nano Desktop starts and once a day. Nothing installs without your confirmation.')}</small>
-        </div>
+        <strong>{$t('Check for updates automatically')}</strong>
         <Switch
           label={$t('Check for updates automatically')}
           hideLabel
@@ -152,23 +146,17 @@
         />
       </div>
     </div>
-    <p class="muted small note">
-      <ShieldCheck size={14} />
-      <span>{$t('Nano Desktop installs an update only after its signature matches the key built into this version. Checks contact {0}.', [status.feedHost ?? ''])}</span>
-    </p>
   </section>
 {/if}
-
-<p class="muted small">{$t('Local-first: no telemetry. Harnesses talk to their own providers with their own credentials. The optional Nano account is used only once you sign in.')}</p>
 
 <Dialog
   bind:open={confirming}
   size="sm"
   title={$t('Install Nano Desktop {0}?', [offer?.version ?? ''])}
-  description={$t('Nano Desktop downloads the update and checks its signature. Then it stops running chats and pipeline steps as it does when you quit, installs the update and starts again.')}
+  description={$t('Running chats and pipeline steps stop, and Nano Desktop restarts.')}
   closeLabel={$t('Close')}
 >
-  <p class="muted">{$t('Finish or copy any message you are writing first. Interrupted pipeline steps can be reviewed in Runs after the restart.')}</p>
+  <p class="muted">{$t('Finish or copy any message you are writing first.')}</p>
   {#snippet footer()}
     <Button onclick={() => (confirming = false)}>{$t('Cancel')}</Button>
     <Button variant="primary" onclick={() => void confirmInstall()}>
@@ -203,14 +191,6 @@
   }
   .row + .row {
     border-top: 1px solid var(--piui-border-subtle);
-  }
-  .row__text {
-    display: grid;
-    gap: 2px;
-  }
-  .row__text small {
-    color: var(--piui-text-muted);
-    font-size: var(--piui-text-sm);
   }
   .updates {
     display: grid;
@@ -284,15 +264,6 @@
     display: flex;
     justify-content: flex-end;
     gap: var(--piui-space-2);
-  }
-  .note {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--piui-space-2);
-  }
-  .note :global(svg) {
-    flex: none;
-    margin-top: 2px;
   }
   .muted {
     color: var(--piui-text-muted);

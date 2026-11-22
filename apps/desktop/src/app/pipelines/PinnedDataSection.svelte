@@ -54,11 +54,7 @@
         {$t('Unpin')}
       </Button>
     </div>
-    <p class="hint">
-      {unused
-        ? $t('This step always runs, so its pinned data is never used. Unpin it.')
-        : $t('A run started with “Use pinned data” skips this step and passes this output to the next steps.')}
-    </p>
+    {#if unused}<p class="hint">{$t('This step always runs, so its pinned data is never used. Unpin it.')}</p>{/if}
     {#if open}
       <div class="body" id="pinned-body-{node.id}">
         {#if pinned.text !== undefined}

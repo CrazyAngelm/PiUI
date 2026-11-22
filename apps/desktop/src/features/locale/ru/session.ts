@@ -5,8 +5,7 @@
  */
 export const sessionRu: Readonly<Record<string, string>> = {
   // Chat header, menu, sidebar and delete dialog.
-  'Its worktree folder and branch stay on disk. Remove the worktree from the chat details first if you no longer need it.':
-    'Папка worktree и ветка останутся на диске. Если они больше не нужны, сначала удалите worktree в деталях чата.',
+  'Its worktree and branch stay on disk.': 'Его worktree и ветка останутся на диске.',
   'Review changes': 'Ревью изменений',
   'Continue in another harness…': 'Продолжить в другом агенте…',
   'in worktree {0}': 'в worktree {0}',
@@ -21,11 +20,8 @@ export const sessionRu: Readonly<Record<string, string>> = {
   Worktree: 'Worktree',
   'Could not read the changes': 'Не удалось прочитать изменения',
   'No git repository here': 'Здесь нет git-репозитория',
-  'The review shows changes for chats in a git project folder. This chat works in a folder without git.':
-    'Ревью показывает изменения для чатов в папке проекта с git. Этот чат работает в папке без git.',
   'Safe mode: the review is read-only.': 'Безопасный режим: ревью только для чтения.',
   'No changes': 'Изменений нет',
-  'The working folder matches the last commit.': 'Рабочая папка совпадает с последним коммитом.',
   'Changed files': 'Изменённые файлы',
   Staged: 'В индексе',
   Changes: 'Изменения',
@@ -54,17 +50,15 @@ export const sessionRu: Readonly<Record<string, string>> = {
   'Revert change {0}…': 'Откатить изменение {0}…',
   'Comment on change {0}…': 'Прокомментировать изменение {0}…',
   'Comment on line {0}': 'Прокомментировать строку {0}',
-  'Binary file, {0}. Nano Desktop shows no content for it.': 'Двоичный файл, {0}. Nano Desktop не показывает его содержимое.',
   'This change is too large to show here ({0}). Review it with git.':
     'Изменение слишком большое для показа здесь ({0}). Просмотрите его в git.',
-  'A symbolic link. Nano Desktop does not follow or move links.': 'Символическая ссылка. Nano Desktop не переходит по ссылкам и не перемещает их.',
+  'A symbolic link.': 'Символическая ссылка.',
   'A submodule. Manage it with git directly.': 'Подмодуль. Управляйте им напрямую через git.',
   'This file has a merge conflict. Resolve it with your tools or ask the agent.':
     'В файле конфликт слияния. Разрешите его своими инструментами или попросите агента.',
   'Moved to the Trash': 'Перемещено в корзину',
   'Changes reverted': 'Изменения откачены',
   'Added to your message': 'Добавлено в сообщение',
-  'Send it when you are ready.': 'Отправьте его, когда будете готовы.',
 
   // Revert confirmation.
   'Move {0} to the Trash?': 'Переместить {0} в корзину?',
@@ -73,8 +67,7 @@ export const sessionRu: Readonly<Record<string, string>> = {
   'The file leaves the project folder and goes to the system Trash, where you can restore it. It was never committed.':
     'Файл уйдёт из папки проекта в системную корзину, откуда его можно восстановить. Он ни разу не был закоммичен.',
   'These changes will be lost.': 'Эти изменения будут потеряны.',
-  'The file goes back to its staged version. Lines marked − come back; lines marked + are removed.':
-    'Файл вернётся к версии из индекса. Строки с «−» вернутся, строки с «+» будут удалены.',
+  'The file goes back to its staged version.': 'Файл вернётся к версии из индекса.',
   'Binary file, {0}.': 'Двоичный файл, {0}.',
   'Binary file: the working copy ({0}) is replaced by the staged version.':
     'Двоичный файл: рабочая копия ({0}) будет заменена версией из индекса.',
@@ -89,8 +82,6 @@ export const sessionRu: Readonly<Record<string, string>> = {
   '(empty line)': '(пустая строка)',
   'Note for the agent': 'Замечание для агента',
   'What should the agent do about this line?': 'Что агенту сделать с этой строкой?',
-  'The line and your note go into the message box. Nothing is sent until you send it.':
-    'Строка и ваше замечание попадут в поле сообщения. Ничего не отправится, пока вы не отправите сами.',
   'Add to message': 'Добавить в сообщение',
 
   // Worktree chats.
@@ -102,16 +93,12 @@ export const sessionRu: Readonly<Record<string, string>> = {
   'Continue in the same worktree': 'Продолжить в том же worktree',
   'New worktree…': 'Новый worktree…',
   'New chat in a worktree': 'Новый чат в worktree',
-  'The chat works in its own git worktree on a new branch, so your project folder stays as it is.':
-    'Чат работает в собственном git worktree на новой ветке, а папка проекта остаётся как есть.',
   'New branch': 'Новая ветка',
   'Checking the repository…': 'Проверяю репозиторий…',
   Folder: 'Папка',
   'Starts from': 'Начинается с',
   'Uncommitted changes in the project folder are not included: the worktree starts from the last commit.':
     'Незакоммиченные изменения папки проекта не переносятся: worktree начинается с последнего коммита.',
-  'Nano Desktop creates the folder with git and runs no repository hooks. Removing the worktree later keeps the branch and its commits.':
-    'Nano Desktop создаёт папку через git и не запускает хуки репозитория. При удалении worktree ветка и её коммиты сохранятся.',
   'Use this worktree': 'Использовать этот worktree',
   Branch: 'Ветка',
   'Copy branch name': 'Скопировать имя ветки',
@@ -120,19 +107,15 @@ export const sessionRu: Readonly<Record<string, string>> = {
   'Started from': 'Создан от',
   Removed: 'Удалён',
   Missing: 'Нет на месте',
-  'The worktree was removed. The branch stays; this chat stays readable.':
-    'Worktree удалён. Ветка сохранилась, история чата доступна для чтения.',
   'The worktree folder is missing. Remove the worktree to clean up.':
     'Папки worktree нет на месте. Удалите worktree, чтобы навести порядок.',
   'Remove worktree…': 'Удалить worktree…',
   'Remove this worktree?': 'Удалить этот worktree?',
   'Remove the worktree and lose its changes?': 'Удалить worktree и потерять его изменения?',
   'Nano Desktop deletes the worktree folder:': 'Nano Desktop удалит папку worktree:',
-  'The branch {0} stays with its commits. Chats that work in this worktree stop; their history stays readable.':
-    'Ветка {0} останется со своими коммитами. Чаты, работающие в этом worktree, остановятся; их история останется доступной.',
+  'The branch {0} stays with its commits. Chats that work in this worktree stop.': 'Ветка {0} останется со своими коммитами. Чаты, работающие в этом worktree, остановятся.',
   'This worktree has {0} uncommitted changes.': 'В worktree незакоммиченных изменений: {0}.',
-  'Removing it deletes them for good. They do not go to the Trash. Commit them on the branch first if you want to keep them.':
-    'Удаление сотрёт их навсегда, в корзину они не попадут. Если хотите их сохранить, сначала закоммитьте их в ветку.',
+  'Removing it deletes them for good, not to the Trash.': 'Удаление сотрёт их навсегда, в корзину они не попадут.',
   'Changes that will be lost': 'Изменения, которые будут потеряны',
   'I understand that these {0} changes will be lost': 'Я понимаю, что эти изменения ({0}) будут потеряны',
   'Remove worktree': 'Удалить worktree',
@@ -142,15 +125,11 @@ export const sessionRu: Readonly<Record<string, string>> = {
 
   // Where a chat came from.
   'Continued from': 'Продолжение чата',
-  'This chat continues that one. Its history was not copied or converted.':
-    'Этот чат продолжает тот. Его история не копировалась и не конвертировалась.',
   'A chat that is no longer in Nano Desktop.': 'Чат, которого больше нет в Nano Desktop.',
-  'Started in the Pi terminal app. Nano Desktop continues the same session file.':
-    'Начат в терминальном Pi. Nano Desktop продолжает тот же файл сессии.',
+  'Started in the Pi terminal app.': 'Начат в терминальном Pi.',
 
   // Continue in another harness.
-  'Continuing "{0}" from {1}. Pick a harness and model, edit the message, then send it. The new chat links back; the original stays as it is.':
-    'Продолжение «{0}» из {1}. Выберите агента и модель, отредактируйте сообщение и отправьте его. Новый чат будет ссылаться на исходный, а исходный не изменится.',
+  'Continuing "{0}" from {1}.': 'Продолжение «{0}» из {1}.',
   'I am continuing work from a {0} chat, "{1}".': 'Я продолжаю работу из чата {0} «{1}».',
   'The last request there was:': 'Последний запрос там был таким:',
   'The last answer began:': 'Последний ответ начинался так:',
@@ -161,11 +140,8 @@ export const sessionRu: Readonly<Record<string, string>> = {
   // Continue a terminal Pi session.
   'Continue in Nano Desktop': 'Продолжить в Nano Desktop',
   'Continue this session in Nano Desktop?': 'Продолжить эту сессию в Nano Desktop?',
-  'Nano Desktop opens the same session file with Pi and adds this chat to the sidebar. It never rewrites the file; Pi appends new turns to it.':
-    'Nano Desktop откроет тот же файл сессии через Pi и добавит чат в боковую панель. Nano Desktop никогда не переписывает файл; новые ходы дописывает сам Pi.',
+  'Nano Desktop opens the same session file with Pi.': 'Nano Desktop откроет тот же файл сессии через Pi.',
   'Close it in the Pi terminal app first.': 'Сначала закройте её в терминальном Pi.',
-  'The terminal and Nano Desktop must not write to one session at the same time.':
-    'Терминал и Nano Desktop не должны одновременно писать в одну сессию.',
 
   // Session tool refusals (host-api/sessionToolErrors.ts).
   'Safe mode is on: Nano Desktop does not change files, git or chats.':
@@ -234,11 +210,8 @@ export const sessionRu: Readonly<Record<string, string>> = {
   // Settings → Worktrees and orphan worktrees.
   Worktrees: 'Worktree',
   'Manage worktrees': 'Управление worktree',
-  'Folders Nano Desktop created for worktree chats. Deleting a chat keeps its worktree; remove one here when no chat uses it any more. Branches are never deleted.':
-    'Папки, которые Nano Desktop создал для чатов в worktree. При удалении чата его worktree остаётся; удалите его здесь, когда ни один чат им больше не пользуется. Ветки никогда не удаляются.',
   'Safe mode: worktrees are listed, but none can be removed.': 'Безопасный режим: worktree показаны, но удалить их нельзя.',
   'No worktrees': 'Нет worktree',
-  'Worktrees you create for new chats appear here.': 'Здесь появятся worktree, созданные для новых чатов.',
   'Worktrees without a chat: {0}': 'Worktree без чатов: {0}',
   'No chat': 'Нет чата',
   'Folder missing': 'Папки нет',
@@ -249,8 +222,6 @@ export const sessionRu: Readonly<Record<string, string>> = {
   'Remove worktree {0}…': 'Удалить worktree {0}…',
   'Remove…': 'Удалить…',
   'The worktree folder is already gone. Nano Desktop forgets it:': 'Папки worktree уже нет. Nano Desktop забудет её:',
-  'The branch {0} stays with its commits. No chat works in this worktree any more.':
-    'Ветка {0} остаётся со своими коммитами. Ни один чат больше не работает в этом worktree.',
   '{0} more changes are not listed.': 'Ещё изменений не показано: {0}.',
   'This worktree is no longer managed by Nano Desktop.': 'Nano Desktop больше не управляет этим worktree.',
   "A chat still works in this worktree. Remove it from that chat's details.":

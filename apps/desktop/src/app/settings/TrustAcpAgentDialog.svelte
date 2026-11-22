@@ -24,7 +24,6 @@
 <Dialog
   bind:open
   title={$t('Trust {0}?', [agent.descriptor.displayName])}
-  description={$t('Nano Desktop will start exactly this command, without a shell. Review it before you trust it.')}
   size="lg"
   closeLabel={$t('Close')}
 >

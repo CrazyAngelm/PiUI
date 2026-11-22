@@ -146,9 +146,6 @@
 
     {#if runFinished(run)}
       <footer>
-        {#if run.status === 'succeeded' && !entry.consumed}
-          <span class="hint">{$t('Your next message hands this result to the chat’s agent.')}</span>
-        {/if}
         <span class="spacer"></span>
         {#if answer}
           <IconButton size="sm" label={$t('Copy answer')} onclick={() => void copy()}><Copy /></IconButton>
@@ -201,7 +198,6 @@
     white-space: nowrap;
   }
   .count,
-  .hint,
   .muted,
   .answer__from {
     color: var(--piui-text-muted);

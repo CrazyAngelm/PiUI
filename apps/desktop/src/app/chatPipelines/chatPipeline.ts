@@ -30,8 +30,8 @@ export function acceptsChat(inputs: readonly PipelineInput[] | undefined): boole
 }
 
 /** The declared `message` input a pipeline gets when it starts accepting chat messages. */
-export function chatMessageInput(label: string, description: string): PipelineInput {
-  return { name: CHAT_INPUT, label, kind: 'long-text', required: true, description };
+export function chatMessageInput(label: string): PipelineInput {
+  return { name: CHAT_INPUT, label, kind: 'long-text', required: true };
 }
 
 /** Adds the chat input first; an existing `message` input is kept as it is. */

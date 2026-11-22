@@ -82,7 +82,7 @@ export function interactiveDecoration(options: InteractiveDecorationOptions): In
           catch { handled = false; }
           if (handled) return true;
           const copied = (await host.copy?.(url)) === true;
-          if (copied) options.notify?.(get(t)('Link copied. Open it in your browser.'));
+          if (copied) options.notify?.(get(t)('Link copied'));
           return copied;
         },
       }),

@@ -106,7 +106,6 @@
 <Dialog
   bind:open
   title={$t('Connect {0}', [name])}
-  description={guide.kind === 'nano' ? undefined : $t('{0} signs in with its own tools. Nano Desktop never sees its credentials.', [name])}
   closeLabel={$t('Close')}
 >
   {#if safeMode}

@@ -13,11 +13,6 @@ export const triggersRu: Readonly<Record<string, string>> = {
   'When {0} changes': 'Когда меняется {0}',
   '{0}, Nano Desktop starts {1}.': '{0}, Nano Desktop запустит «{1}».',
   'Nano Desktop starts {0} {1} s after matching files stop changing.': 'Nano Desktop запустит «{0}» через {1} с после того, как подходящие файлы перестанут меняться.',
-  'Ignored: {0}': 'Не учитываются: {0}',
-  'Changes made while its own run works are ignored. .git, node_modules, target and dist are never watched.':
-    'Изменения во время её собственного запуска не учитываются. За .git, node_modules, target и dist Nano Desktop не следит.',
-  'At most one run every {0} s. A chain of automations stops after {1} automatic runs.':
-    'Не чаще одного запуска в {0} с. Цепочка автоматизаций останавливается после {1} автоматических запусков.',
   'Skipped: Nano Desktop was closed or paused': 'Пропущено: Nano Desktop был закрыт или на паузе',
   'Skipped: too many chained automations': 'Пропущено: слишком длинная цепочка автоматизаций',
   'Skipped: ran moments ago': 'Пропущено: запуск был только что',
@@ -42,20 +37,13 @@ export const triggersRu: Readonly<Record<string, string>> = {
   'Wait between {0} and {1} seconds.': 'Ожидание — от {0} до {1} секунд.',
 
   // Automations list
-  'Start saved pipelines on a schedule or after an event. They run while Nano Desktop is open or in the tray.':
-    'Запускайте сохранённые конвейеры по расписанию или после события. Они работают, пока Nano Desktop открыт или в трее.',
   'Pause all': 'Приостановить все',
-  'All automations are paused. Nothing starts until you resume them.': 'Все автоматизации на паузе. Ничего не запустится, пока вы их не возобновите.',
+  'All automations are paused.': 'Все автоматизации на паузе.',
   'Resume automations': 'Возобновить автоматизации',
-  'Run a pipeline every morning, when another pipeline finishes or when project files change.':
-    'Запускайте конвейер каждое утро, после завершения другого конвейера или при изменении файлов проекта.',
   'Watching project files': 'Следит за файлами проекта',
   'Waiting for {0} to finish': 'Ждёт завершения «{0}»',
-  'Turn it on to react to events.': 'Включите, чтобы реагировать на события.',
 
   // Automation dialog
-  'Runs a saved pipeline on a schedule or after an event while Nano Desktop is open or in the tray.':
-    'Запускает сохранённый конвейер по расписанию или после события, пока Nano Desktop открыт или в трее.',
   'Pipeline to run': 'Какой конвейер запускать',
   'On a schedule': 'По расписанию',
   'After an event': 'После события',
@@ -66,18 +54,12 @@ export const triggersRu: Readonly<Record<string, string>> = {
   Succeeds: 'завершится успешно',
   Fails: 'завершится с ошибкой',
   'Is stopped': 'будет остановлен',
-  'This automation starts the pipeline it waits for, so each run can start the next one. The chain stops after 3 automatic runs.':
-    'Эта автоматизация запускает тот же конвейер, которого ждёт, поэтому каждый запуск может начать следующий. Цепочка остановится после 3 автоматических запусков.',
+  'Each run starts the next one, up to 3 automatic runs in a row.': 'Каждый запуск запускает следующий, но не более 3 автоматических запусков подряд.',
   'Files to watch': 'За какими файлами следить',
-  'One pattern per line, relative to the project folder. src/**/*.ts matches TypeScript files under src; *.md matches Markdown files in any folder.':
-    'По одному шаблону на строку, относительно папки проекта. src/**/*.ts — файлы TypeScript в src; *.md — файлы Markdown в любой папке.',
   Ignore: 'Не учитывать',
   'Wait until files are quiet for': 'Ждать, пока файлы не меняются',
-  '2 to 3600 seconds. Changes during the wait start one run together.': 'От 2 до 3600 секунд. Все изменения за это время дают один запуск.',
   seconds: 'секунд',
   'If Nano Desktop was closed or paused at that time': 'Если Nano Desktop был закрыт или на паузе в это время',
-  'Automations run only while Nano Desktop is open or in the tray; they do not wake the computer. Each run uses your harness subscriptions like a manual run.':
-    'Автоматизации работают, только пока Nano Desktop открыт или в трее; компьютер они не будят. Каждый запуск расходует подписки агентов, как ручной запуск.',
   'the pipeline': 'конвейер',
 
   // Run trigger label
@@ -96,32 +78,20 @@ export const triggersRu: Readonly<Record<string, string>> = {
   'This project folder is missing.': 'Папка этого проекта не найдена.',
   'Trust this folder from the sidebar to run its pipelines.': 'Отметьте папку как доверенную в боковой панели, чтобы запускать её конвейеры.',
   'Run started: {0}': 'Запуск начат: {0}',
-  'Follow it in Runs. This chat is not changed.': 'Следите за ним в разделе «Запуски». Этот чат не меняется.',
-  'Starts a saved pipeline of {0}. The run appears in Runs; the chat is not changed.':
-    'Запускает сохранённый конвейер проекта {0}. Запуск появится в разделе «Запуски»; чат не меняется.',
   'This project has no saved pipelines yet. Build one in Pipelines first.':
     'В этом проекте пока нет сохранённых конвейеров. Сначала создайте конвейер в разделе «Конвейеры».',
   'Saved pipelines': 'Сохранённые конвейеры',
-  'This pipeline asks for inputs on the next step.': 'На следующем шаге конвейер попросит входные данные.',
   'Next…': 'Далее…',
   'This pipeline is no longer saved. Choose another one.': 'Этот конвейер больше не сохранён. Выберите другой.',
 
   // Background mode
   Background: 'Фоновый режим',
-  'Automations keep running while Nano Desktop is in the tray. Scheduled runs can use your paid plans.':
-    'Автоматизации продолжают работать, пока Nano Desktop в трее. Запуски по расписанию могут расходовать ваши платные тарифы.',
   'Safe mode keeps background settings read-only.': 'В безопасном режиме настройки фонового режима доступны только для чтения.',
   'Keep running in the tray when the window is closed': 'Оставаться в трее после закрытия окна',
-  'Closing the window hides Nano Desktop in the tray. Quit from the tray menu stops Nano Desktop and every agent it started.':
-    'Закрытие окна сворачивает Nano Desktop в трей. «Выйти» в меню трея останавливает Nano Desktop и всех запущенных им агентов.',
   'Start Nano Desktop when I sign in to Windows': 'Запускать Nano Desktop при входе в Windows',
   'Start Nano Desktop when I sign in': 'Запускать Nano Desktop при входе в систему',
   'Not available in this build.': 'Недоступно в этой сборке.',
-  'Nano Desktop starts in the tray when the option above is on; otherwise it opens its window.':
-    'Если включён параметр выше, Nano Desktop запустится в трее; иначе откроется окно.',
   'Pause all automations': 'Приостановить все автоматизации',
-  'Nothing starts on a schedule or after an event until you resume. Runs already working continue.':
-    'Ничего не запускается по расписанию или после событий, пока вы не возобновите. Уже идущие запуски продолжаются.',
   'This change could not be applied. Nothing was changed.': 'Не удалось применить изменение. Ничего не изменено.',
   'This option is not available on this computer right now.': 'Сейчас этот параметр недоступен на этом компьютере.',
   'The setting could not be saved. Nothing was changed.': 'Не удалось сохранить настройку. Ничего не изменено.',

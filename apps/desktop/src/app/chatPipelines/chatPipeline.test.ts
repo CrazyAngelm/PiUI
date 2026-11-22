@@ -28,7 +28,7 @@ const task = (stepId: string, status: TaskRecord['status']): TaskRecord => ({ st
 const run = (steps: PipelineStep[], tasks: TaskRecord[]) =>
   ({ definition: { pipeline: { id: 'p', name: 'P', steps } }, tasks }) as unknown as Pick<OrchestrationRunV6, 'definition' | 'tasks'>;
 
-const message = chatMessageInput('Message', 'The chat message');
+const message = chatMessageInput('Message');
 const topic: PipelineInput = { name: 'topic', label: 'Topic', kind: 'text', required: true };
 
 describe('chat inputs', () => {

@@ -348,9 +348,9 @@
             </div>
           {:else if !entries.length}
             {#if shown === 'running'}
-              <EmptyState size="sm" title={$t('Working on it')} description={$t('The result appears here when the step finishes.')} />
+              <EmptyState size="sm" title={$t('Working on it')} />
             {:else if shown === 'ready' || shown === 'onCall'}
-              <EmptyState size="sm" title={$t('Not started yet')} description={shown === 'onCall' ? $t('This agent runs only when another agent calls it.') : $t('It starts when the steps before it finish.')} />
+              <EmptyState size="sm" title={$t('Not started yet')} description={shown === 'onCall' ? $t('This agent runs only when another agent calls it.') : undefined} />
             {:else if sessionId && !snapshot}
               <div class="loading"><Spinner size={14} /> {$t('Loading the agent’s history…')}</div>
             {:else}
@@ -420,8 +420,6 @@
             <h3>{llm ? $t('Prompt') : $t('Task')}</h3>
             {#if view.step.instructions}
               <MarkdownContent source={view.step.instructions} compact={true} />
-            {:else}
-              <p class="muted">{$t('No task text; the agent works from its role instructions.')}</p>
             {/if}
           </section>
           {/if}
@@ -458,7 +456,7 @@
   </Tabs>
 </aside>
 
-<Dialog bind:open={confirmRepeat} title={$t('Run again from this step?')} description={$t('The step and every step after it start over. Earlier results stay in the attempt history.')} size="sm">
+<Dialog bind:open={confirmRepeat} title={$t('Run again from this step?')} description={$t('The step and every step after it start over.')} size="sm">
   {#snippet footer()}
     <Button variant="ghost" onclick={() => (confirmRepeat = false)}>{$t('Keep results')}</Button>
     <Button
@@ -472,7 +470,7 @@
 </Dialog>
 
 <Dialog bind:open={confirmRetry} title={$t('Retry this step?')} size="sm">
-  <p class="dialog-text">{$t('A retry starts a new attempt; it does not automatically replay the prior attempt. Native side effects may already exist. Check the native session before retrying.')}</p>
+  <p class="dialog-text">{$t('The earlier attempt may already have made changes, so check the native session before retrying.')}</p>
   {#snippet footer()}
     {#if view.sessionId}<Button variant="ghost" onclick={() => view.sessionId && onOpenSession(view.sessionId)}>{$t('Check native session')}</Button>{/if}
     <Button
@@ -489,17 +487,17 @@
   bind:open={reconcileOpen}
   title={$t('Record what happened')}
   description={subpipeline
-    ? $t('Nano Desktop could not confirm how the sub-pipeline ended. Check its child run, then record an operator assertion. It reconciles the journal only.')
+    ? $t('Nano Desktop could not confirm how the sub-pipeline ended. Check its child run, then record an operator assertion.')
     : pluginNode
-    ? $t('Nano Desktop could not confirm how the plugin node ended. Check what it changed, then record an operator assertion. It reconciles the journal only.')
+    ? $t('Nano Desktop could not confirm how the plugin node ended. Check what it changed, then record an operator assertion.')
     : script
-    ? $t('Nano Desktop could not confirm how the script ended. Check its effects in the project folder, then record an operator assertion. It reconciles the journal only.')
-    : $t('After checking the linked native session, record an operator assertion. It reconciles the journal only.')}
+    ? $t('Nano Desktop could not confirm how the script ended. Check its effects in the project folder, then record an operator assertion.')
+    : $t('After checking the linked native session, record an operator assertion.')}
   size="md"
 >
   <div class="choices" role="radiogroup" aria-label={$t('Outcome')}>
     {#each [
-      { value: 'succeeded', label: 'The step succeeded', note: 'Recording succeeded can unblock dependent tasks. It does not prove native completion.', disabled: !canRecordSucceeded(view.step) },
+      { value: 'succeeded', label: 'The step succeeded', note: 'Recording succeeded can unblock dependent tasks.', disabled: !canRecordSucceeded(view.step) },
       { value: 'failed', label: 'The step failed', note: 'Dependent steps will not start.', disabled: false },
       { value: 'cancelled', label: 'The step was cancelled', note: 'Recording cancelled does not stop a native process.', disabled: false },
     ] as const as choice (choice.value)}

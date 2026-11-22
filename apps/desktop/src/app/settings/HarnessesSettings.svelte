@@ -264,7 +264,7 @@
     error={dialogError}
     onConfirm={() => void decide(() => store.remove(removing.agent))}
   >
-    <p>{$t('Nano Desktop forgets this descriptor and your decisions about it. Chats with this agent keep their history but cannot start until you add it again.')}</p>
+    <p>{$t('Chats with this agent keep their history but cannot start until you add it again.')}</p>
   </AcpConfirmDialog>
 {/if}
 

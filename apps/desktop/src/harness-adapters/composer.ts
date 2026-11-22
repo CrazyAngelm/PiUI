@@ -9,31 +9,26 @@ import type { ComposerSupport } from './types';
 export const COMPOSER_SUPPORT: Readonly<Record<Harness, ComposerSupport>> = {
   codex: {
     images: 'native',
-    imagesNote: 'Codex sends images to models that accept image input.',
     nativeCommands: false,
     skillMentions: true,
   },
   'claude-code': {
     images: 'native',
-    imagesNote: 'Claude Code receives images as image content.',
     nativeCommands: true,
     skillMentions: false,
   },
   pi: {
     images: 'native',
-    imagesNote: 'Pi sends images to models that declare image input.',
     nativeCommands: true,
     skillMentions: false,
   },
   nano: {
     images: 'native',
-    imagesNote: 'Nano sends images to modes that accept image input.',
     nativeCommands: true,
     skillMentions: false,
   },
   hermes: {
     images: 'native',
-    imagesNote: 'Hermes receives images when its ACP agent declares image input.',
     nativeCommands: true,
     skillMentions: false,
   },
@@ -45,10 +40,13 @@ export const COMPOSER_SUPPORT: Readonly<Record<Harness, ComposerSupport>> = {
   },
 };
 
+/** Why a harness without image input has no attach button. */
+export const TEXT_ONLY_REASON = 'This harness does not accept images in Nano Desktop.';
+
 /** A harness without a composer declaration takes text only. */
 export const TEXT_ONLY_COMPOSER: ComposerSupport = {
   images: 'none',
-  imagesNote: 'This harness does not accept images in Nano Desktop.',
+  imagesNote: TEXT_ONLY_REASON,
   nativeCommands: false,
   skillMentions: false,
 };
@@ -78,7 +76,7 @@ export interface ImageSupport {
  */
 export function imageSupport(harness: string, live: boolean | undefined): ImageSupport {
   const support = composerSupport(harness);
-  if (support.images === 'none') return { supported: false, reason: support.imagesNote };
+  if (support.images === 'none') return { supported: false, reason: support.imagesNote ?? TEXT_ONLY_REASON };
   if (live === false) return { supported: false, reason: MODEL_WITHOUT_IMAGES };
   return { supported: true };
 }

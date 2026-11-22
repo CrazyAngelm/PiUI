@@ -12,7 +12,7 @@ export const linksRu: Readonly<Record<string, string>> = {
   'No chats to link': 'Нет чатов для связи',
   'Linked to {0}': 'Связан с чатом «{0}»',
   'Sent to {0}': 'Отправлено в чат «{0}»',
-  'Queued for {0}. It is delivered when that chat can take it.': 'Поставлено в очередь для чата «{0}». Оно будет доставлено, когда чат сможет его принять.',
+  'Queued for {0}.': 'Поставлено в очередь для чата «{0}».',
   'That chat is no longer linked. Choose another chat.': 'Этот чат больше не связан. Выберите другой чат.',
   'Choose a chat': 'Выберите чат',
   '{0} waiting': 'Ожидают: {0}',

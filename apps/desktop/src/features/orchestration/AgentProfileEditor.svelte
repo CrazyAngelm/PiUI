@@ -53,6 +53,7 @@
 
   $: configuration = harnessConfiguration(draft.harness);
   $: disabled = busy || readOnly;
+  $: permissionNote = permissionDescription(draft.permissionMode);
   $: dirty = fingerprint(draft) !== baseline;
   $: spawnOptions = spawnProfileOptions(profiles, draft.id);
   $: primeStrictPermission = draft.harness === 'prime-agent' && (draft.permissionMode === 'read-only' || draft.permissionMode === 'workspace-write');
@@ -124,12 +125,12 @@
     }
   }
 
-  function permissionDescription(mode: PermissionMode): string {
+  function permissionDescription(mode: PermissionMode): string | undefined {
     switch (mode) {
-      case 'native': return 'Preserves the selected harness policy. This makes no extra OS isolation guarantee.';
+      case 'native': return undefined;
       case 'read-only': return 'Requested strict policy. Its enforcement is not verified by this editor.';
       case 'workspace-write': return 'Requested strict policy. Its enforcement is not verified by this editor.';
-      case 'full-access': return 'Explicit native policy bypass where supported. It does not grant project trust or create a sandbox.';
+      case 'full-access': return 'Bypasses the agent permission checks where supported. This is not a sandbox.';
     }
   }
 </script>
@@ -222,11 +223,10 @@
       <select id="profile-permission" value={draft.permissionMode} onchange={(event) => { const permissionMode = event.currentTarget.value as PermissionMode; updateDraft({ permissionMode, ...(!['read-only', 'workspace-write'].includes(permissionMode) ? { networkAccess: false } : {}) }); }} disabled={disabled}>
         <option value="native">{$t('Native permissions')}</option><option value="read-only">{$t('Read-only')}</option><option value="workspace-write">{$t('Workspace write')}</option><option value="full-access">{$t('Full access')}</option>
       </select>
-      <p class="field-note">{$t(permissionDescription(draft.permissionMode))}</p>
+      {#if permissionNote}<p class="field-note">{$t(permissionNote)}</p>{/if}
       {#if primeStrictPermission}<p class="rule-warning">{$t('Prime Agent rejects this strict permission mode. Choose a supported mode to launch.')}</p>{/if}
       {#if configuration.networkAccess}
         <label class="mandatory"><input type="checkbox" checked={draft.networkAccess} onchange={(event) => updateDraft({ networkAccess: event.currentTarget.checked })} disabled={disabled || !['read-only', 'workspace-write'].includes(draft.permissionMode)} /> {$t('Allow network access')}</label>
-        <p class="field-note">{$t('Grants this Codex profile native outbound network access. It is disabled by default.')}</p>
       {/if}
 
     <ResourcePicker profile={{ id: draft.id, name: draft.name, harness: draft.harness, model: draft.model, permissionMode: draft.permissionMode, instructions: draft.instructions, allowedSpawnProfileIds: draft.allowedSpawnProfileIds, toolPolicy: { rules: draft.toolRules }, resourceRules: draft.resourceRules }} items={nativeCatalog?.resources.items ?? []} loading={catalogLoading} {disabled} onchange={(patch) => updateDraft({ ...(patch.toolPolicy ? { toolRules: [...patch.toolPolicy.rules] } : {}), ...(patch.resourceRules ? { resourceRules: [...patch.resourceRules] } : {}) })} />

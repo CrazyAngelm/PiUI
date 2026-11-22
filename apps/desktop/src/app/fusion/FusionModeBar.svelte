@@ -37,8 +37,8 @@
       label={$t('Chat type')}
       size="sm"
       options={[
-        { value: 'chat', label: $t('Chat'), icon: MessageSquare, title: $t('One agent answers you') },
-        { value: 'fusion', label: $t('Fusion'), icon: Swords, disabled, title: $t('A lead agent and a sidekick work as a pair') },
+        { value: 'chat', label: $t('Chat'), icon: MessageSquare },
+        { value: 'fusion', label: $t('Fusion'), icon: Swords, disabled },
       ]}
       onValueChange={(value) => (active = value === 'fusion')}
     />

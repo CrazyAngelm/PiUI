@@ -5,30 +5,24 @@ export const nanoRu: Readonly<Record<string, string>> = {
   // Settings → Nano account
   'Nano account': 'Аккаунт Nano',
   'Development server': 'Сервер разработки',
-  'Sign in to use Nano models, dictation and your cloud agent. Only account requests, the messages of Nano chats and the audio you dictate leave this computer; your history stays here.':
-    'Войдите, чтобы пользоваться моделями Nano, диктовкой и облачным агентом. С компьютера уходят только запросы аккаунта, сообщения чатов Nano и надиктованный звук; история остаётся здесь.',
   'Sign in': 'Войти',
   'Create account': 'Создать аккаунт',
   'Finish signing in in your browser.': 'Завершите вход в браузере.',
-  'Your sign-in ended. Sign in again to keep using Nano; your local chats stay on this computer.':
-    'Вход закончился. Войдите снова, чтобы пользоваться Nano; локальные чаты останутся на этом компьютере.',
+  'Your sign-in ended.': 'Вход закончился.',
   'Sign in again': 'Войти снова',
   'Offline': 'Нет связи',
-  'Nano could not be reached. You stay signed in; try again when you are online.':
-    'Не удалось связаться с Nano. Вы остаётесь в аккаунте; попробуйте снова, когда появится сеть.',
+  'Nano could not be reached.': 'Не удалось связаться с Nano.',
   'Plan': 'Тариф',
   'Renews {0}': 'Продлевается {0}',
   'Credits': 'Кредиты',
   '{0} credits left': 'Осталось кредитов: {0}',
   '{0} of {1} credits left': 'Осталось кредитов: {0} из {1}',
   'Modes': 'Режимы',
-  'Your sign-in is kept in memory only. The system credential store could not be used, so you will have to sign in again after Nano Desktop closes.':
-    'Вход хранится только в памяти. Системное хранилище учётных данных недоступно, поэтому после закрытия Nano Desktop придётся войти снова.',
+  'Your sign-in is kept in memory only and ends when Nano Desktop closes.': 'Вход хранится только в памяти и закончится при закрытии Nano Desktop.',
   'Manage plan': 'Управление тарифом',
   'Devices': 'Устройства',
   'Sign out': 'Выйти',
-  'Safe mode is on: Nano is not contacted. You can still forget the sign-in saved on this computer.':
-    'Включён безопасный режим: Nano не используется. Сохранённый на этом компьютере вход всё равно можно удалить.',
+  'Safe mode is on: Nano is not available.': 'Включён безопасный режим: Nano недоступен.',
   'Forget saved sign-in': 'Забыть сохранённый вход',
   'The saved sign-in was removed.': 'Сохранённый вход удалён.',
   'Show Nano avatar': 'Показывать аватар Nano',
@@ -89,7 +83,7 @@ export const nanoRu: Readonly<Record<string, string>> = {
   'No speech was recognized. Try again.': 'Речь не распознана. Попробуйте ещё раз.',
   // Remote access from Nano Web: Settings → Nano account, the pairing prompt and the sidebar indicator
   'Allow remote access from Nano Web': 'Разрешить удалённый доступ из Nano Web',
-  "Approved browsers can read projects, chats, boards and pipelines, send messages, answer approvals, and edit and run supported pipelines. While connected, project data and the content of all open chats pass through the Nano server to the browser and are not stored there.":
+  'Approved browsers can read projects, chats, boards and pipelines, send messages, answer approvals, and edit and run supported pipelines. While connected, project data and the content of all open chats pass through the Nano server to the browser and are not stored there.':
     'В разрешённом браузере можно читать проекты, чаты, доски и конвейеры, отправлять сообщения, подтверждать действия, изменять и запускать поддерживаемые конвейеры. Данные проектов и содержимое всех открытых чатов передаются в браузер через сервер Нано и там не сохраняются.',
   'Not available in safe mode.': 'Недоступно в безопасном режиме.',
   'Sign in to use remote access.': 'Войдите в аккаунт, чтобы включить удалённый доступ.',
@@ -107,7 +101,6 @@ export const nanoRu: Readonly<Record<string, string>> = {
   'This computer shares chats. Update Nano Desktop on it to open pipelines and runs here.': 'На этом компьютере доступны чаты. Обновите Нано Десктоп, чтобы здесь появились конвейеры и запуски.',
   'Edit this pipeline on the computer.': 'Изменить конвейер можно на компьютере.',
   'Start this pipeline on the computer.': 'Этот конвейер можно запустить на компьютере.',
-  'Saved pipelines from this project appear here.': 'Здесь появятся конвейеры, сохранённые в этом проекте.',
   'Pipeline steps': 'Шаги конвейера',
   'Remote access details': 'Возможности подключения',
   'On this device': 'На этом устройстве',
@@ -123,8 +116,7 @@ export const nanoRu: Readonly<Record<string, string>> = {
   'Read-only on the web': 'В браузере доступен просмотр',
   'Trust this folder on the computer to open its pipelines.': 'Разрешите доступ к папке на компьютере, чтобы открыть её конвейеры.',
   'Code {0}': 'Код {0}',
-  'Check that the same code is shown in Nano Web. If you did not start this, choose Deny.':
-    'Убедитесь, что в Nano Web показан тот же код. Если вы не начинали подключение, выберите «Запретить».',
+  'Check that the same code is shown in Nano Web.': 'Убедитесь, что в Nano Web показан тот же код.',
   'Always allow this browser': 'Всегда разрешать этому браузеру',
   'Remote access: {0} connected': 'Удалённый доступ: подключено {0}',
   'Open the desktop app to save or run a pipeline with a script, plugin or nested pipeline.': 'Откройте приложение на компьютере, чтобы сохранить или запустить конвейер со скриптом, плагином или вложенным конвейером.',
@@ -133,7 +125,6 @@ export const nanoRu: Readonly<Record<string, string>> = {
   'Open the desktop app to change this pipeline.': 'Чтобы изменить этот конвейер, откройте приложение на компьютере.',
   'This harness cannot enforce read-only access.': 'Эта среда не поддерживает режим чтения.',
   'No compatible read-only harness is available on this computer.': 'На компьютере нет доступной среды, которая поддерживает режим чтения.',
-  'Runs started on this computer appear here.': 'Здесь появятся запуски с этого компьютера.',
   'Edit supported agent pipelines in trusted projects.': 'Изменение поддерживаемых агентных конвейеров в доверенных проектах.',
   'Start supported agent pipelines in trusted projects.': 'Запуск поддерживаемых агентных конвейеров в доверенных проектах.',
   'View scheduled automations.': 'Просмотр запланированных автоматизаций.',

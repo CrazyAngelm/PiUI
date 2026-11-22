@@ -64,16 +64,13 @@
     {$t('Refresh')}
   </Button>
 </div>
-<p class="lead">
-  {$t('Folders Nano Desktop created for worktree chats. Deleting a chat keeps its worktree; remove one here when no chat uses it any more. Branches are never deleted.')}
-</p>
 {#if store.safeMode}<p class="note" role="status">{$t('Safe mode: worktrees are listed, but none can be removed.')}</p>{/if}
 {#if error}<p class="error" role="alert">{$t(error)}</p>{/if}
 
 {#if worktrees === undefined && loading}
   <Skeleton lines={3} />
 {:else if worktrees !== undefined && rows.length === 0}
-  <EmptyState size="sm" icon={GitBranch} title={$t('No worktrees')} description={$t('Worktrees you create for new chats appear here.')} />
+  <EmptyState size="sm" icon={GitBranch} title={$t('No worktrees')} />
 {:else if worktrees !== undefined}
   {#if orphans > 0}
     <p class="note">{$t('Worktrees without a chat: {0}', [orphans])}</p>
@@ -130,16 +127,12 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    margin-bottom: var(--piui-space-4);
   }
   h2 {
     margin: 0;
     font-size: var(--piui-text-xl);
     font-weight: var(--piui-weight-semibold);
-  }
-  .lead {
-    margin: var(--piui-space-2) 0 var(--piui-space-4);
-    color: var(--piui-text-muted);
-    line-height: var(--piui-leading-normal);
   }
   .note {
     margin: 0 0 var(--piui-space-3);

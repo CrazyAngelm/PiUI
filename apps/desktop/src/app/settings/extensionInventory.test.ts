@@ -71,7 +71,6 @@ describe('extension inventory over the UI Lab host', () => {
   it('renders the harness switch, trust note and an empty first run', () => {
     const { body } = render(ExtensionsSettings, { props: { safeMode: true, client: labClient('empty') } });
     expect(body).toContain('Global extensions run with your full user permissions.');
-    expect(body).toContain('only after you trust that folder');
     expect(body).toContain('Safe mode: extensions are not loaded now.');
     expect(body).toContain('aria-label="Harness"');
   });

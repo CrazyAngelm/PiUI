@@ -106,11 +106,10 @@ test.describe('automations', () => {
     // Waiting for itself is allowed but warned about.
     const source = dialog.getByRole('combobox', { name: 'Pipeline to wait for' });
     await source.selectOption({ label: 'Release check' });
-    await expect(dialog.getByRole('status').filter({ hasText: 'This automation starts the pipeline it waits for' })).toBeVisible();
+    await expect(dialog.getByRole('status').filter({ hasText: 'Each run starts the next one' })).toBeVisible();
     await source.selectOption({ label: 'Code review' });
-    await expect(dialog.getByRole('status').filter({ hasText: 'This automation starts the pipeline it waits for' })).toHaveCount(0);
+    await expect(dialog.getByRole('status').filter({ hasText: 'Each run starts the next one' })).toHaveCount(0);
     await expect(dialog.getByText('When Code review succeeds, Nano Desktop starts Release check.')).toBeVisible();
-    await expect(dialog.getByText(/^At most one run every 30 s\./)).toBeVisible();
 
     // No result chosen: no preview, and saving is refused.
     const outcomes = dialog.getByRole('group', { name: 'Start when that pipeline' });
@@ -144,7 +143,7 @@ test.describe('automations', () => {
     await lab.open();
     const section = await lab.openAutomations();
     await section.getByRole('button', { name: 'Pause all' }).click();
-    const banner = section.getByRole('status').filter({ hasText: 'All automations are paused. Nothing starts until you resume them.' });
+    const banner = section.getByRole('status').filter({ hasText: 'All automations are paused.' });
     await expect(banner).toBeVisible();
     await expect(section.getByRole('button', { name: 'Pause all' })).toHaveCount(0);
 

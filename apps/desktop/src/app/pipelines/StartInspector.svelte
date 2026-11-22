@@ -22,7 +22,7 @@
   let defaultBusy = $state(false);
 
   function acceptChat(): void {
-    editor.setInputs(withChatInput(editor.graph.inputs, chatMessageInput($t('Message'), $t('The chat message that started the run.'))), true);
+    editor.setInputs(withChatInput(editor.graph.inputs, chatMessageInput($t('Message'))), true);
   }
 
   async function setDefault(next: boolean): Promise<void> {
@@ -48,7 +48,7 @@
   <div class="body">
     <h3>{$t('Chat')}</h3>
     {#if messageInput}
-      <p class="note"><MessagesSquare size={14} /> {$t('Chat messages go to the input “{0}”. Every step receives it.', [messageInput.label || messageInput.name])}</p>
+      <p class="note"><MessagesSquare size={14} /> {$t('Chat messages go to the input “{0}”.', [messageInput.label || messageInput.name])}</p>
       <Switch
         label={$t('Start new chats of this project with this pipeline')}
         checked={isDefault}
@@ -57,7 +57,6 @@
       />
       {#if !saved}<p class="hint">{$t('Save the pipeline first to make it the default.')}</p>{/if}
     {:else}
-      <p class="note">{$t('Chats can send messages through this pipeline once it has a message input.')}</p>
       <Button size="sm" variant="secondary" disabled={editor.readOnly} onclick={acceptChat}>
         {#snippet leading()}<MessagesSquare />{/snippet}
         {$t('Accept chat messages')}

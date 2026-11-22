@@ -30,7 +30,7 @@ describe('Russian copy for linked chats', () => {
       'Show linked chats',
       'Hide linked chats',
       'Linked chats',
-      'Queued for {0}. It is delivered when that chat can take it.',
+      'Queued for {0}.',
       'Agents can start other chats and exchange messages with them.',
     ];
     expect(keys.filter((key) => !translated(key))).toEqual([]);

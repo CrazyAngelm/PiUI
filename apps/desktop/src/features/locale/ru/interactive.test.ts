@@ -5,7 +5,7 @@ import { interactiveRu } from './interactive';
 
 const renderer = readFileSync(new URL('../../../app/interactive/renderer.js', import.meta.url), 'utf8');
 const settings = readFileSync(new URL('../../../app/shell/SettingsView.svelte', import.meta.url), 'utf8');
-const settingsKeys = ['Interactive answers', 'Forms, tables and charts in agent answers. Applies to chats started after the change.'];
+const settingsKeys = ['Interactive answers', 'Applies to chats started after the change.'];
 
 function rendererKeys(): string[] {
   const keys = new Set<string>();

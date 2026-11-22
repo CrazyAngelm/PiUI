@@ -50,7 +50,6 @@ test.describe('chat pipelines', () => {
     // Choosing only selects: the editor stays closed and the chip names the template.
     await expect(page.getByRole('region', { name: 'Pipeline editor' })).toHaveCount(0);
     await expect(composer.getByRole('button', { name: 'Review loop', exact: true })).toBeVisible();
-    await expect(page.getByText('Sending saves this template as a pipeline in this project.')).toBeVisible();
     await expect(composer.getByRole('group', { name: 'Pipeline for this message' })).toContainText('Runs Review loop');
 
     await composer.getByRole('textbox', { name: 'Message' }).fill('Add input validation to the signup form');
@@ -351,7 +350,7 @@ test.describe('finding and continuing pipelines (ADR-078)', () => {
     await runs.getByRole('button', { name: /^Succeeded Code review/ }).click();
     const run = page.getByRole('region', { name: 'Run' });
     const bar = run.getByRole('group', { name: 'Talk to the agent about this run' });
-    await expect(bar).toContainText('Ask the agent to change the result');
+    await expect(bar.getByRole('button', { name: 'Continue in a chat' })).toBeVisible();
     await bar.getByRole('button', { name: 'Continue in a chat' }).click();
 
     // An ordinary chat with the agent that answered, holding the run as a card; nothing was started.
@@ -367,7 +366,7 @@ test.describe('finding and continuing pipelines (ADR-078)', () => {
     const again = await lab.openRuns();
     await again.getByRole('button', { name: /^Succeeded Code review/ }).click();
     const back = page.getByRole('region', { name: 'Run' }).getByRole('group', { name: 'Talk to the agent about this run' });
-    await expect(back).toContainText('belongs to a chat');
+    await expect(back.getByRole('button', { name: 'Back to the chat' })).toBeVisible();
     await expect(back.getByRole('button', { name: 'Continue in a chat' })).toHaveCount(0);
     await back.getByRole('button', { name: 'Back to the chat' }).click();
     await expect(page.getByRole('article', { name: 'Pipeline run: Code review' })).toBeVisible();

@@ -136,11 +136,10 @@
   </header>
 
   <p class:status--neutral={runState.tone === 'neutral'} class:status--active={runState.tone === 'active'} class:status--success={runState.tone === 'success'} class:status--danger={runState.tone === 'danger'} class:status--warning={runState.tone === 'warning'} class="status" aria-label={$t("Run status: {0}", [$t(runState.label)])}><span aria-hidden="true">{runState.icon}</span> {$t(runState.label)}</p>
-  {#if run.status === 'uncertain'}<p class="reconcile" role="status">{$t('Run state needs reconciliation. No outcome is inferred.')}</p>{/if}
+  {#if run.status === 'uncertain'}<p class="reconcile" role="status">{$t('Run state needs reconciliation.')}</p>{/if}
   {#if onCancelRun !== undefined && run.status === 'running'}
     <section class="run-controls" aria-label={$t('Run controls')}>
       <button class="danger-button" type="button" onclick={requestCancelRun} disabled={busy || cancelPending}>{cancelPending ? $t('Cancelling run...') : $t('Cancel run')}</button>
-      <p class="section-note">{$t('Cancel run is distinct from stopping an individual session turn.')}</p>
     </section>
   {/if}
   {#if error !== undefined}<p class="error" role="alert">{$t(error)}</p>{/if}
@@ -169,7 +168,7 @@
             {#if onRetryTask !== undefined && display.task.status === 'uncertain' && display.sessionId !== undefined}
               {#if retryConfirmation?.stepId === display.task.stepId && retryConfirmation.revision === display.task.revision}
                 <div class="retry-confirmation" role="group" aria-label={$t("Confirm retry for {0}", [display.stepName])}>
-                  <p>{$t('A retry starts a new attempt; it does not automatically replay the prior attempt. Native side effects may already exist. Check the native session before retrying.')}</p>
+                  <p>{$t('The earlier attempt may already have made changes, so check the native session before retrying.')}</p>
                   <button class="link-button" type="button" onclick={() => onOpenSession?.(display.sessionId!)} disabled={onOpenSession === undefined}>{$t('Check native session')}</button>
                   <button class="danger-button" type="button" onclick={() => confirmRetry(display.task!)} disabled={busy || retryPending}>{retryPending ? $t('Retrying task...') : $t('Confirm retry task')}</button>
                   <button class="quiet-button" type="button" onclick={() => { retryConfirmation = undefined; retryConfirmationRunKey = undefined; }} disabled={busy || retryPending}>{$t('Keep investigating')}</button>
@@ -181,10 +180,8 @@
             {#if onReconcileTask !== undefined && display.task.status === 'uncertain' && display.sessionId !== undefined}
               {#if reconcileConfirmation?.task.stepId === display.task.stepId && reconcileConfirmation.task.revision === display.task.revision}
                 <div class="retry-confirmation" role="group" aria-label={$t("Confirm operator assertion for {0}", [display.stepName])}>
-                  <p>{$t('Check the native session before recording this operator assertion. It reconciles the journal only.')}</p>
-                  {#if reconcileConfirmation.resolution.status === 'succeeded'}<p>{$t('Recording succeeded can unblock dependent tasks. It does not prove native completion.')}</p>{/if}
+                  {#if reconcileConfirmation.resolution.status === 'succeeded'}<p>{$t('Recording succeeded can unblock dependent tasks.')}</p>{/if}
                   {#if reconcileConfirmation.resolution.status === 'cancelled'}<p>{$t('Recording cancelled does not stop a native process.')}</p>{/if}
-                  {#if reconcileConfirmation.resolution.status === 'failed'}<p>{$t('Failure uses the fixed safe marker ')}<code>{$t('OPERATOR_ASSERTED_FAILURE')}</code>.</p>{/if}
                   <button class="link-button" type="button" onclick={() => onOpenSession?.(display.sessionId!)} disabled={onOpenSession === undefined}>{$t('Check native session')}</button>
                   <label class="acknowledgement"><input type="checkbox" checked={reconciliationAcknowledged} onchange={(event) => reconciliationAcknowledged = event.currentTarget.checked} disabled={busy || reconcilePending} /> {$t("I checked the linked native session and understand this is an operator assertion.")}</label>
                   <button class="danger-button" type="button" onclick={confirmReconciliation} disabled={busy || reconcilePending || !reconciliationAcknowledged}>{reconcilePending ? $t('Recording assertion...') : $t('Confirm operator assertion')}</button>
@@ -192,7 +189,6 @@
                 </div>
               {:else}
                 <div class="reconcile-actions" role="group" aria-label={$t("Reconcile uncertain task {0}", [display.stepName])}>
-                  <p class="section-note">{$t('After checking the linked native session, record an operator assertion.')}</p>
                   <button class="quiet-button" type="button" onclick={() => chooseReconciliation(display.task!, { status: 'succeeded' })} disabled={busy || reconcilePending || run.definition.pipeline.steps.some(step => step.id === display.stepId && ((step.resultFields?.length ?? 0) > 0 || step.requireApproval || step.review))}>{$t('Record succeeded')}</button>
                   <button class="quiet-button" type="button" onclick={() => chooseReconciliation(display.task!, { status: 'failed', failureCode: 'OPERATOR_ASSERTED_FAILURE' })} disabled={busy || reconcilePending}>{$t('Record failed')}</button>
                   <button class="quiet-button" type="button" onclick={() => chooseReconciliation(display.task!, { status: 'cancelled' })} disabled={busy || reconcilePending}>{$t('Record cancelled')}</button>
@@ -217,7 +213,6 @@
   </details>
   <section aria-labelledby="messages-title">
     <h3 id="messages-title">{$t('Messages')}</h3>
-    <p class="section-note">{$t('Delivery is separate from observation. Accepted is not proof that a recipient read or acted on a message.')}</p>
     {#if run.messages.length === 0}<p class="empty">{$t('No message delivery records.')}</p>{/if}
     <ul class="message-list">
       {#each run.messages as message (message.id)}
@@ -244,7 +239,7 @@
     </section>
     <section aria-labelledby="profiles-title"><h3 id="profiles-title">{$t('Harness profiles')}</h3>
       {#each run.definition.profiles as profile (profile.id)}
-        <article class="profile"><h4>{profile.name || profile.id}</h4><p class="metadata">{profile.harness}  /  {profile.model}  /  {profile.permissionMode}</p><details><summary>{$t('Profile instructions')}</summary><pre>{profile.instructions}</pre></details><h5>{$t('Allowed workspace child templates')}</h5><p class="section-note">{$t('This controls coordinator Workspace template launches only. It does not describe native RLM, Python, or process spawning, and makes no OS sandbox promise.')}</p>{#if profile.allowedSpawnProfileIds.length === 0}<p class="empty">{$t('No workspace child templates are allowed by this profile.')}</p>{:else}<ul>{#each profile.allowedSpawnProfileIds as childId}<li>{profileName(childId)}</li>{/each}</ul>{/if}</article>
+        <article class="profile"><h4>{profile.name || profile.id}</h4><p class="metadata">{profile.harness}  /  {profile.model}  /  {profile.permissionMode}</p><details><summary>{$t('Profile instructions')}</summary><pre>{profile.instructions}</pre></details><h5>{$t('Allowed workspace child templates')}</h5>{#if profile.allowedSpawnProfileIds.length === 0}<p class="empty">{$t('No workspace child templates are allowed by this profile.')}</p>{:else}<ul>{#each profile.allowedSpawnProfileIds as childId}<li>{profileName(childId)}</li>{/each}</ul>{/if}</article>
       {/each}
     </section>
   </details>
@@ -255,7 +250,7 @@
   .inspector { display: grid; gap: var(--piui-space-4); min-width: 0; color: var(--piui-text); }
   .inspector__header { display: flex; align-items: start; justify-content: space-between; gap: var(--piui-space-3); padding-bottom: var(--piui-space-3); border-bottom: 1px solid var(--piui-border); }
   h2, h3, h4, h5, p { margin: 0; } h2 { font-size: 20px; letter-spacing: -.02em; } h3 { font-size: 15px; } h4 { font-size: 13px; } h5 { font-size: 12px; }
-  .eyebrow, .metadata, .section-note, .empty { color: var(--piui-text-muted); font-size: 12px; line-height: 1.5; }.eyebrow { margin-bottom: var(--piui-space-1); }.metadata { margin-top: var(--piui-space-1); }.section-note { margin: var(--piui-space-2) 0; }.empty { padding: var(--piui-space-2) 0; }
+  .eyebrow, .metadata, .empty { color: var(--piui-text-muted); font-size: 12px; line-height: 1.5; }.eyebrow { margin-bottom: var(--piui-space-1); }.metadata { margin-top: var(--piui-space-1); }.section-note { margin: var(--piui-space-2) 0; }.empty { padding: var(--piui-space-2) 0; }
   .quiet-button, .link-button, .danger-button { min-height: 34px; padding: var(--piui-space-2) var(--piui-space-3); border: 1px solid var(--piui-border); border-radius: var(--piui-radius-sm); background: var(--piui-surface-1); color: var(--piui-text); font: inherit; font-size: 13px; }.link-button { margin-top: var(--piui-space-2); color: var(--piui-accent); }.danger-button { margin-top: var(--piui-space-2); border-color: var(--piui-danger); color: var(--piui-danger); }.run-controls { padding: var(--piui-space-3); border: 1px solid var(--piui-border); border-radius: var(--piui-radius-sm); background: var(--piui-surface-1); }.error { padding: var(--piui-space-3); border: 1px solid var(--piui-danger); border-radius: var(--piui-radius-sm); color: var(--piui-danger); font-size: 13px; }.acknowledgement { display: flex; align-items: start; gap: var(--piui-space-2); font-size: 13px; }.acknowledgement input { accent-color: var(--piui-accent); margin-top: 3px; }.reconcile-actions { display: flex; flex-wrap: wrap; gap: var(--piui-space-2); margin-top: var(--piui-space-2); }.reconcile-actions .section-note { flex-basis: 100%; }.retry-confirmation { display: grid; gap: var(--piui-space-2); margin-top: var(--piui-space-2); padding: var(--piui-space-3); border-left: 2px solid var(--piui-warning); background: var(--piui-surface-2); color: var(--piui-text); font-size: 13px; }button:focus-visible, summary:focus-visible { outline: 2px solid var(--piui-focus); outline-offset: 2px; }button:disabled { opacity: .6; }
   .status { display: inline-flex; align-items: center; gap: 4px; width: fit-content; font-size: 12px; font-weight: 600; }.status--neutral { color: var(--piui-text-muted); }.status--active { color: var(--piui-accent); }.status--success { color: var(--piui-success); }.status--danger { color: var(--piui-danger); }.status--warning { color: var(--piui-warning); }
   section { display: grid; gap: var(--piui-space-2); }.task-list, .message-list { display: grid; gap: var(--piui-space-3); padding: 0; margin: 0; list-style: none; }.task, .message-list li, .reconciliation, .profile { padding: var(--piui-space-3); border: 1px solid var(--piui-border); border-radius: var(--piui-radius-sm); background: var(--piui-surface-1); }.task__title { display: flex; align-items: baseline; justify-content: space-between; gap: var(--piui-space-2); }.failure { margin-top: var(--piui-space-2); color: var(--piui-danger); font-size: 13px; }.reference { margin-top: var(--piui-space-2); font-size: 13px; }.reconcile { margin-top: var(--piui-space-2); color: var(--piui-warning); font-size: 13px; }.reconciliation { border-color: var(--piui-warning); }.reconciliation p { font-size: 13px; }

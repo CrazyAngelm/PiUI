@@ -38,13 +38,13 @@ export const PRIORITY_LABEL: Readonly<Record<CardPriorityV1, string>> = {
 };
 
 /** Board permission rows (settings popover and teammate rules). */
-export const PERMISSION_COPY: readonly { key: keyof BoardPermissionsV1; label: string; description: string }[] = [
-  { key: 'read', label: 'Read cards', description: 'See the board and search cards.' },
-  { key: 'comment', label: 'Comment', description: 'Leave progress notes on cards.' },
-  { key: 'create', label: 'Create cards', description: 'Track a distinct deliverable.' },
+export const PERMISSION_COPY: readonly { key: keyof BoardPermissionsV1; label: string; description?: string }[] = [
+  { key: 'read', label: 'Read cards' },
+  { key: 'comment', label: 'Comment' },
+  { key: 'create', label: 'Create cards' },
   { key: 'move', label: 'Move cards', description: 'Closing a card always waits for you.' },
-  { key: 'claim', label: 'Claim cards', description: 'Mark a card as taken.' },
-  { key: 'assign', label: 'Hand off to teammates', description: 'Assign cards to @teammates.' },
+  { key: 'claim', label: 'Claim cards' },
+  { key: 'assign', label: 'Hand off to teammates' },
 ];
 
 export const PRIORITIES: readonly CardPriorityV1[] = ['urgent', 'high', 'normal', 'low'];

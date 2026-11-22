@@ -28,20 +28,18 @@ describe('Settings → About', () => {
     const body = html(await loaded(undefined), true);
     expect(body).toContain('0.2.0');
     expect(body).toMatch(/Safe mode<\/span><span class="muted[^"]*">On</);
-    expect(body).toContain('Local-first: no telemetry. Harnesses talk to their own providers with their own credentials.');
     for (const text of ['Updates', 'Check for updates', 'Download and restart', 'Check for updates automatically', 'github.com']) {
       expect(body).not.toContain(text);
     }
   });
 
-  it('shows the check, the automatic-check switch and where checks go when configured', async () => {
+  it('shows the check and the automatic-check switch when configured', async () => {
     const body = html(await loaded('current'));
     expect(body).toContain('id="about-updates-title"');
     expect(body).toContain('Check for updates');
     expect(body).toContain('Not checked yet.');
     expect(body).toContain('aria-label="Check for updates automatically"');
     expect(body).toContain('aria-checked="false"');
-    expect(body).toContain('Checks contact github.com.');
     expect(body).not.toContain('Download and restart');
   });
 

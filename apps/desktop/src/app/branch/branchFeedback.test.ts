@@ -17,8 +17,8 @@ describe('branch announcements', () => {
   });
 
   it('says a linked branch starts from a summary, or empty when there was nothing to summarise', () => {
-    expect(announce({ ...created, mode: 'linked' }).show.mock.calls[0]?.[0].title).toBe('Linked branch: it starts from a summary. The history was not copied.');
-    expect(announce({ ...created, mode: 'linked', empty: true }).show.mock.calls[0]?.[0].title).toBe('Linked branch: it starts empty. The history was not copied.');
+    expect(announce({ ...created, mode: 'linked' }).show.mock.calls[0]?.[0].title).toBe('Linked branch: it starts from a summary.');
+    expect(announce({ ...created, mode: 'linked', empty: true }).show.mock.calls[0]?.[0].title).toBe('Linked branch: it starts empty.');
   });
 
   it('names a branch that was not opened for lack of room and offers to open it', () => {

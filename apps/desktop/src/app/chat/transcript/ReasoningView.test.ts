@@ -47,7 +47,7 @@ describe('ReasoningView', () => {
 
   it('says when the stored reasoning was shortened', () => {
     const markup = view(thought({ text: 'Long', truncated: true }), true);
-    expect(text(markup)).toContain('Output was shortened to keep the chat responsive.');
+    expect(text(markup)).toContain('Output was shortened.');
   });
 
   it('shows the streamed text under "Thinking…" while the block streams', () => {

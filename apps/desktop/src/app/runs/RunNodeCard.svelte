@@ -105,7 +105,7 @@
       <span class="chip chip--spawned" title={$t('Started by another agent during this run')}><Sparkles size={10} /> {$t('Spawned')}</span>
     {/if}
     {#if view.task?.pinned}
-      <span class="chip chip--pinned" title={$t('This step did not run: its result is pinned data')}><Pin size={10} /> {$t('Pinned')}</span>
+      <span class="chip chip--pinned"><Pin size={10} /> {$t('Pinned')}</span>
     {/if}
   </div>
   {#if view.state === 'running' && data.activity}

@@ -24,13 +24,12 @@ test.describe('sub-pipelines', () => {
     await expect(inspector.getByRole('heading', { name: 'Inputs of Release check' })).toBeVisible();
     await inspector.getByRole('combobox', { name: 'Value from' }).selectOption('value');
     await inspector.getByRole('textbox', { name: 'Fixed value for Changes since' }).fill('last Friday');
-    await expect(inspector).toContainText('This pipeline declares no outputs');
     await inspector.getByRole('button', { name: 'Close' }).click();
 
     // The Output block edits what this pipeline returns as a sub-pipeline.
     await canvas.getByRole('group', { name: 'Output', exact: true }).click();
     const output = page.getByRole('complementary', { name: 'Output', exact: true });
-    await expect(output).toContainText('Without outputs, it returns the text of its last finished step.');
+    await expect(output).toBeVisible();
     await output.getByRole('button', { name: 'Close output settings' }).click();
 
     await editor.getByRole('button', { name: 'Run', exact: true }).click();

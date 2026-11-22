@@ -24,9 +24,7 @@
       bind:checked
       {disabled}
       label={$t('Use pinned data (pinned steps don’t run)')}
-      description={checked
-        ? $t('Pinned: {0}. Their pinned output goes to the next steps; nothing else is reused.', [steps.join(', ')])
-        : $t('Every step runs, including the pinned ones: {0}.', [steps.join(', ')])}
+      description={$t('Pinned: {0}.', [steps.join(', ')])}
     />
   </div>
 {/if}

@@ -70,15 +70,12 @@
   <label>{$t('Input from')}<select value={router.inputStepId} {disabled} onchange={(event) => update({ inputStepId: event.currentTarget.value })}><option value="">{$t('Select upstream result')}</option>{#each sources as source}<option value={source.id}>{source.profile.name}</option>{/each}</select></label>
   {#if input}
     <div class="input-help"><button type="button" {disabled} onclick={() => onselectinput(input!.id)}>{$t('Set up input fields')}</button></div>
-  {:else}
-    <small class="router-hint">{$t('Select an agent result to set conditions.')}</small>
   {/if}
   {#if router.mode === 'agent'}
-    <details class="advanced-option"><summary>{$t('Result field')}</summary><label>{$t('Result field')}<input value={router.selectionField ?? 'selectedBranchIds'} placeholder="selectedRoutes" {disabled} oninput={(event) => update({ selectionField: event.currentTarget.value })} /></label><small>{$t('The agent returns selected route IDs in this field.')}</small></details>
+    <details class="advanced-option"><summary>{$t('Result field')}</summary><label>{$t('Result field')}<input value={router.selectionField ?? 'selectedBranchIds'} placeholder="selectedRoutes" {disabled} oninput={(event) => update({ selectionField: event.currentTarget.value })} /></label></details>
   {/if}
   <div class="branch-list">
     <div class="section-heading"><h4>{$t('Routes')}</h4><button type="button" {disabled} onclick={addBranch}>＋ {$t('Add route')}</button></div>
-    <details class="route-help"><summary>{$t('How routes work')}</summary><small>{$t('Connect each route output to an agent.')}</small></details>
     {#each router.branches as branch, index (branch.id)}
       <article class="branch">
         <div class="branch-heading"><span class="branch-index">{index + 1}</span><input aria-label={`${$t('Route')} ${index + 1}`} value={branch.label} {disabled} oninput={(event) => updateBranch(index, { label: event.currentTarget.value })} /><button type="button" aria-label={`${$t('Remove route')} ${index + 1}`} disabled={disabled || router.branches.length <= 1} onclick={() => removeBranch(index)}>×</button></div>
@@ -101,21 +98,16 @@
   section { display:grid; gap:var(--piui-space-3); padding-block:var(--piui-space-3); border-top:1px solid var(--piui-border-subtle); }
   .section-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:var(--piui-space-2); }
   h3,h4 { margin:0; } h3 { font-size:14px; } h4 { font-size:12px; }
-  small { display:block; color:var(--piui-text-faint); font-size:11px; line-height:1.45; }
   label { display:grid; gap:5px; font-size:12px; color:var(--piui-text-muted); }
   input,select,textarea,button { font:inherit; min-width:0; color:var(--piui-text); background:var(--piui-surface-1); border:1px solid var(--piui-border); border-radius:var(--piui-radius-sm); padding:var(--piui-space-2); }
   button { cursor:pointer; } button:disabled { opacity:.55; cursor:default; }
   .input-help { display:flex; justify-content:flex-end; }
   .input-help button { padding:4px 7px; color:var(--piui-text-muted); font-size:11px; }
-  .router-hint { color:var(--piui-text-muted); }
   .advanced-option,.advanced-predicate { border-top:1px solid var(--piui-border-subtle); }
   .advanced-option { display:grid; gap:var(--piui-space-2); padding-top:var(--piui-space-2); }
   .advanced-option summary,.advanced-predicate summary { cursor:pointer; color:var(--piui-text-muted); font-size:11px; }
   .branch-list { display:grid; gap:var(--piui-space-2); }
   .branch-list > .section-heading { align-items:center; }
-  .route-help { color:var(--piui-text-muted); font-size:11px; }
-  .route-help summary { cursor:pointer; width:max-content; }
-  .route-help small { margin-top:var(--piui-space-1); }
   .branch { display:grid; gap:var(--piui-space-2); padding:10px; border:1px solid var(--piui-border-subtle); border-radius:var(--piui-radius-sm); background:var(--piui-bg); }
   .branch-heading { display:flex; align-items:center; gap:6px; } .branch-heading input { flex:1; font-weight:600; } .branch-heading button { border:0; background:transparent; padding:3px 6px; }
   .branch-index { display:grid; place-items:center; width:20px; height:20px; border-radius:50%; color:var(--piui-action-ink); background:var(--piui-action); font-size:10px; font-weight:700; }

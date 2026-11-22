@@ -253,7 +253,7 @@
     <section>
       <h2>Empty state</h2>
       <div class="panel">
-        <EmptyState title="Nothing needs you" description="Approvals, questions from agents and failed runs appear here." icon={Inbox}>
+        <EmptyState title="Nothing needs you" icon={Inbox}>
           {#snippet actions()}
             <Button size="sm">Open runs</Button>
           {/snippet}

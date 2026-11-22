@@ -6,7 +6,6 @@ export const macrosRu: Readonly<Record<string, string>> = {
   'Delete //{0}': 'Удалить //{0}',
   'Deleted //{0}': 'Макрос //{0} удалён',
   'No macros yet': 'Макросов пока нет',
-  'A macro is a saved prompt or a set of skills. Press Space in an empty message, or Space twice after text, to add one.': 'Макрос: готовый промпт или набор навыков. Нажмите пробел в пустом сообщении или два пробела после текста, чтобы добавить его.',
   'No matching macros': 'Подходящих макросов нет',
   'Manage macros': 'Настроить макросы',
   'Edit the macro at the caret': 'Изменить макрос под курсором',
@@ -22,7 +21,6 @@ export const macrosRu: Readonly<Record<string, string>> = {
   'Add a prompt or at least one skill.': 'Добавьте промпт или хотя бы один навык.',
   'The prompt is too long.': 'Промпт слишком длинный.',
   'Key': 'Клавиша',
-  'One letter. In the list a space opens, this key picks the macro at once; digits 1–9 pick the first nine rows.': 'Одна буква. В списке, который открывает пробел, эта клавиша сразу выбирает макрос; цифры 1–9 выбирают первые девять строк.',
   'Use one letter.': 'Введите одну букву.',
   'Another macro already uses this key.': 'Эта клавиша уже занята другим макросом.',
 };

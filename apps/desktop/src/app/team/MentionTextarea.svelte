@@ -133,7 +133,6 @@
     </ul>
   {/if}
   <div class="mention__bar">
-    <span class="mention__hint">{$t('Type @ to mention a teammate · Ctrl+Enter sends')}</span>
     <button type="button" class="mention__send" onclick={() => void submit().catch(() => undefined)} disabled={disabled || busy || !text.trim()}>
       {submitLabel}
     </button>
@@ -199,12 +198,8 @@
   .mention__bar {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     gap: 8px;
-  }
-  .mention__hint {
-    color: var(--piui-text-faint);
-    font-size: var(--piui-text-xs);
   }
   .mention__send {
     height: 28px;

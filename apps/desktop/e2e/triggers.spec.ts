@@ -11,7 +11,6 @@ test.describe('run a pipeline from a chat', () => {
     await message.press('Enter');
 
     const picker = page.getByRole('dialog', { name: 'Run a pipeline' });
-    await expect(picker).toContainText('Starts a saved pipeline of piui.');
     const pipelines = picker.getByRole('radiogroup', { name: 'Saved pipelines' });
     await expect(pipelines.getByRole('radio', { name: 'Code review' })).toBeChecked();
     await expect(pipelines.getByRole('radio', { name: 'Release check' })).toBeVisible();
@@ -28,7 +27,6 @@ test.describe('run a pipeline from a chat', () => {
     await expect(inputs).toBeHidden();
 
     const toast = lab.toast('Run started: Code review');
-    await expect(toast).toContainText('Follow it in Runs. This chat is not changed.');
     await toast.getByRole('button', { name: 'Open run' }).click();
     const run = page.getByRole('region', { name: 'Run' });
     await expect(run.getByRole('heading', { level: 2, name: 'Code review' })).toBeVisible();
@@ -46,7 +44,6 @@ test.describe('run a pipeline from a chat', () => {
     const picker = page.getByRole('dialog', { name: 'Run a pipeline' });
     await picker.getByRole('radiogroup', { name: 'Saved pipelines' }).getByRole('radio', { name: 'Release check' }).check();
     // Release check asks for one input that has a default value.
-    await expect(picker).toContainText('This pipeline asks for inputs on the next step.');
     await picker.getByRole('button', { name: 'Next…' }).click();
     const inputs = page.getByRole('dialog', { name: 'Run Release check' });
     await expect(inputs.getByRole('textbox', { name: /^Changes since/ })).toHaveValue('the last release');

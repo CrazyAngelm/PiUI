@@ -53,7 +53,7 @@
       await runs.debugging.pin({ workspaceId: runs.workspaceId, runId: run.id, stepId: view.stepId, pipelineId, expectedRevision: revision });
       pinned = true;
       confirm = undefined;
-      toasts.success($t('Output pinned'), $t('{0} is pinned in the saved pipeline. A run with pinned data skips it.', [view.name]));
+      toasts.success($t('Output pinned'));
     } catch (error) {
       confirm = undefined;
       toasts.error($t('Could not pin the output'), $t(runDebuggingError(error).message));
@@ -69,7 +69,6 @@
     variant="ghost"
     loading={busy && confirm === undefined}
     disabled={busy || pinned}
-    title={$t('Save this output on the step in the saved pipeline, so a run with pinned data skips the step')}
     onclick={() => void start()}
   >
     {#snippet leading()}<Pin />{/snippet}

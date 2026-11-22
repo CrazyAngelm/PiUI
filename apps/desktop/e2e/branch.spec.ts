@@ -49,8 +49,7 @@ test.describe('message actions', () => {
 
     await page.getByRole('button', { name: 'Details' }).click();
     await expect(page.getByRole('heading', { name: 'Branch of' })).toBeVisible();
-    // A native branch carries the source's own history: no "not copied" note, no linked-branch toast.
-    await expect(page.getByText('A linked branch: the history was not copied.')).toHaveCount(0);
+    // A native branch carries the source's own history: no linked-branch toast.
     await expect(page.getByText(/^Linked branch: it starts/)).toHaveCount(0);
     await page.getByRole('complementary', { name: 'Chat details' }).getByRole('button', { name: SOURCE, exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: SOURCE, exact: true })).toBeVisible();
@@ -77,7 +76,6 @@ test.describe('message actions', () => {
     await expect(page.getByText(/I am continuing work from a Pi chat/)).toHaveCount(0);
     await page.getByRole('button', { name: 'Details' }).click();
     await expect(page.getByRole('heading', { name: 'Branch of' })).toBeVisible();
-    await expect(page.getByText('A linked branch: the history was not copied.')).toHaveCount(0);
     lab.expectNoErrors();
   });
 

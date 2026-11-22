@@ -3,7 +3,6 @@
   import SquareArrowOutUpRight from '@lucide/svelte/icons/square-arrow-out-up-right';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
-  import Info from '@lucide/svelte/icons/info';
   import { t } from '../../features/locale/language';
   import type { GraphNode } from '../../features/orchestration/agentGraph';
   import type { PipelineInput, RunInputValue, SubpipelineInputSource } from '../../host-api/orchestrationClient';
@@ -124,11 +123,6 @@
 
 {#if executor}
   <div class="subpipeline">
-    <p class="note" role="note">
-      <Info size={14} />
-      <span>{$t('Runs a saved pipeline of this project as its own run, with its own agents, approvals and history. This step finishes when that run finishes.')}</span>
-    </p>
-
     <Field label={$t('Pipeline to run')}>
       <Picker
         items={commandItems}
@@ -315,24 +309,24 @@
         {/each}
       </section>
 
-      <section class="section" aria-labelledby="subpipeline-outputs-{node.id}">
-        <h3 id="subpipeline-outputs-{node.id}">{$t('Result')}</h3>
-        {#if child.outputs.length === 0}
-          <p class="hint">{$t('This pipeline declares no outputs, so this step returns the text of its last finished step. Declare outputs on its Output block to return named fields.')}</p>
-        {:else}
-          <p class="hint">{$t('Its outputs become this step’s result fields: {0}.', [child.outputs.map((output) => `${output.name} (${output.kind})`).join(', ')])}</p>
-        {/if}
-        {#if fieldsDiffer}
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={readOnly}
-            onclick={() => editor.updateNode(node.id, { resultFields: expectedFields.length ? expectedFields : undefined })}
-          >
-            {$t('Use the pipeline’s outputs as result fields')}
-          </Button>
-        {/if}
-      </section>
+      {#if child.outputs.length > 0 || fieldsDiffer}
+        <section class="section" aria-labelledby="subpipeline-outputs-{node.id}">
+          <h3 id="subpipeline-outputs-{node.id}">{$t('Result')}</h3>
+          {#if child.outputs.length > 0}
+            <p class="hint">{$t('Its outputs become this step’s result fields: {0}.', [child.outputs.map((output) => `${output.name} (${output.kind})`).join(', ')])}</p>
+          {/if}
+          {#if fieldsDiffer}
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={readOnly}
+              onclick={() => editor.updateNode(node.id, { resultFields: expectedFields.length ? expectedFields : undefined })}
+            >
+              {$t('Use the pipeline’s outputs as result fields')}
+            </Button>
+          {/if}
+        </section>
+      {/if}
     {/if}
   </div>
 {/if}
@@ -344,18 +338,6 @@
   }
   .subpipeline > :global(.btn) {
     justify-self: start;
-  }
-  .note {
-    display: flex;
-    gap: var(--piui-space-2);
-    margin: 0;
-    color: var(--piui-text-muted);
-    font-size: var(--piui-text-sm);
-    line-height: 1.45;
-  }
-  .note :global(svg) {
-    flex: none;
-    margin-top: 2px;
   }
   .hint {
     margin: 0;

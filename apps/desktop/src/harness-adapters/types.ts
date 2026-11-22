@@ -11,8 +11,8 @@ import type { BuiltinHarness } from '../../../../contracts/harness-identity-v3';
  */
 export interface OneShotSupport {
   readonly tools: 'disabled' | 'read-only-sandbox';
-  /** User-visible explanation. It is never a stronger claim than `tools`. */
-  readonly note: string;
+  /** User-visible limit worth showing; omit it when the harness has nothing to warn about. */
+  readonly note?: string;
 }
 /**
  * Chat composer inputs of a harness (composer inputs v1). Presentation
@@ -26,8 +26,8 @@ export interface ComposerSupport {
    * them); `none`: PiUI never sends images to this harness.
    */
   readonly images: 'native' | 'none';
-  /** User-visible explanation of `images`, shown beside the attach button. */
-  readonly imagesNote: string;
+  /** Why images are unavailable; only a harness with `images: 'none'` states it. */
+  readonly imagesNote?: string | undefined;
   /** The live session reports slash commands the harness runs itself. */
   readonly nativeCommands: boolean;
   /** The harness resolves `$name` skill mentions in the message text. */

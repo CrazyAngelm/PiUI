@@ -14,7 +14,7 @@
 
 {#if shortened}
   <div class="shortened" role="note">
-    <span>{$t('This answer was shortened to keep the chat responsive.')}</span>
+    <span>{$t('This answer was shortened.')}</span>
     {#if answers.canLoad() && !printMode}
       <Button size="sm" variant="ghost" onclick={() => void answers.load(block)} loading={answers.busy(block.id)}>
         {#snippet leading()}<Expand />{/snippet}

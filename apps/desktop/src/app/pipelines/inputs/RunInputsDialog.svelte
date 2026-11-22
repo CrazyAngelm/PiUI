@@ -47,7 +47,7 @@
   }
 </script>
 
-<Dialog bind:open title={$t('Run {0}', [pipelineName || $t('pipeline')])} description={inputs.length ? $t('Agents receive these values as task context.') : undefined} size="md">
+<Dialog bind:open title={$t('Run {0}', [pipelineName || $t('pipeline')])} size="md">
   <form bind:this={element} class="form" id="run-inputs-form" onsubmit={(event) => void submit(event)} novalidate>
     <InputFields {inputs} bind:form {errors} idPrefix="run-input" disabled={busy} onSubmitShortcut={() => void submit()} />
     <PinnedRunOption bind:checked={usePinned} steps={pinned} disabled={busy} />

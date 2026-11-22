@@ -60,7 +60,7 @@
         placements.put(result.placement);
         void placements.refresh();
         for (const id of stopped) void store.reconcileSession(id);
-        toasts.success($t('Worktree removed'), $t('The branch {0} stays with its commits.', [branch]));
+        toasts.success($t('Worktree removed'));
         onClose();
       }
     } catch (cause) {
@@ -89,11 +89,9 @@
     {#if stage === 'confirm'}
       <p>{$t('Nano Desktop deletes the worktree folder:')}</p>
       <p class="mono">{path}</p>
-      <p>
-        {$t('The branch {0} stays with its commits. Chats that work in this worktree stop; their history stays readable.', [branch])}
-      </p>
+      <p>{$t('The branch {0} stays with its commits. Chats that work in this worktree stop.', [branch])}</p>
     {:else}
-      <p><strong>{$t('This worktree has {0} uncommitted changes.', [changes])}</strong> {$t('Removing it deletes them for good. They do not go to the Trash. Commit them on the branch first if you want to keep them.')}</p>
+      <p><strong>{$t('This worktree has {0} uncommitted changes.', [changes])}</strong> {$t('Removing it deletes them for good, not to the Trash.')}</p>
       {#if files.length}
         <ul class="files" aria-label={$t('Changes that will be lost')}>
           {#each files as file (`${file.area}:${file.path}`)}

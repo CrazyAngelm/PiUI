@@ -48,12 +48,11 @@ describe('Russian copy for plugins', () => {
 
   it('translates permissions, backend states, the activity log and counts', () => {
     const keys = [
-      ...Object.values(PERMISSION_TEXT).flatMap((text) => [text.label, text.detail]),
+      ...Object.values(PERMISSION_TEXT).flatMap((text) => (text.detail === undefined ? [text.label] : [text.label, text.detail])),
       ...Object.values(BACKEND_STATE_TEXT),
       ...Object.values(LOG_TEXT),
       'Commands: {0}', 'Panels: {0}', 'Themes: {0}', 'Templates: {0}', 'Pipeline nodes: {0}', 'ACP agents: {0}',
       'Plugin removed', 'Plugin reloaded', 'The backend starts again on next use',
-      'New chats that can take it get this tool server', 'New chats no longer get this tool server',
       '{0} could not run the command', 'Open a chat to use the prepared text', '{0} prepared text for a message box.',
     ];
     expect(keys.filter((key) => !translated(key))).toEqual([]);
@@ -82,8 +81,7 @@ describe('Russian copy for plugins', () => {
       'Plugin nodes',
       'Plugin node',
       'From plugin {0}',
-      'Named fields the node returns as one JSON object. Without fields, its output is passed on as text.',
-      'Nano Desktop could not confirm how the plugin node ended. Check what it changed, then record an operator assertion. It reconciles the journal only.',
+      'Nano Desktop could not confirm how the plugin node ended. Check what it changed, then record an operator assertion.',
       'I checked what the plugin node did and understand this is an operator assertion.',
       'This agent comes from a plugin. Disable or remove the plugin in Settings → Plugins.',
     ];

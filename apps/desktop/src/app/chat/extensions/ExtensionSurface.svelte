@@ -63,7 +63,7 @@
         <div class="notice notice--{notice.level}" role="alert">
           <Puzzle class="notice__icon" size={14} aria-hidden="true" />
           <div class="notice__body">
-            <p class="notice__title">{$t('A {0} extension reported an error. The chat keeps working: close this, or ask the agent what it means.', [agentLabel])}</p>
+            <p class="notice__title">{$t('A {0} extension reported an error.', [agentLabel])}</p>
             <details class="notice__details">
               <summary>{$t('Details')}</summary>
               <p>{notice.message}</p>
@@ -94,7 +94,7 @@
 
 {#if placement === 'above' && view.editorSuggestion !== undefined}
   <div class="suggestion" role="status">
-    <span>{$t('An extension prepared text for the message box. Your draft was kept.')}</span>
+    <span>{$t('An extension prepared text for the message box.')}</span>
     <Button size="sm" variant="ghost" onclick={() => surfaces.discardSuggestion(sessionId)}>{$t('Discard')}</Button>
     <Button size="sm" bind:ref={replaceButton} onclick={() => surfaces.acceptSuggestion(sessionId)}>{$t('Replace draft')}</Button>
   </div>

@@ -135,7 +135,7 @@ test.describe('linked chats', () => {
     await expect(dialog).toHaveCount(0);
     await expect(lab.toast(`Sent to ${CHILD}`)).toBeVisible();
     // The lab's child is idle, so the text was handed over rather than queued.
-    await expect(lab.toast(`Queued for ${CHILD}. It is delivered when that chat can take it.`)).toHaveCount(0);
+    await expect(lab.toast(`Queued for ${CHILD}.`)).toHaveCount(0);
 
     await lab.sidebar.getByRole('button', { name: 'Show linked chats' }).click();
     await row(lab, CHILD).click();

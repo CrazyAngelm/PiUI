@@ -193,7 +193,7 @@ describe('plain words', () => {
   it('describes every permission and formats sizes and command lines for display', () => {
     for (const text of Object.values(PERMISSION_TEXT)) {
       expect(text.label.length).toBeGreaterThan(5);
-      expect(text.detail.length).toBeGreaterThan(5);
+      if (text.detail !== undefined) expect(text.detail.length).toBeGreaterThan(5);
     }
     expect(formatBytes(612)).toBe('612 B');
     expect(formatBytes(4_318)).toBe('4.2 KB');

@@ -33,7 +33,7 @@ const FILES = [
 const MESSAGES = [
   ...Object.values(STATUS_LABEL),
   ...Object.values(PRIORITY_LABEL),
-  ...PERMISSION_COPY.flatMap((item) => [item.label, item.description]),
+  ...PERMISSION_COPY.flatMap((item) => (item.description ? [item.label, item.description] : [item.label])),
   ...TIMELINE_COPY,
   ...Object.values(BOARD_ERROR_COPY),
   ...Object.values(TEAMMATES_ERROR_COPY),

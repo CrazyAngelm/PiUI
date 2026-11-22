@@ -1,15 +1,13 @@
 export const dictationRu: Readonly<Record<string, string>> = {
   'Dictation': 'Диктовка',
   'Safe mode is on: dictation is off.': 'Безопасный режим включён: диктовка отключена.',
-  'Choose what turns your speech into text in the message box. A recording goes only to the service you choose. One that could not be sent stays on this computer for up to 24 hours, until you send, save or delete it.':
-    'Выберите, что превращает речь в текст в поле сообщения. Запись уходит только в выбранный сервис. Неотправленная запись остаётся на этом компьютере до 24 часов, пока вы не отправите, не сохраните или не удалите её.',
+  'An unsent recording stays on this computer for up to 24 hours.': 'Неотправленная запись остаётся на этом компьютере до 24 часов.',
   'Speech to text': 'Распознавание речи',
   'Nano subscription': 'Подписка Nano',
   'Nano subscription (sign in required)': 'Подписка Nano (нужен вход)',
   'Custom API': 'Свой API',
   'Spoken language': 'Язык речи',
   'API key': 'Ключ API',
-  'Saved in the system credential store': 'Сохранён в системном хранилище учётных данных',
   'Set API key…': 'Указать ключ API…',
   'Replace API key…': 'Заменить ключ API…',
   'Remove API key': 'Удалить ключ API',

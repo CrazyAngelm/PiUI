@@ -1249,7 +1249,6 @@ function renderRoot(runtime, spec, complete) {
         if (Object.keys(runtime.initial).length > 0) {
             const reset = el("button", "hui__reset", label(runtime.host, "Reset"));
             reset.type = "button";
-            reset.title = label(runtime.host, "Restore the initial values");
             reset.addEventListener("click", () => {
                 runtime.reset();
                 rerender(runtime, spec, complete);

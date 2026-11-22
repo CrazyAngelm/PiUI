@@ -84,7 +84,7 @@
 
 {#if safeMode}
   <!-- The host refuses every Nano action in safe mode except the local sign-out, which makes no network call. -->
-  <p class="lead">{$t('Safe mode is on: Nano is not contacted. You can still forget the sign-in saved on this computer.')}</p>
+  <p class="lead">{$t('Safe mode is on: Nano is not available.')}</p>
   <div class="actions">
     <Button onclick={forgetSignIn} loading={account.action === 'sign-out'} disabled={busy}>
       {#snippet leading()}<LogOut />{/snippet}
@@ -97,7 +97,6 @@
 {:else if status === undefined}
   <div class="loading" aria-busy="true"><Skeleton lines={3} /></div>
 {:else if accountState === 'signed-out'}
-  <p class="lead">{$t('Sign in to use Nano models, dictation and your cloud agent. Only account requests, the messages of Nano chats and the audio you dictate leave this computer; your history stays here.')}</p>
   <div class="actions">
     <Button variant="primary" onclick={() => void account.signIn()} loading={account.action === 'sign-in'} disabled={busy}>
       {#snippet leading()}<LogIn />{/snippet}
@@ -114,7 +113,7 @@
     <Button onclick={() => void account.cancelSignIn()} loading={account.action === 'cancel'} disabled={busy}>{$t('Cancel')}</Button>
   </div>
 {:else if accountState === 'expired'}
-  <p class="lead">{$t('Your sign-in ended. Sign in again to keep using Nano; your local chats stay on this computer.')}</p>
+  <p class="lead">{$t('Your sign-in ended.')}</p>
   <div class="actions">
     <Button variant="primary" onclick={() => void account.signIn()} loading={account.action === 'sign-in'} disabled={busy}>
       {#snippet leading()}<LogIn />{/snippet}
@@ -148,7 +147,7 @@
 
     {#if accountState === 'offline'}
       <div class="row">
-        <span>{$t('Nano could not be reached. You stay signed in; try again when you are online.')}</span>
+        <span>{$t('Nano could not be reached.')}</span>
         <Button size="sm" onclick={() => void account.refresh()} loading={account.action === 'refresh'} disabled={busy}>
           {#snippet leading()}<RefreshCw />{/snippet}
           {$t('Try again')}
@@ -224,7 +223,7 @@
   {#if status.credentialStore === 'memory'}
     <p class="notice notice--warning" role="status">
       <TriangleAlert size={14} />
-      <span>{$t('Your sign-in is kept in memory only. The system credential store could not be used, so you will have to sign in again after Nano Desktop closes.')}</span>
+      <span>{$t('Your sign-in is kept in memory only and ends when Nano Desktop closes.')}</span>
     </p>
   {/if}
 

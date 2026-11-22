@@ -453,7 +453,7 @@
             {running}
             bind:searchOpen
             inserts={runInserts}
-            emptyText={fusion?.role === 'sidekick' ? $t('No briefs yet. The lead sends one when it delegates work.') : undefined}
+            emptyText={fusion?.role === 'sidekick' ? $t('No briefs yet.') : undefined}
           >
             {#snippet insert(runId)}
               {@const entry = chatPipeline?.runs.find((item) => item.runId === runId)}
@@ -483,7 +483,7 @@
             {:else if fusion?.role === 'sidekick'}
               <!-- The broker owns the sidekick's turns; the host refuses Send for it (NOT_SUPPORTED). -->
               <p class="notice">
-                {$t('This is the sidekick of a Fusion chat. Its lead gives it work through briefs, so you cannot message it here. Talk to the lead chat instead.')}
+                {$t('Only the lead gives this sidekick work, so you cannot message it here.')}
                 {#if fusion.leadSessionId}
                   {@const leadId = fusion.leadSessionId}
                   <Button size="sm" variant="ghost" onclick={() => void store.openSession(leadId)}>{$t('Open lead chat')}</Button>
@@ -496,14 +496,14 @@
                 {#if !snapshot.capabilities.prompt.supported && snapshot.capabilities.prompt.reason === 'This chat is open in another Codex process.'}
                   {$t('Another Codex process is using this chat. You can read its history here. Resume after the other process releases it.')}
                 {:else}
-                  {$t('The agent process is stopped. The transcript stays readable.')}
+                  {$t('The agent process is stopped.')}
                 {/if}
                 <Button size="sm" variant="ghost" disabled={loadingNow} onclick={() => void (active ? store.openSession(session.id) : store.showSession(session.id))}>{$t('Resume')}</Button>
               </p>
             {:else if session.runId}
               <!-- Run members follow their run's saved settings (ADR-044). -->
               <p class="notice">
-                {$t('This agent is part of a pipeline run and follows its saved settings. You can stop it or answer its requests here.')}
+                {$t('This agent follows the saved settings of its pipeline run.')}
                 <Button size="sm" variant="ghost" onclick={() => store.openRun(session.workspaceId, session.runId)}>{$t('Part of a pipeline run')}</Button>
               </p>
             {:else if !snapshot.capabilities.prompt.supported}
@@ -556,7 +556,7 @@
     {/if}
   </div>
 {:else}
-  <EmptyState title={$t('This chat is no longer available')} description={$t('It may have been deleted.')}>
+  <EmptyState title={$t('This chat is no longer available')}>
     {#snippet actions()}
       <Button size="sm" onclick={() => store.goHome()}>{$t('New chat')}</Button>
     {/snippet}

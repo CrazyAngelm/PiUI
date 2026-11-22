@@ -12,7 +12,6 @@ const COPY: readonly (readonly [string, string])[] = [
   ['{0} waits for the steps connected to it. Remove those connections to start it with the run.', './FlowCanvas.svelte'],
   ['{0} is on call: it starts only when another agent calls it.', './FlowCanvas.svelte'],
   ['Start and Output stay in every pipeline', './FlowCanvas.svelte'],
-  ['Delete steps or connections instead.', './FlowCanvas.svelte'],
 ];
 
 describe('Start and Output block copy', () => {

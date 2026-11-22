@@ -36,7 +36,7 @@
 
   <div class="content">
     {#if items.length === 0 && failed.length === 0 && boardAttention === 0}
-      <EmptyState icon={InboxIcon} title={$t('Nothing needs you right now')} description={$t('Approvals, questions from agents, board proposals and failed chats appear here.')} />
+      <EmptyState icon={InboxIcon} title={$t('Nothing needs you right now')} />
     {:else}
       {#if items.length}
         <h2>{$t('Waiting for your decision')} <span class="count">{items.length}</span></h2>

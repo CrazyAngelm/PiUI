@@ -59,7 +59,7 @@
   {/if}
 
   {#if readOnly}<p class="notice" role="status">{$t('Read-only mode. Starting a run is disabled.')}</p>{/if}
-  {#if locked}<p class="notice" role="status">{$t('This launch request is locked to the selected definitions. Retrying reuses the same run ID; it does not replay a task.')}</p>{/if}
+  {#if locked}<p class="notice" role="status">{$t('This launch request is locked to the selected team and pipeline.')}</p>{/if}
 
   <section aria-label={$t('Run definition selection')}>
     <label for="run-team">{$t('Team')}</label>
@@ -77,11 +77,6 @@
     </select>
   </section>
 
-  <section class="explanation" aria-label={$t('Launch information')}>
-    <p>{$t('Runs use the latest saved team and pipeline.')}</p>
-    <p>{$t('Leaving this view does not cancel requested native work.')}</p>
-  </section>
-
   <footer>
     <button class="button button--quiet" type="button" onclick={onCancel} disabled={busy}>{$t('Back')}</button>
     {#if !readOnly}<button class="button button--primary" type="submit" disabled={busy}>{busy ? $t('Requesting launch…') : locked ? $t('Retry same launch request') : $t('Start run')}</button>{/if}
@@ -89,5 +84,5 @@
 </form>
 
 <style>
-  .launcher { max-width: 680px; padding: var(--piui-space-7); color: var(--piui-text); }h1 { margin: 0; font-size: 21px; letter-spacing: -.025em; }.command-note, .explanation p { color: var(--piui-text-muted); font-size: 13px; line-height: 1.5; }.command-note { margin: var(--piui-space-3) 0 0; }.error-summary, .notice { margin: var(--piui-space-5) 0 0; padding: var(--piui-space-3); border: 1px solid var(--piui-danger-border); border-radius: var(--piui-radius-sm); background: var(--piui-danger-surface); color: var(--piui-danger-text); font-size: 13px; line-height: 1.5; }.notice { border-color: var(--piui-warning-border); background: var(--piui-warning-surface); color: var(--piui-warning-text); }.error-summary p, .error-summary ul { margin: var(--piui-space-2) 0 0; }section { display: grid; gap: var(--piui-space-2); margin-top: var(--piui-space-6); padding-top: var(--piui-space-5); border-top: 1px solid var(--piui-border-subtle); }label { color: var(--piui-text); font-size: 13px; font-weight: 650; }select { box-sizing: border-box; width: 100%; min-height: 32px; padding: 6px 9px; border: 1px solid var(--piui-border); border-radius: var(--piui-radius-sm); background: var(--piui-surface-1); color: var(--piui-text); font: inherit; }select:focus-visible, button:focus-visible { outline: 2px solid var(--piui-focus); outline-offset: 2px; }.explanation { gap: var(--piui-space-1); }.explanation p { margin: 0; }footer { display: flex; justify-content: flex-end; gap: var(--piui-space-2); margin-top: var(--piui-space-6); padding-top: var(--piui-space-5); border-top: 1px solid var(--piui-border); }.button { min-height: 32px; padding: 0 var(--piui-space-3); border: 1px solid transparent; border-radius: var(--piui-radius-sm); font: inherit; font-size: 13px; font-weight: 650; }.button--quiet { border-color: var(--piui-border); background: transparent; color: var(--piui-text); }.button--primary { background: var(--piui-action); color: var(--piui-action-ink); }.button:disabled, select:disabled { cursor: not-allowed; opacity: .6; }@media (max-width: 620px) { .launcher { padding: var(--piui-space-4); }footer { justify-content: space-between; } }
+  .launcher { max-width: 680px; padding: var(--piui-space-7); color: var(--piui-text); }h1 { margin: 0; font-size: 21px; letter-spacing: -.025em; }.command-note { color: var(--piui-text-muted); font-size: 13px; line-height: 1.5; }.command-note { margin: var(--piui-space-3) 0 0; }.error-summary, .notice { margin: var(--piui-space-5) 0 0; padding: var(--piui-space-3); border: 1px solid var(--piui-danger-border); border-radius: var(--piui-radius-sm); background: var(--piui-danger-surface); color: var(--piui-danger-text); font-size: 13px; line-height: 1.5; }.notice { border-color: var(--piui-warning-border); background: var(--piui-warning-surface); color: var(--piui-warning-text); }.error-summary p, .error-summary ul { margin: var(--piui-space-2) 0 0; }section { display: grid; gap: var(--piui-space-2); margin-top: var(--piui-space-6); padding-top: var(--piui-space-5); border-top: 1px solid var(--piui-border-subtle); }label { color: var(--piui-text); font-size: 13px; font-weight: 650; }select { box-sizing: border-box; width: 100%; min-height: 32px; padding: 6px 9px; border: 1px solid var(--piui-border); border-radius: var(--piui-radius-sm); background: var(--piui-surface-1); color: var(--piui-text); font: inherit; }select:focus-visible, button:focus-visible { outline: 2px solid var(--piui-focus); outline-offset: 2px; }footer { display: flex; justify-content: flex-end; gap: var(--piui-space-2); margin-top: var(--piui-space-6); padding-top: var(--piui-space-5); border-top: 1px solid var(--piui-border); }.button { min-height: 32px; padding: 0 var(--piui-space-3); border: 1px solid transparent; border-radius: var(--piui-radius-sm); font: inherit; font-size: 13px; font-weight: 650; }.button--quiet { border-color: var(--piui-border); background: transparent; color: var(--piui-text); }.button--primary { background: var(--piui-action); color: var(--piui-action-ink); }.button:disabled, select:disabled { cursor: not-allowed; opacity: .6; }@media (max-width: 620px) { .launcher { padding: var(--piui-space-4); }footer { justify-content: space-between; } }
 </style>

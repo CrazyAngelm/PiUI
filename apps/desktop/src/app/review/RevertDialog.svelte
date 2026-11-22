@@ -38,7 +38,7 @@
     {#if untracked}
       <p>{$t('The file leaves the project folder and goes to the system Trash, where you can restore it. It was never committed.')}</p>
     {:else}
-      <p><strong>{$t('These changes will be lost.')}</strong> {$t('The file goes back to its staged version. Lines marked − come back; lines marked + are removed.')}</p>
+      <p><strong>{$t('These changes will be lost.')}</strong> {$t('The file goes back to its staged version.')}</p>
     {/if}
     {#if diff.content.kind === 'text'}
       <DiffView {text} collapseAfter={Number.MAX_SAFE_INTEGER} />

@@ -8,7 +8,7 @@ import { dictationRu } from './dictation';
 const SCREEN_STRINGS = [
   'Dictation',
   'Safe mode is on: dictation is off.',
-  'Choose what turns your speech into text in the message box. A recording goes only to the service you choose. One that could not be sent stays on this computer for up to 24 hours, until you send, save or delete it.',
+  'An unsent recording stays on this computer for up to 24 hours.',
   'Speech to text',
   'Off',
   'Nano subscription',
@@ -19,7 +19,7 @@ const SCREEN_STRINGS = [
   'Spoken language',
   'optional',
   'API key',
-  'Saved in the system credential store',
+  'Saved',
   'Not set',
   'Set API key…',
   'Replace API key…',

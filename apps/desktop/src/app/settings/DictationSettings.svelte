@@ -60,7 +60,7 @@
 {:else if settings === undefined}
   <div class="loading" aria-busy="true"><Skeleton lines={3} /></div>
 {:else}
-  <p class="lead">{$t('Choose what turns your speech into text in the message box. A recording goes only to the service you choose. One that could not be sent stays on this computer for up to 24 hours, until you send, save or delete it.')}</p>
+  <p class="lead">{$t('An unsent recording stays on this computer for up to 24 hours.')}</p>
   {#if notice}<p class="notice" role="alert">{$t(notice)}</p>{/if}
   <div class="form">
     <Field label={$t('Speech to text')} for={`${uid}-source`}>
@@ -142,7 +142,7 @@
       </Field>
       <div class="key" role="group" aria-labelledby={`${uid}-key`}>
         <strong id={`${uid}-key`}>{$t('API key')}{#if !current.keyRequired} <span class="optional">{$t('optional')}</span>{/if}</strong>
-        <span class="detail" role="status">{current.keySet ? $t('Saved in the system credential store') : $t('Not set')}</span>
+        <span class="detail" role="status">{current.keySet ? $t('Saved') : $t('Not set')}</span>
         {#if settings.keyEntry}
           <div class="actions">
             <Button size="sm" disabled={source.busy || !canSetKey} onclick={() => void source.setKey(provider, $language)}>

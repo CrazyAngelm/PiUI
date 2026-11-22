@@ -39,7 +39,6 @@
       {#if fileState}<div><dt>{$t('File')}</dt><dd class="warn">{$t(fileState)}</dd></div>{/if}
     </dl>
     <SessionBranches tree={reader?.tree} {agentLabel} />
-    <p class="muted small">{$t('Nano Desktop reads this history from the harness’s own files and never changes them.')}</p>
   </div>
 </aside>
 
@@ -94,12 +93,5 @@
   }
   .warn {
     color: var(--piui-warning-text);
-  }
-  .muted {
-    color: var(--piui-text-muted);
-  }
-  .small {
-    margin: 0;
-    font-size: var(--piui-text-sm);
   }
 </style>

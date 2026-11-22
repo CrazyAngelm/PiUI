@@ -106,10 +106,9 @@ test.describe('Settings → Extensions', () => {
     await page.getByRole('group', { name: 'Harness' }).getByRole('radio', { name: 'Prime Agent' }).click();
     const prime = page.getByRole('list', { name: 'Global Prime Agent extensions' });
     await expect(prime.getByRole('listitem')).toHaveText([/review-workers/]);
-    await expect(page.getByRole('note')).toContainText('compatibility is not assumed');
   });
 
-  test('an empty inventory explains how to install extensions', async ({ lab, page }) => {
+  test('an empty inventory says no extensions were found', async ({ lab, page }) => {
     await lab.open('empty');
     const sections = await lab.openSettings();
     await sections.getByRole('button', { name: 'Extensions' }).click();

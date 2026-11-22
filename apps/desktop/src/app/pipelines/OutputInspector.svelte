@@ -90,7 +90,6 @@
     <IconButton label={$t('Close output settings')} size="sm" onclick={onClose}><X /></IconButton>
   </header>
   <div class="body">
-    <p class="note">{$t('What this pipeline returns when another pipeline runs it as a sub-pipeline. Without outputs, it returns the text of its last finished step.')}</p>
     {#if problem}
       <p class="problem" role="alert"><CircleAlert size={13} /> {$t(SUBPIPELINE_ISSUES.outputs)}</p>
     {/if}
@@ -138,8 +137,6 @@
           </li>
         {/each}
       </ul>
-    {:else}
-      <p class="hint">{$t('Final steps connect here automatically. Add outputs only when you need named result fields.')}</p>
     {/if}
     <Button size="sm" variant="secondary" disabled={editor.readOnly || sources.length === 0 || outputs.length >= MAX_PIPELINE_OUTPUTS} onclick={add}>
       {#snippet leading()}<Plus />{/snippet}
@@ -193,12 +190,6 @@
   }
   .body > :global(.btn) {
     justify-self: start;
-  }
-  .note,
-  .hint {
-    margin: 0;
-    color: var(--piui-text-muted);
-    font-size: var(--piui-text-sm);
   }
   .problem {
     display: flex;

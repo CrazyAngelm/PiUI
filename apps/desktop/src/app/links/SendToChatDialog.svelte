@@ -39,7 +39,7 @@
     const result = await sessionLinks.send(sessionId, target.sessionId, text);
     busy = false;
     if (result.ok) {
-      toasts.success(result.queued ? $t('Queued for {0}. It is delivered when that chat can take it.', [title]) : $t('Sent to {0}', [title]));
+      toasts.success(result.queued ? $t('Queued for {0}.', [title]) : $t('Sent to {0}', [title]));
       onClose();
     } else {
       error = result.error;

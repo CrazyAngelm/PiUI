@@ -25,7 +25,6 @@ test.describe('pipeline editor', () => {
     await expect(inspector.getByRole('textbox', { name: 'Name' })).toHaveValue('Model call 1');
     await expect(tabs(inspector)).toHaveText(['Basics', 'Input & output', 'Flow']);
     await expect(inspector.getByText('Prompt', { exact: true })).toBeVisible();
-    await expect(inspector.getByText('Answers once inside this installed tool, read-only and without tools.')).toBeVisible();
     const canvas = editor.getByRole('application');
     await expect(canvas.getByRole('group', { name: 'Model call 1', exact: true })).toContainText('Model call');
 

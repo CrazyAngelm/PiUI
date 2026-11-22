@@ -95,7 +95,6 @@
   <button aria-label={$t('Reset view')} onclick={reset}>{Math.round(zoom * 100)}%</button>
   <button aria-label={$t('Zoom in')} onclick={() => scale(zoom * 1.2)}>＋</button>
   <button onclick={fit}>{$t('Fit')}</button>
-  <details><summary>{$t('Canvas controls')}</summary><p>{$t('Ctrl + wheel or pinch to zoom. Middle drag to pan. Focus the canvas, then Space + drag to pan; + / − to zoom, 0 to reset, F to fit.')}</p></details>
 </div>
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions a11y_no_noninteractive_tabindex (Focusable graph scroll region supports keyboard navigation.) -->
 <div bind:this={canvas} class="canvas" class:panning={pan !== undefined || space} tabindex="0" role="region" aria-label={label} onkeydown={keydown} onpointermove={pointermove} onpointerup={endPan} onpointercancel={endPan} onscroll={() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(persist); }} onclick={(event) => { if (suppressClick) { suppressClick = false; return; } onclick(event); }}>
@@ -106,9 +105,8 @@
 </div>
 <style>
   .graph-navigation { display:flex; align-items:center; gap:var(--piui-space-1); padding:var(--piui-space-2); border-block:1px solid var(--piui-border-subtle); flex-wrap:wrap; }
-  button,summary { font:inherit; padding:5px 8px; color:var(--piui-text); border:1px solid var(--piui-border-subtle); border-radius:var(--piui-radius-sm); background:var(--piui-bg-raised); cursor:pointer; }
-  button:focus-visible,summary:focus-visible,.canvas:focus-visible { outline:2px solid var(--piui-focus); outline-offset:-2px; }
-  details { position:relative; margin-left:auto; font-size:12px; } details p { position:absolute; right:0; top:100%; z-index:5; width:240px; padding:12px; background:var(--piui-bg-raised); border:1px solid var(--piui-border); }
+  button { font:inherit; padding:5px 8px; color:var(--piui-text); border:1px solid var(--piui-border-subtle); border-radius:var(--piui-radius-sm); background:var(--piui-bg-raised); cursor:pointer; }
+  button:focus-visible,.canvas:focus-visible { outline:2px solid var(--piui-focus); outline-offset:-2px; }
   .canvas { position:relative; overflow:auto; flex:1; min-height:0; background-color:var(--piui-bg); background-image:radial-gradient(var(--piui-border-subtle) .7px,transparent .7px); background-size:20px 20px; }
   .canvas.panning { cursor:grab; } .world { position:relative; transform-origin:0 0; }
 </style>

@@ -220,7 +220,7 @@
       {#if runs.actionError}<p class="error error--bar" role="alert">{$t(runs.actionError)}</p>{/if}
       {#if runs.liveError}<p class="error error--bar" role="status">{$t(runs.liveError)}</p>{/if}
       {#if run.status === 'uncertain'}
-        <p class="warn-bar" role="status">{$t('Run state needs reconciliation. No outcome is inferred.')}</p>
+        <p class="warn-bar" role="status">{$t('Run state needs reconciliation.')}</p>
       {/if}
       <div class="stage__canvas">
         {#key run.id}
@@ -235,7 +235,7 @@
     {:else if runs.summaries.length > 0 || runs.listError}
       <EmptyState icon={History} title={$t('No run selected')} />
     {:else}
-      <EmptyState icon={History} title={$t('No runs yet')} description={pipelineSectionAvailable('systems') ? $t('Press Run in the editor to start one.') : $t('Runs started on this computer appear here.')}>
+      <EmptyState icon={History} title={$t('No runs yet')}>
         {#snippet actions()}
           {#if pipelineSectionAvailable('systems')}<Button size="sm" onclick={() => onEdit(undefined)}>{$t('Open editor')}</Button>{/if}
         {/snippet}
@@ -250,7 +250,7 @@
   {/if}
 </div>
 
-<Dialog bind:open={confirmCancel} title={$t('Stop this run?')} description={$t('Working agents are interrupted and no new steps start. Finished results stay recorded.')} size="sm">
+<Dialog bind:open={confirmCancel} title={$t('Stop this run?')} description={$t('Working agents are interrupted and no new steps start.')} size="sm">
   {#snippet footer()}
     <Button variant="ghost" onclick={() => (confirmCancel = false)}>{$t('Keep running')}</Button>
     <Button

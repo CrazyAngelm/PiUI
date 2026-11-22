@@ -84,7 +84,7 @@
       {/each}
     </div>
   {:else}
-    <EmptyState title={$t('No macros yet')} description={$t('A macro is a saved prompt or a set of skills. Press Space in an empty message, or Space twice after text, to add one.')}>
+    <EmptyState title={$t('No macros yet')}>
       {#snippet actions()}<Button variant="primary" size="sm" onclick={() => openEditor()}>{$t('New macro')}</Button>{/snippet}
     </EmptyState>
   {/if}
@@ -101,7 +101,6 @@
       label={$t('Key')}
       for="macro-key"
       optionalLabel={$t('optional')}
-      description={$t('One letter. In the list a space opens, this key picks the macro at once; digits 1–9 pick the first nine rows.')}
       error={errors.key ? $t(errors.key) : undefined}
     >
       <Input id="macro-key" bind:value={key} maxlength={1} autocomplete="off" spellcheck={false} invalid={Boolean(errors.key)} oninput={() => clearError('key')} />

@@ -33,7 +33,6 @@ describe('Settings → Nano account', () => {
     const body = html(await started('signed-out'));
     expect(body).toContain('Sign in');
     expect(body).toContain('Create account');
-    expect(body).toContain('the messages of Nano chats and the audio you dictate leave this computer; your history stays here.');
     expect(body).not.toContain('Sign out');
     expect(body).not.toContain('Development server');
     expect(body).not.toContain('role="alert"');
@@ -99,7 +98,7 @@ describe('Settings → Nano account', () => {
     const account = await started('signed-in');
     withStatus(account, { credentialStore: 'memory' });
     const body = html(account);
-    expect(body).toContain('Your sign-in is kept in memory only.');
+    expect(body).toContain('Your sign-in is kept in memory only');
     expect(body).toContain('role="status"');
   });
 
@@ -138,7 +137,7 @@ describe('Settings → Nano account', () => {
   it('offers only the local sign-out in safe mode, whatever the status says', async () => {
     for (const name of ['signed-out', 'signed-in', 'expired'] as const) {
       const body = html(await started(name), true);
-      expect(body, name).toContain('Safe mode is on: Nano is not contacted. You can still forget the sign-in saved on this computer.');
+      expect(body, name).toContain('Safe mode is on: Nano is not available.');
       expect(body, name).toContain('Forget saved sign-in');
       for (const text of ['Sign in', 'Create account', 'Manage plan', 'Sign out', 'aria-busy']) expect(body, `${name} ${text}`).not.toContain(text);
       expect(body, name).not.toContain('The saved sign-in was removed.');
@@ -165,7 +164,7 @@ describe('Settings → Nano account', () => {
     const body = html(await started('offline'));
     expect(body).toContain('Synthetic Person');
     expect(body).toContain('Offline');
-    expect(body).toContain('Nano could not be reached. You stay signed in');
+    expect(body).toContain('Nano could not be reached.');
     expect(body).toContain('Try again');
   });
 

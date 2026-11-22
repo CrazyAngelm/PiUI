@@ -77,12 +77,11 @@
 
 <div class="inputs">
   <p class="lead">
-    {$t('Asked every time the pipeline starts. Agents receive the values as task context; write {{input.name}} in a task to insert one.')}
+    {$t('Write {{input.name}} in a task to insert a value.')}
   </p>
 
   {#if inputs.length === 0}
     <div class="empty">
-      <p>{$t('No inputs: the pipeline starts right away with the tasks written in its nodes.')}</p>
       {#if !readOnly}
         <Button size="sm" variant="primary" onclick={add}>
           {#snippet leading()}<Plus />{/snippet}
@@ -97,7 +96,7 @@
         <li class="card" class:card--problem={own.length > 0}>
           <div class="card__head">
             <span class="card__index">{index + 1}</span>
-            <code class="card__name" title={$t('Use {{input.{0}}} in a task', [input.name])}>{`{{input.${input.name}}}`}</code>
+            <code class="card__name">{`{{input.${input.name}}}`}</code>
             {#if !readOnly}
               <span class="card__actions">
                 <IconButton size="sm" label={$t('Move up')} disabled={index === 0} onclick={() => move(index, -1)}><ArrowUp /></IconButton>
@@ -183,10 +182,6 @@
     padding: var(--piui-space-3);
     border: 1px dashed var(--piui-border);
     border-radius: var(--piui-radius-md);
-  }
-  .empty p {
-    margin: 0;
-    color: var(--piui-text-muted);
   }
   .list {
     display: grid;

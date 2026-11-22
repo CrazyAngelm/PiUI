@@ -11,30 +11,17 @@ export const runsRu: Readonly<Record<string, string>> = {
   Hide: 'Скрыть',
   'This step always runs, so its pinned data is never used. Unpin it.':
     'Этот шаг выполняется всегда, поэтому его закреплённые данные не используются. Открепите их.',
-  'A run started with “Use pinned data” skips this step and passes this output to the next steps.':
-    'Запуск с «Использовать закреплённые данные» пропускает этот шаг и передаёт этот результат следующим шагам.',
-  'Pinned data: a run with pinned data skips this step': 'Закреплённые данные: запуск с ними пропускает этот шаг',
-  'This step did not run: its result is pinned data': 'Шаг не выполнялся: его результат — закреплённые данные',
   'The sample uses the pinned data of: {0}': 'Пример использует закреплённые данные шагов: {0}',
   'Use pinned data (pinned steps don’t run)': 'Использовать закреплённые данные (закреплённые шаги не выполняются)',
-  'Pinned: {0}. Their pinned output goes to the next steps; nothing else is reused.':
-    'Закреплены: {0}. Их закреплённый результат получат следующие шаги; всё остальное выполнится заново.',
-  'Every step runs, including the pinned ones: {0}.': 'Выполнятся все шаги, включая закреплённые: {0}.',
+  'Pinned: {0}.': 'Закреплены: {0}.',
   'Opened from a run as a new draft': 'Запуск открыт как новый черновик',
-  'Saving creates a new pipeline; the saved one is not changed.': 'Сохранение создаст новый конвейер; сохранённый не изменится.',
   'Pinned data is not exported': 'Закреплённые данные не экспортируются',
-  'System files never include pinned data; the pins stay in Nano Desktop.': 'Файлы систем не содержат закреплённых данных; они остаются в Nano Desktop.',
   'Pinned from run #{0}, {1}.': 'Закреплено из запуска #{0}, {1}.',
   'Nothing ran: the pinned data does not match this step’s result fields, so the step failed.':
     'Ничего не выполнялось: закреплённые данные не подходят к полям результата шага, поэтому шаг завершился ошибкой.',
-  'Nothing ran: this step’s result is its pinned data, passed on to the next steps.':
-    'Ничего не выполнялось: результат шага — его закреплённые данные, они переданы следующим шагам.',
+  'Nothing ran: this step’s result is its pinned data.': 'Ничего не выполнялось: результат шага — его закреплённые данные.',
   'Could not pin the output': 'Не удалось закрепить результат',
   'Output pinned': 'Результат закреплён',
-  '{0} is pinned in the saved pipeline. A run with pinned data skips it.':
-    '«{0}» закреплён в сохранённом конвейере. Запуск с закреплёнными данными его пропустит.',
-  'Save this output on the step in the saved pipeline, so a run with pinned data skips the step':
-    'Сохранить этот результат в шаге сохранённого конвейера, чтобы запуск с закреплёнными данными пропускал шаг',
   'Pin output': 'Закрепить результат',
   'Replace the pinned data?': 'Заменить закреплённые данные?',
   '{0} already has pinned data from run #{1}. Pinning this output replaces it in the saved pipeline.':
@@ -56,15 +43,12 @@ export const runsRu: Readonly<Record<string, string>> = {
   'Pinned data of this pipeline is larger than 1 MiB: unpin some steps.': 'Закреплённые данные конвейера больше 1 МиБ: открепите часть шагов.',
   'Debug in editor': 'Отладить в редакторе',
   'Debug this run in the editor': 'Отладить этот запуск в редакторе',
-  'Opens the pipeline exactly as this run used it, as a new unsaved draft. The saved pipeline is not changed. Checked outputs become pinned data: a run with pinned data skips those steps.':
-    'Открывает конвейер ровно таким, каким его использовал этот запуск, как новый несохранённый черновик. Сохранённый конвейер не меняется. Отмеченные результаты станут закреплёнными данными: запуск с ними пропустит эти шаги.',
   'Reading this run’s outputs…': 'Читаю результаты запуска…',
   'Open without pinned data': 'Открыть без закреплённых данных',
   'Open draft': 'Открыть черновик',
   '{0} (run #{1})': '{0} (запуск #{1})',
   'This run’s pipeline cannot be opened in the editor.': 'Конвейер этого запуска нельзя открыть в редакторе.',
-  'No step of this run succeeded, so there is nothing to pin. The draft runs every step.':
-    'Ни один шаг этого запуска не завершился успешно, закреплять нечего. Черновик выполнит все шаги.',
+  'No step of this run succeeded, so there is nothing to pin.': 'Ни один шаг этого запуска не завершился успешно, закреплять нечего.',
   'Pin the outputs to reuse': 'Какие результаты закрепить',
   'Pinned data in this run': 'В этом запуске — закреплённые данные',
   'Reviewing steps, callable roles and program routers always run.': 'Проверки, роли по вызову и программные роутеры выполняются всегда.',
@@ -81,7 +65,6 @@ export const runsRu: Readonly<Record<string, string>> = {
   'Delete run…': 'Удалить запуск…',
   'Delete run': 'Удалить запуск',
   'Delete this run?': 'Удалить этот запуск?',
-  'Only Nano Desktop’s own records of this run are deleted.': 'Удаляются только собственные записи Nano Desktop об этом запуске.',
   'Removed from Nano Desktop': 'Удаляется из Nano Desktop',
   'This run in Nano Desktop’s run journal: its steps, the results Nano Desktop recorded, attempts and messages':
     'Этот запуск в журнале запусков Nano Desktop: шаги, записанные Nano Desktop результаты, попытки и сообщения',
@@ -114,9 +97,6 @@ export const runsRu: Readonly<Record<string, string>> = {
   // Continuing a run in a chat (ADR-078).
   'Open agent history': 'Открыть историю агента',
   'Talk to the agent about this run': 'Разговор с агентом об этом запуске',
-  'This run belongs to a chat with its agent.': 'Этот запуск относится к чату с его агентом.',
-  'Not quite right? Ask the agent to change the result.': 'Результат не устроил? Попросите агента его поправить.',
-  'Talk it over with the agent that answers this pipeline.': 'Обсудите запуск с агентом, который отвечает в этом конвейере.',
   'Back to the chat': 'Вернуться в чат',
   'Continue in a chat': 'Продолжить в чате',
   'Could not continue the run': 'Не удалось продолжить запуск',

@@ -39,15 +39,12 @@ describe('automation cadence text', () => {
     expect(cadenceText({ type: 'once', at: '2026-09-27T10:00:00Z', timeZone: 'UTC' }, english, 'en-US', names)).toBe('Once');
   });
 
-  it('previews what an event rule promises, including loop protection', () => {
+  it('previews what an event rule promises in one line', () => {
     expect(eventPreview({ kind: 'run-finished', launchCommandId: 'build', outcomes: ['succeeded'] }, 'Deploy', english, names)).toEqual([
       'When Build succeeds, Nano Desktop starts Deploy.',
-      'At most one run every 30 s. A chain of automations stops after 3 automatic runs.',
     ]);
     const files = eventPreview({ kind: 'files-changed', include: ['src/**'], exclude: ['src/gen/**'], debounceSeconds: 5 }, 'Tests', english, names);
-    expect(files[0]).toBe('Nano Desktop starts Tests 5 s after matching files stop changing.');
-    expect(files[1]).toBe('Ignored: src/gen/**');
-    expect(files).toHaveLength(4);
+    expect(files).toEqual(['Nano Desktop starts Tests 5 s after matching files stop changing.']);
   });
 
   it('orders outcomes, keeps event rules in the local zone and labels every outcome', () => {

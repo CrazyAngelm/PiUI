@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import UserRoundPlus from '@lucide/svelte/icons/user-round-plus';
   import { t } from '../../features/locale/language';
-  import { Tooltip, toasts } from '../../lib/ui';
+  import { toasts } from '../../lib/ui';
   import { errorMessage } from '../workspaceStore.svelte';
   import TeammateAvatar from '../team/TeammateAvatar.svelte';
   import { teammates } from '../team/teammatesStore.svelte';
@@ -44,12 +44,6 @@
   const active = $derived(activeCardOf(board?.board, sessionId));
   let busy = $state<string | undefined>();
 
-  function tooltip(teammate: TeammateV1): string {
-    return active
-      ? $t('Assign #{0} to @{1} and add this message to the card as a comment. Nothing is sent to the agent.', [active.number, teammate.handle])
-      : $t('Create a card from this message, assign it to @{0} and link it to this chat. Nothing is sent to the agent.', [teammate.handle]);
-  }
-
   async function handOff(teammate: TeammateV1): Promise<void> {
     const target = board;
     const plan = handoffPlan(text, teammate, active);
@@ -79,22 +73,17 @@
   <div class="handoff" role="group" aria-label={$t('Hand off to a teammate')}>
     {#each mentioned as teammate (teammate.id)}
       {@const planned = handoffPlan(text, teammate, active) !== undefined}
-      <Tooltip content={tooltip(teammate)}>
-        {#snippet trigger(props)}
-          <button
-            type="button"
-            class="handoff__chip"
-            {...props}
-            disabled={disabled || busy !== undefined || !planned}
-            aria-busy={busy === teammate.id || undefined}
-            aria-label={active ? $t('Hand #{0} off to @{1}', [active.number, teammate.handle]) : $t('Hand off to @{0}', [teammate.handle])}
-          >
-            <UserRoundPlus size={12} aria-hidden="true" />
-            <TeammateAvatar avatar={teammate.avatar} color={teammate.color} size={16} />
-            <span>{active ? $t('Hand #{0} off to @{1}', [active.number, teammate.handle]) : $t('Hand off to @{0}', [teammate.handle])}</span>
-          </button>
-        {/snippet}
-      </Tooltip>
+      <button
+        type="button"
+        class="handoff__chip"
+        disabled={disabled || busy !== undefined || !planned}
+        aria-busy={busy === teammate.id || undefined}
+        aria-label={active ? $t('Hand #{0} off to @{1}', [active.number, teammate.handle]) : $t('Hand off to @{0}', [teammate.handle])}
+      >
+        <UserRoundPlus size={12} aria-hidden="true" />
+        <TeammateAvatar avatar={teammate.avatar} color={teammate.color} size={16} />
+        <span>{active ? $t('Hand #{0} off to @{1}', [active.number, teammate.handle]) : $t('Hand off to @{0}', [teammate.handle])}</span>
+      </button>
     {/each}
   </div>
 {/if}

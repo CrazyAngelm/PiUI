@@ -83,7 +83,7 @@
         // Fall back to copying the address below.
       }
     }
-    await copyText(url, $t('Link copied. Open it in your browser.'));
+    await copyText(url, $t('Link copied'));
   }
 
   function onLinkKey(event: KeyboardEvent, run: () => void, space = false): void {

@@ -49,7 +49,7 @@
   >
     <p class="dialog-text">{$t('The chat is removed from Nano Desktop. The harness keeps its own history.')}</p>
     {#if deleteHasWorktree}
-      <p class="dialog-text">{$t('Its worktree folder and branch stay on disk. Remove the worktree from the chat details first if you no longer need it.')}</p>
+      <p class="dialog-text">{$t('Its worktree and branch stay on disk.')}</p>
     {/if}
     {#snippet footer()}
       <Button variant="ghost" onclick={cancelDelete} disabled={deleteBusy}>{$t('Cancel')}</Button>

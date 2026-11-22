@@ -7,7 +7,7 @@ export const chatRu: Readonly<Record<string, string>> = {
   'The agent reads this at its next step': 'Агент прочитает это на ближайшем шаге',
   'Add to queue': 'Добавить в очередь',
   'Send now': 'Отправить сейчас',
-  'A {0} extension reported an error. The chat keeps working: close this, or ask the agent what it means.': 'Расширение {0} сообщило об ошибке. Чат продолжает работать: закройте это сообщение или спросите агента, что оно значит.',
+  'A {0} extension reported an error.': 'Расширение {0} сообщило об ошибке.',
   'Ask the agent': 'Спросить агента',
   'The {0} extension reported an error:': 'Расширение {0} сообщило об ошибке:',
   'What does it mean, and does anything need to be done?': 'Что это значит и нужно ли что-то сделать?',
@@ -35,12 +35,6 @@ export const chatRu: Readonly<Record<string, string>> = {
   'See the attached images.': 'Посмотри приложенные изображения.',
   'This harness does not accept images in Nano Desktop.': 'Этот агент не принимает изображения в Nano Desktop.',
   'The current model does not accept images.': 'Текущая модель не принимает изображения.',
-  'Codex sends images to models that accept image input.': 'Codex передаёт изображения моделям, которые их принимают.',
-  'Claude Code receives images as image content.': 'Claude Code получает изображения как изображения.',
-  'Pi sends images to models that declare image input.': 'Pi передаёт изображения моделям, которые заявляют их поддержку.',
-  'Nano sends images to modes that accept image input.': 'Nano передаёт изображения режимам, которые принимают изображения.',
-  'Hermes receives images when its ACP agent declares image input.':
-    'Hermes получает изображения, если его ACP-агент заявляет их поддержку.',
   'Prime Agent accepts text only in Nano Desktop.': 'Prime Agent принимает в Nano Desktop только текст.',
   // What happened to files that were not attached.
   '{0} was not attached. {1}': '{0}: не прикреплено. {1}',
@@ -56,13 +50,12 @@ export const chatRu: Readonly<Record<string, string>> = {
   // Path references (non-image files) need a visible confirmation.
   'Reference this file by its path?': 'Указать этот файл по пути?',
   'Reference {0} files by their paths?': 'Указать файлы по путям ({0})?',
-  'The agent reads referenced files with its own tools. Nano Desktop does not upload, copy or attach them.':
-    'Агент прочитает эти файлы своими инструментами. Nano Desktop их не загружает, не копирует и не прикрепляет.',
+  'The agent reads referenced files with its own tools.': 'Агент прочитает эти файлы своими инструментами.',
   'File references': 'Ссылки на файлы',
   'Outside the project folder': 'Вне папки проекта',
   'Insert references': 'Вставить ссылки',
   // `/` commands, `@` files and `$` skills.
-  'Reply, type / for commands or @ to mention a file…': 'Ответьте, введите / для команд или @, чтобы упомянуть файл…',
+  'Reply…': 'Ответить…',
   'Project files': 'Файлы проекта',
   'Loading project files…': 'Загрузка файлов проекта…',
   'No matching files': 'Подходящих файлов нет',

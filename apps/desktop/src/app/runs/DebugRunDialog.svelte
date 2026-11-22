@@ -71,7 +71,6 @@
 <Dialog
   bind:open
   title={$t('Debug this run in the editor')}
-  description={$t('Opens the pipeline exactly as this run used it, as a new unsaved draft. The saved pipeline is not changed. Checked outputs become pinned data: a run with pinned data skips those steps.')}
   size="md"
 >
   <div class="body">

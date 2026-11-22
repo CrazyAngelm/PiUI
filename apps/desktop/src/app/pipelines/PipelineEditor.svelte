@@ -148,7 +148,7 @@
       void openTemplateDraft(draft);
     } else if (draft) {
       editor.startFrom(draft);
-      toasts.show({ title: $t('Opened from a run as a new draft'), description: $t('Saving creates a new pipeline; the saved one is not changed.') });
+      toasts.show({ title: $t('Opened from a run as a new draft') });
       setTimeout(() => api?.fitView(), 60);
     } else if (initial) editor.open(initial);
     else void reopenLast(listed);
@@ -179,7 +179,7 @@
 
   async function openTemplateDraft(draft: AgentGraph): Promise<void> {
     editor.startFrom(await withDefaultModels(draft, defaultModel));
-    toasts.show({ title: $t('Opened a template as a new pipeline'), description: $t('Save it to use it in chats and runs.') });
+    toasts.show({ title: $t('Opened a template as a new pipeline') });
     setTimeout(() => api?.fitView(), 60);
   }
 
@@ -290,7 +290,7 @@
       link.download = `${(editor.graph.name || 'pipeline').replace(/[^\p{L}\p{N}_-]+/gu, '-')}.piui.json`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
-      if (pinnedSteps.length) toasts.show({ title: $t('Pinned data is not exported'), description: $t('System files never include pinned data; the pins stay in Nano Desktop.') });
+      if (pinnedSteps.length) toasts.show({ title: $t('Pinned data is not exported') });
     } catch (error) {
       toasts.error($t('Could not export'), error instanceof Error ? $t(error.message) : undefined);
     }
@@ -319,7 +319,7 @@
 
   async function startRun(values: Record<string, RunInputValue> | undefined, usePinnedData: boolean = false): Promise<boolean> {
     const ok = await editor.save(true, values, usePinnedData);
-    if (!ok && problemCount) toasts.error($t('The pipeline has problems'), $t('Open a highlighted node to see what to fix.'));
+    if (!ok && problemCount) toasts.error($t('The pipeline has problems'));
     else if (!ok && editor.errors.length) toasts.error($t('Could not start the run'), $t(editor.errors[0]!));
     return ok;
   }
@@ -503,7 +503,6 @@
         <div class="start">
           <h2>{$t(remoteMode ? 'Pipelines' : 'Build a pipeline')}</h2>
           {#if remoteMode}
-            {#if !savedPipelines.length}<p>{$t('Saved pipelines from this project appear here.')}</p>{/if}
             {#if !editor.readOnly && !defaultHarness}<p>{$t('No compatible read-only harness is available on this computer.')}</p>{/if}
             {#if !editor.readOnly}<Button size="sm" disabled={!defaultHarness} onclick={() => void addAt('agent')}>{#snippet leading()}<Plus />{/snippet}{$t('Add agent')}</Button>{/if}
           {:else}
@@ -527,7 +526,6 @@
             {#each TEMPLATES as template (template.id)}
               <button type="button" class="template" onclick={() => void useTemplate(template.id)} disabled={editor.readOnly}>
                 <strong>{$t(template.title)}</strong>
-                <span>{$t(template.description)}</span>
               </button>
             {/each}
             <PluginTemplates disabled={editor.readOnly} onImport={(text) => editor.importText(text)} />
@@ -811,11 +809,6 @@
   }
   .template:hover:not(:disabled) {
     border-color: var(--piui-accent);
-  }
-  .template span {
-    color: var(--piui-text-muted);
-    font-size: var(--piui-text-sm);
-    line-height: 1.4;
   }
   .problems {
     position: absolute;

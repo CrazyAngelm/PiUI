@@ -4,8 +4,6 @@ import type {
   ScheduleOccurrenceOutcome,
   ScheduleTrigger,
 } from '../../host-api/orchestrationClient';
-import { EVENT_COOLDOWN_SECONDS } from '../../../../../contracts/orchestration-host-v7';
-import { MAX_TRIGGER_CHAIN_DEPTH } from '../../../../../contracts/orchestration-v6';
 import { daySet, sortDays, weekdayNames } from '../../host-api/scheduleCalendar';
 
 /** `$t` from the locale catalog: English source text plus `{0}` parameters. */
@@ -89,10 +87,7 @@ export function eventPreview(event: EventTrigger, target: string, t: Translate, 
     lines.push(t('{0}, Nano Desktop starts {1}.', [finishedText(source, event.outcomes, t), target]));
   } else {
     lines.push(t('Nano Desktop starts {0} {1} s after matching files stop changing.', [target, event.debounceSeconds]));
-    if (event.exclude?.length) lines.push(t('Ignored: {0}', [event.exclude.join(', ')]));
-    lines.push(t('Changes made while its own run works are ignored. .git, node_modules, target and dist are never watched.'));
   }
-  lines.push(t('At most one run every {0} s. A chain of automations stops after {1} automatic runs.', [EVENT_COOLDOWN_SECONDS, MAX_TRIGGER_CHAIN_DEPTH]));
   return lines;
 }
 

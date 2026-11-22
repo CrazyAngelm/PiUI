@@ -862,7 +862,7 @@
 
   async function sendThroughPipeline(): Promise<void> {
     if (attachments.images.length) {
-      toasts.error($t('Pipelines take text only'), $t('Remove the images, or talk to the harness directly.'));
+      toasts.error($t('Pipelines take text only'));
       return;
     }
     const values = inputsBar?.collect();
@@ -887,7 +887,7 @@
     const current = draft;
     if (!current) return;
     if (attachments.images.length) {
-      toasts.error($t('Pipelines take text only'), $t('Remove the images, or talk to the harness directly.'));
+      toasts.error($t('Pipelines take text only'));
       return;
     }
     const values = inputsBar?.collect();
@@ -1180,7 +1180,7 @@
       onpaste={pasted}
       minRows={3}
       maxRows={14}
-      placeholder={usesPipeline ? $t('Describe the task for the pipeline…') : remoteMode ? $t('Message') : attachments.images.length ? imageOnlyText : $t('Describe a task, ask a question or @mention a file…')}
+      placeholder={usesPipeline ? $t('Describe the task for the pipeline…') : remoteMode ? $t('Message') : attachments.images.length ? imageOnlyText : $t('Message')}
       aria-label={$t('Message')}
       aria-autocomplete="list"
       aria-controls={menu ? 'new-chat-menu' : undefined}
@@ -1315,9 +1315,6 @@
     {/each}
     <button type="button" class="pipeline-row__chip" onclick={() => executorPicker?.show('pipelines')}>{$t('More…')}</button>
   </div>
-{/if}
-{#if templateChoice && !fusionMode && !draftLoading}
-  <p class="notice">{$t('Sending saves this template as a pipeline in this project.')}</p>
 {/if}
 {#if chatHarness === 'claude-code' && workspaceId && !remoteMode}{#await import('../chat/ClaudeSignInStatus.svelte') then status}<status.default {workspaceId} observe />{/await}{/if}
 {#if workspace && !workspace.personal && workspace.trust !== 'trusted'}

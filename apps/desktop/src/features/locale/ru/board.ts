@@ -29,8 +29,6 @@ export const boardRu: Readonly<Record<string, string>> = {
   'New card': 'Новая карточка',
   'The board could not be loaded': 'Не удалось загрузить доску',
   'Plan work on a board': 'Планируйте работу на доске',
-  'Cards are durable intent for you and every agent of this project. Hand a card to a teammate, and agents in chats keep it up to date.':
-    'Карточки — это долговременные задачи для вас и всех агентов проекта. Передайте карточку участнику команды, а агенты в чатах будут держать её в актуальном состоянии.',
   'Enable board': 'Включить доску',
   'Arrows move between cards, Shift+Left or Right moves a card, Enter opens it, N adds a card and / filters.':
     'Стрелки переходят между карточками, Shift+Влево/Вправо перемещает карточку, Enter открывает её, N добавляет карточку, / — фильтр.',
@@ -54,28 +52,18 @@ export const boardRu: Readonly<Record<string, string>> = {
   'Agent changes': 'Изменения агентов',
   'Apply, undo later': 'Применять, отменить потом',
   'Ask me first': 'Сначала спрашивать',
-  'Agents change cards at once; every change can be undone from the card.': 'Агенты меняют карточки сразу; любое изменение можно отменить в карточке.',
-  'Agent changes wait in the Inbox for Accept or Reject.': 'Изменения агентов ждут во «Входящих», пока вы их примете или отклоните.',
   'Agents in chats of this project may': 'Агенты в чатах проекта могут',
   'Runs at the same time': 'Одновременных запусков',
-  'A safety ceiling across all teammates of this board.': 'Общий предел для всех участников этой доски.',
   'Turn off board': 'Выключить доску',
-  'Turning the board off keeps every card; agents stop getting the board tool.': 'Выключение доски сохраняет все карточки; агенты перестают получать инструмент доски.',
   'Read cards': 'Читать карточки',
-  'See the board and search cards.': 'Видеть доску и искать карточки.',
   Comment: 'Комментировать',
-  'Leave progress notes on cards.': 'Оставлять заметки о ходе работы.',
   'Create cards': 'Создавать карточки',
-  'Track a distinct deliverable.': 'Отслеживать отдельный результат.',
   'Move cards': 'Перемещать карточки',
   'Closing a card always waits for you.': 'Закрытие карточки всегда ждёт вашего решения.',
   'Claim cards': 'Занимать карточки',
-  'Mark a card as taken.': 'Отмечать карточку как взятую в работу.',
   'Hand off to teammates': 'Передавать участникам',
-  'Assign cards to @teammates.': 'Назначать карточки @участникам.',
   // Card drawer
   'No such card on this board': 'На этой доске нет такой карточки',
-  'Nobody works on it': 'Никто не работает',
   'Turned off': 'Выключен',
   'Ask me in the Inbox': 'Спросить во «Входящих»',
   'Start at once': 'Запускать сразу',
@@ -107,13 +95,10 @@ export const boardRu: Readonly<Record<string, string>> = {
   'Release claim': 'Освободить',
   'Stop run': 'Остановить запуск',
   'Start run': 'Запустить',
-  'Hand this card to @{0} now.': 'Передать эту карточку @{0} сейчас.',
   Proposal: 'Предложение',
   'An agent proposes: {0}': 'Агент предлагает: {0}',
-  'What should be done, and how will you know it is done?': 'Что нужно сделать и как понять, что готово?',
   'Save description': 'Сохранить описание',
   Labels: 'Метки',
-  'bug, docs': 'bug, docs',
   'Blocked by': 'Блокируется',
   'Remove blocker #{0}': 'Убрать блокер #{0}',
   'Add a blocker by card number': 'Добавить блокер по номеру карточки',
@@ -125,7 +110,6 @@ export const boardRu: Readonly<Record<string, string>> = {
   'Unlink this chat': 'Отвязать этот чат',
   'Undid a change on #{0}': 'Изменение в #{0} отменено',
   'Comment on #{0}': 'Комментарий к #{0}',
-  'Leave a note, or @mention a teammate…': 'Оставьте заметку или упомяните @участника…',
   'Delete #{0}?': 'Удалить #{0}?',
   'The card, its comments and its activity are removed from the board. Linked chats and runs stay.':
     'Карточка, её комментарии и история удаляются с доски. Связанные чаты и запуски остаются.',
@@ -175,8 +159,6 @@ export const boardRu: Readonly<Record<string, string>> = {
   'Runs waiting to start': 'Запуски ждут старта',
   'Start {0} on {1}?': 'Запустить {0} по {1}?',
   'Open board': 'Открыть доску',
-  'Approvals, questions from agents, board proposals and failed chats appear here.':
-    'Здесь появляются подтверждения, вопросы агентов, предложения по доске и чаты с ошибками.',
   'Started from a board card': 'Запущен с карточки доски',
   // Chat ↔ card: active card chip, proposals, board updates and handoff
   'Open on board': 'Открыть на доске',
@@ -192,10 +174,8 @@ export const boardRu: Readonly<Record<string, string>> = {
   'Unlinked #{0} from this chat': '#{0} отвязана от этого чата',
   'Could not unlink the card': 'Не удалось отвязать карточку',
   'Board tools unavailable': 'Инструменты доски недоступны',
-  '{0} cannot use the board tool in this chat, so the agent does not see or change cards. You can still link cards and hand off work yourself.':
-    '{0} не может использовать инструмент доски в этом чате, поэтому агент не видит и не меняет карточки. Вы по-прежнему можете сами привязывать карточки и передавать работу.',
-  'This chat was resumed: {0} cannot add the board tool to a resumed conversation. Start a new chat to let the agent keep the board up to date. You can still link cards and hand off work yourself.':
-    'Этот чат был возобновлён: {0} не может добавить инструмент доски в возобновлённый разговор. Начните новый чат, чтобы агент поддерживал доску в актуальном состоянии. Вы по-прежнему можете сами привязывать карточки и передавать работу.',
+  '{0} cannot use the board tool in this chat, so the agent does not see or change cards.': '{0} не может использовать инструмент доски в этом чате, поэтому агент не видит и не меняет карточки.',
+  'This chat was resumed, so {0} cannot use the board tool. Start a new chat to let the agent update the board.': 'Этот чат возобновлён, поэтому {0} не может использовать инструмент доски. Начните новый чат, чтобы агент мог обновлять доску.',
   'Board proposals from this chat': 'Предложения по доске из этого чата',
   'Agent proposes: {0}': 'Агент предлагает: {0}',
   'Accept: {0}': 'Принять: {0}',
@@ -210,10 +190,6 @@ export const boardRu: Readonly<Record<string, string>> = {
   'Hand #{0} off to @{1}': 'Передать #{0} участнику @{1}',
   'Handed #{0} to @{1}': '#{0} передана участнику @{1}',
   'Could not hand off to @{0}': 'Не удалось передать @{0}',
-  'Create a card from this message, assign it to @{0} and link it to this chat. Nothing is sent to the agent.':
-    'Создать карточку из этого сообщения, назначить её @{0} и привязать к этому чату. Агенту ничего не отправляется.',
-  'Assign #{0} to @{1} and add this message to the card as a comment. Nothing is sent to the agent.':
-    'Назначить #{0} участнику @{1} и добавить это сообщение в карточку как комментарий. Агенту ничего не отправляется.',
   // Errors (fixed copy per host code)
   'Safe mode is on: Nano Desktop does not change the board.': 'Включён безопасный режим: Nano Desktop не меняет доску.',
   'Check the card details and try again.': 'Проверьте данные карточки и повторите попытку.',

@@ -90,7 +90,7 @@ test.describe('Pairing prompt', () => {
     await expect(dialog.getByText(BROWSER, { exact: true })).toBeVisible();
     await expect(dialog.getByText('908 621', { exact: true })).toBeVisible();
     await expect(dialog.getByRole('img', { name: 'Code 9 0 8 6 2 1' })).toBeVisible();
-    await expect(dialog.getByText('Check that the same code is shown in Nano Web. If you did not start this, choose Deny.')).toBeVisible();
+    await expect(dialog.getByText('Check that the same code is shown in Nano Web.')).toBeVisible();
     // A close button would be a way to answer nothing.
     await expect(dialog.getByRole('button', { name: 'Close' })).toHaveCount(0);
 

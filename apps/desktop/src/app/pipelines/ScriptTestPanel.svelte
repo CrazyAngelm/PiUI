@@ -95,13 +95,11 @@
 
 <section class="test" aria-labelledby="script-test-title">
   <h3 id="script-test-title">{$t('Test script')}</h3>
-  <p class="hint">{$t('Runs this code once now, on this computer in the project folder, with the sample input below. Nothing is saved to a run.')}</p>
 
   <Field
     label={$t('Sample input (stdin)')}
     for="script-test-sample"
     error={check.ok ? undefined : $t(check.error)}
-    description={$t('The JSON document the script reads. It is kept for this node while the editor is open.')}
   >
     {#snippet action()}
       {#if edited && !running}
@@ -186,7 +184,7 @@
             {:else if current === 'fields'}
               {@const fields = view.tested?.resultFields ?? []}
               {#if fields.length === 0}
-                <p class="hint">{$t('This step declares no result fields: a run passes its output on as text.')}</p>
+                <p class="hint">{$t('This step declares no result fields.')}</p>
               {:else if result.data === null}
                 <p class="hint">
                   {result.outcome === 'exited' ? $t('The output is not one complete JSON object, so no field could be read.') : $t('The script did not finish, so no result was read.')}

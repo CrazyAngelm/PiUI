@@ -301,7 +301,7 @@
 
   async function sendThroughPipeline(): Promise<void> {
     if (attachments.images.length) {
-      error = 'Pipelines take text only. Remove the images, or talk to the agent directly.';
+      error = 'Pipelines take text only';
       return;
     }
     const values = inputsBar?.collect();
@@ -824,7 +824,7 @@
         aria-autocomplete="list"
         aria-controls={menu ? menuId : undefined}
         aria-activedescendant={menu && menu.items.length ? `${menuId}-${activeIndex}` : undefined}
-        placeholder={pipelineId ? $t('Describe the task for the pipeline…') : remoteMode ? $t('Message') : attachments.images.length ? imageOnlyText : running ? $t('Queue a follow-up…') : $t('Reply, type / for commands or @ to mention a file…')}
+        placeholder={pipelineId ? $t('Describe the task for the pipeline…') : remoteMode ? $t('Message') : attachments.images.length ? imageOnlyText : running ? $t('Queue a follow-up…') : $t('Reply…')}
       />
       {#if macroTokens.length}
         <MacroLayer {input} {text} tokens={macroTokens} syntax={skillSyntax} quiet={Boolean(menu)} onEdit={onEditMacro ? (macro) => onEditMacro(macro.id) : undefined} />

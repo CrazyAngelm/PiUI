@@ -3,13 +3,9 @@ export const chatPipelinesRu: Readonly<Record<string, string>> = {
   // Who answers: composer executor picker
   'Pipelines could not be loaded. Try again.': 'Не удалось загрузить конвейеры. Повторить.',
   'Who answers': 'Кто отвечает',
-  'Talk directly': 'Напрямую',
-  'Pipelines of this project': 'Конвейеры проекта',
   'Start from a template': 'Из шаблона',
-  'Search harnesses and pipelines': 'Поиск агентов и конвейеров',
   Direct: 'Среда',
   'Executor type': 'Тип исполнителя',
-  'Sending saves this template as a pipeline in this project.': 'При отправке шаблон сохранится как конвейер этого проекта.',
   'Saved “{0}” to this project’s pipelines': '«{0}» сохранён в конвейерах проекта',
   'Could not save the pipeline': 'Не удалось сохранить конвейер',
   'This template needs a model, but {0} has none available.': 'Шаблону нужна модель, но у агента {0} нет доступных.',
@@ -36,9 +32,6 @@ export const chatPipelinesRu: Readonly<Record<string, string>> = {
   'Inputs ({0})': 'Входы ({0})',
   'Describe the task for the pipeline…': 'Опишите задачу для конвейера…',
   'Pipelines take text only': 'Конвейер принимает только текст',
-  'Remove the images, or talk to the harness directly.': 'Уберите изображения или отправьте напрямую агенту.',
-  'Pipelines take text only. Remove the images, or talk to the agent directly.':
-    'Конвейер принимает только текст. Уберите изображения или отправьте напрямую агенту.',
   'The next message hands the pipeline result to {0}.': 'Следующее сообщение передаст результат конвейера агенту {0}.',
   // Context chip
   'Project and permissions': 'Проект и права',
@@ -56,7 +49,6 @@ export const chatPipelinesRu: Readonly<Record<string, string>> = {
   'Reading the answer…': 'Читаю ответ…',
   'The pipeline finished without a text answer. Open the run to see its results.':
     'Конвейер завершился без текстового ответа. Откройте прогон, чтобы посмотреть результаты.',
-  'Your next message hands this result to the chat’s agent.': 'Ваше следующее сообщение передаст этот результат агенту чата.',
   'Run again': 'Прогнать заново',
   'Handed on the result of {0}': 'Передан результат «{0}»',
   'a pipeline': 'конвейера',
@@ -72,10 +64,7 @@ export const chatPipelinesRu: Readonly<Record<string, string>> = {
   // Start block of the editor
   Chat: 'Чат',
   Message: 'Сообщение',
-  'The chat message that started the run.': 'Сообщение из чата, которое запустило прогон.',
-  'Chat messages go to the input “{0}”. Every step receives it.': 'Сообщения из чата попадают во вход «{0}». Его получает каждый шаг.',
-  'Chats can send messages through this pipeline once it has a message input.':
-    'Чаты смогут отправлять сообщения через этот конвейер, когда у него появится вход для сообщения.',
+  'Chat messages go to the input “{0}”.': 'Сообщения из чата попадают во вход «{0}».',
   'Accept chat messages': 'Принимать сообщения из чата',
   'Start new chats of this project with this pipeline': 'Начинать новые чаты проекта с этим конвейером',
   'Save the pipeline first to make it the default.': 'Сначала сохраните конвейер, чтобы сделать его основным.',
@@ -83,8 +72,6 @@ export const chatPipelinesRu: Readonly<Record<string, string>> = {
   // Templates
   'Save as template…': 'Сохранить как шаблон…',
   'Save as template': 'Сохранить как шаблон',
-  'A template is a copy. Changing this pipeline later does not change the template.':
-    'Шаблон — это копия. Последующие изменения конвейера его не затронут.',
   'Available in': 'Где доступен',
   Description: 'Описание',
   'Every project': 'Во всех проектах',
@@ -92,11 +79,9 @@ export const chatPipelinesRu: Readonly<Record<string, string>> = {
   'Save template': 'Сохранить шаблон',
   'Enter a template name.': 'Введите название шаблона.',
   'Template saved': 'Шаблон сохранён',
-  'Pinned data and run history are not part of a template.': 'Закреплённые данные и история прогонов в шаблон не попадают.',
   'Your templates': 'Ваши шаблоны',
   'This template could not be opened': 'Не удалось открыть шаблон',
   'Opened a template as a new pipeline': 'Шаблон открыт как новый конвейер',
-  'Save it to use it in chats and runs.': 'Сохраните его, чтобы использовать в чатах и прогонах.',
   // Pipeline library host errors
   'Safe mode is on: Nano Desktop does not change pipelines or chats.': 'Включён безопасный режим: Nano Desktop не меняет конвейеры и чаты.',
   'Check the template or chat details and try again.': 'Проверьте данные шаблона или чата и попробуйте снова.',

@@ -16,10 +16,7 @@ export const acpConfiguration: HarnessConfiguration = {
   permissionModes: ['native'], defaultPermission: 'native',
   resourceKinds: [], skillIdentifier: 'name', nativeTools: [],
   filesystemSandbox: false, networkAccess: false,
-  limitations: [
-    'The agent keeps its own permission, tool and MCP settings. Nano Desktop answers its permission requests but cannot restrict its tools or files.',
-    'Instructions are sent with the first message; the agent keeps its own system prompt.',
-  ],
+  limitations: ['The agent keeps its own permission, tool and MCP settings; Nano Desktop cannot restrict its tools or files.'],
 };
 
 /** An ACP profile with this model keeps the agent's own configured model. */

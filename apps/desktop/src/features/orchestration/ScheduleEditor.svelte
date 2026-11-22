@@ -73,7 +73,7 @@
     <div><h2 id="schedule-editor-title">{schedule ? $t('Edit schedule') : $t('Create schedule')}</h2></div>
     <span>{locked ? $t('Read-only') : dirty ? $t('Unsaved changes') : $t(source ? 'No unsaved changes' : 'New draft')}</span>
   </header>
-  <p class="notice">{$t('Schedules run only while the Nano Desktop host is open. They do not wake the computer or start Nano Desktop.')}</p>
+  <p class="notice">{$t('Schedules run only while Nano Desktop is open.')}</p>
   <p class="hint">{$t('Saving does not enable execution. New schedules and execution-affecting edits must be enabled separately.')}</p>
   {#if calendarRule}<p class="notice" role="status">{$t('This schedule repeats on days of the week. Edit it in Automations.')}</p>{/if}
   <fieldset disabled={busy || locked}>

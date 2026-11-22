@@ -303,14 +303,13 @@ test.describe('plugins', () => {
     await openPlugins(lab, page);
     const plugin = card(page, 'Tool cards');
     const servers = plugin.getByRole('region', { name: 'MCP tool servers' });
-    await expect(servers).toContainText('Codex, Pi, Prime Agent and pipeline runs never get it.');
+    await expect(servers).toContainText('Only new Claude Code, Hermes and ACP agent chats can take it.');
     await expect(servers.locator('code')).toContainText('--permission');
     const offer = servers.getByRole('switch', { name: 'Offer Issue drafts to new chats' });
     await expect(offer).not.toBeChecked();
     // Keyboard: Space turns the offer on and off.
     await offer.focus();
     await page.keyboard.press('Space');
-    await expect(lab.toast('New chats that can take it get this tool server')).toBeVisible();
     await expect(offer).toBeChecked();
     await page.keyboard.press('Space');
     await expect(offer).not.toBeChecked();

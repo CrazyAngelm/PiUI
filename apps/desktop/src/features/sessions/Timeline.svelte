@@ -91,7 +91,7 @@
                 {#if block.fallback}<span class="fallback-label">{$t("Compatibility view")}</span>{/if}
               </summary>
               {#if block.text}<div class="extension-content"><MarkdownContent source={block.text} compact={true} /></div>
-              {:else}<p class="activity-summary">{block.safeSummary ?? $t('This session event is not supported by a richer renderer yet.')}</p>{/if}
+              {:else if block.safeSummary}<p class="activity-summary">{block.safeSummary}</p>{/if}
             </details>
           {:else}
             <header>
@@ -108,7 +108,7 @@
                 <button disabled={pending.has(block.id)} onclick={() => answerAction(block, true)}>{$t(block.truncated && !readFullAnswer ? 'Copy preview' : 'Copy answer')}</button>
                 {#if feedback[block.id]}<span role="status">{$t(feedback[block.id])}</span>{/if}
               </div>{/if}
-              {#if block.truncated && fullAnswers[block.id] === undefined}<p class="truncation-note">{$t("Long message was shortened to keep this session responsive.")}</p>{/if}
+              {#if block.truncated && fullAnswers[block.id] === undefined}<p class="truncation-note">{$t("Long message was shortened.")}</p>{/if}
             {:else if block.safeSummary}
               <p class="safe-summary">{block.safeSummary}</p>
             {/if}

@@ -82,7 +82,6 @@ it('translates the Connect dialog and every terminal failure, keeping the placeh
   for (const message of [
     'Connect',
     'Connect {0}',
-    '{0} signs in with its own tools. Nano Desktop never sees its credentials.',
     'Open terminal',
     'Copy command',
     'Then type {0} there.',
@@ -95,7 +94,7 @@ it('translates the Connect dialog and every terminal failure, keeping the placeh
   ]) {
     expect(translate(message, 'ru'), message).not.toBe(message);
   }
-  for (const message of ['Connect {0}', '{0} signs in with its own tools. Nano Desktop never sees its credentials.', 'Then type {0} there.', 'Sign in with {0}’s own tools in a terminal, then check again.']) {
+  for (const message of ['Connect {0}', 'Then type {0} there.', 'Sign in with {0}’s own tools in a terminal, then check again.']) {
     expect(translate(message, 'ru'), message).toContain('{0}');
   }
   expect(translate('Connect', 'ru')).toBe('Подключить');

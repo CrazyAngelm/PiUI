@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { t } from '../features/locale/language';
   export let label: string;
   export let storageKey: string;
   export let initial: number;
@@ -33,7 +32,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex a11y_no_noninteractive_element_interactions (WAI-ARIA window splitters are focusable separators with keyboard resizing.) -->
-<div bind:this={handle} class="resize-handle" class:left={edge === 'left'} role="separator" aria-label={label} aria-orientation="vertical" aria-valuenow={width} aria-valuemin={minimum} aria-valuemax={maximum()} tabindex="0" title={$t('Drag to resize. Double-click to reset.')} onkeydown={keydown} ondblclick={() => apply(initial)}
+<div bind:this={handle} class="resize-handle" class:left={edge === 'left'} role="separator" aria-label={label} aria-orientation="vertical" aria-valuenow={width} aria-valuemin={minimum} aria-valuemax={maximum()} tabindex="0" onkeydown={keydown} ondblclick={() => apply(initial)}
   onpointerdown={(event) => { if (event.button !== 0) return; event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); drag = { pointer: event.pointerId, x: event.clientX, width }; }}
   onpointermove={(event) => { if (drag?.pointer === event.pointerId) apply(drag.width + (event.clientX - drag.x) * (edge === 'right' ? 1 : -1)); }}
   onpointerup={() => drag = undefined} onpointercancel={() => drag = undefined}>

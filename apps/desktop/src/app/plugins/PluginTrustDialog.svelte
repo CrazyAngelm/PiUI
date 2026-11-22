@@ -75,12 +75,13 @@
       {#if review.permissions.length}
         <ul class="permissions">
           {#each review.permissions as permission (permission)}
+            {@const detail = PERMISSION_TEXT[permission].detail}
             <li>
               <span class="permission__label">
                 {$t(PERMISSION_TEXT[permission].label)}
                 {#if added.has(permission)}<Badge tone="warning">{$t('New')}</Badge>{/if}
               </span>
-              <small>{$t(PERMISSION_TEXT[permission].detail)}</small>
+              {#if detail}<small>{$t(detail)}</small>{/if}
             </li>
           {/each}
         </ul>
@@ -118,19 +119,13 @@
             <li><span class="kind">{$t('MCP tool server')}</span> {server.title} <code>{commandLineText(server.commandLine)}</code></li>
           {/each}
         </ul>
-        {#if review.contributes.acpAgents.length}
-          <p class="muted">{$t('Each ACP agent still needs its own command-line trust in Settings → Harnesses before it runs.')}</p>
-        {/if}
-        {#if review.contributes.mcpServers?.length}
-          <p class="muted">{$t('No MCP tool server runs until you offer it to new chats in Settings → Plugins. Only Claude Code, Hermes and ACP agent chats can take one, and your harness settings are not changed.')}</p>
-        {/if}
       </section>
     {/if}
 
     <p class="note" role="note">
       <ShieldAlert size={15} aria-hidden="true" />
       <span>
-        {$t("Plugins are not a sandbox. Nano Desktop limits a backend's files and programs with Node's permission model, stops its whole process tree and gives it no API keys, but deliberately malicious code can get around those limits. Panels run isolated. Install only plugins you trust.")}
+        {$t('Plugins are not a sandbox. Install only plugins you trust.')}
         {#if development}{' '}{$t('Development mode runs the plugin from its folder: code changes load without a new review, permission changes need one.')}{/if}
       </span>
     </p>

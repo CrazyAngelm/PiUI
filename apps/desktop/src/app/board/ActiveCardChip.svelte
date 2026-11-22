@@ -53,8 +53,8 @@
   const notice = $derived(enabled ? boardToolNotice(harness, notices) : undefined);
   const noticeText = $derived(
     notice === 'unsupported-board-tool-resume'
-      ? $t('This chat was resumed: {0} cannot add the board tool to a resumed conversation. Start a new chat to let the agent keep the board up to date. You can still link cards and hand off work yourself.', [harnessMeta(harness).label])
-      : $t('{0} cannot use the board tool in this chat, so the agent does not see or change cards. You can still link cards and hand off work yourself.', [harnessMeta(harness).label]),
+      ? $t('This chat was resumed, so {0} cannot use the board tool. Start a new chat to let the agent update the board.', [harnessMeta(harness).label])
+      : $t('{0} cannot use the board tool in this chat, so the agent does not see or change cards.', [harnessMeta(harness).label]),
   );
 
   let pickerOpen = $state(false);

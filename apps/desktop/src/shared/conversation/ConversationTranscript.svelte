@@ -575,8 +575,8 @@
     <div class="column">
       {#if blocks.length === 0 && loading}
         <div class="loading"><Skeleton lines={4} /></div>
-      {:else if blocks.length === 0 && placed.length === 0}
-        <p class="empty">{emptyText ?? $t('No messages yet. Say hello to start.')}</p>
+      {:else if emptyText && blocks.length === 0 && placed.length === 0}
+        <p class="empty">{emptyText}</p>
       {/if}
 
       {#if hidden > 0 && !searching}
@@ -681,7 +681,7 @@
                   {#if block.fallback}<span class="fallback__tag">· {$t('Compatibility view')}</span>{/if}
                   <span class="fallback__chevron"><ChevronRight size={12} /></span>
                 </summary>
-                {#if block.text}<MarkdownContent source={block.text} compact={true} {printMode} />{:else}<p class="muted">{block.safeSummary ?? $t('This session event is not supported by a richer renderer yet.')}</p>{/if}
+                {#if block.text}<MarkdownContent source={block.text} compact={true} {printMode} />{:else if block.safeSummary}<p class="muted">{block.safeSummary}</p>{/if}
               </details>
             {/if}
             {@render attachmentList(attachmentsByBlock.get(block.id) ?? [])}

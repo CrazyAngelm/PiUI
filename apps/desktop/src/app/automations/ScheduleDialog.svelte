@@ -224,7 +224,7 @@
   }
 </script>
 
-<Dialog bind:open title={schedule ? $t('Edit automation') : $t('New automation')} description={$t('Runs a saved pipeline on a schedule or after an event while Nano Desktop is open or in the tray.')} size="md">
+<Dialog bind:open title={schedule ? $t('Edit automation') : $t('New automation')} size="md">
   <form class="form" id="schedule-form" onsubmit={(event) => { event.preventDefault(); void submit(true); }} novalidate>
     <Field label={$t('Pipeline to run')} for="schedule-pipeline">
       <select id="schedule-pipeline" class="select" bind:value={launchCommandId} disabled={busy}>
@@ -334,20 +334,16 @@
           </div>
         </fieldset>
         {#if selfLoop}
-          <p class="note note--warn" role="status">{$t('This automation starts the pipeline it waits for, so each run can start the next one. The chain stops after 3 automatic runs.')}</p>
+          <p class="note note--warn" role="status">{$t('Each run starts the next one, up to 3 automatic runs in a row.')}</p>
         {/if}
       {:else}
-        <Field
-          label={$t('Files to watch')}
-          for="schedule-include"
-          description={$t('One pattern per line, relative to the project folder. src/**/*.ts matches TypeScript files under src; *.md matches Markdown files in any folder.')}
-        >
+        <Field label={$t('Files to watch')} for="schedule-include">
           <Textarea id="schedule-include" bind:value={draft.include} minRows={2} maxRows={6} placeholder="src/**/*.ts" spellcheck="false" disabled={busy} />
         </Field>
         <Field label={$t('Ignore')} for="schedule-exclude" optionalLabel={$t('optional')}>
           <Textarea id="schedule-exclude" bind:value={draft.exclude} minRows={1} maxRows={4} placeholder="src/generated/**" spellcheck="false" disabled={busy} />
         </Field>
-        <Field label={$t('Wait until files are quiet for')} for="schedule-debounce" description={$t('2 to 3600 seconds. Changes during the wait start one run together.')}>
+        <Field label={$t('Wait until files are quiet for')} for="schedule-debounce">
           <div class="every">
             <Input id="schedule-debounce" inputmode="numeric" value={draft.debounce} disabled={busy} oninput={(event) => (draft.debounce = event.currentTarget.value)} />
             <span class="unit">{$t('seconds')}</span>
@@ -388,7 +384,6 @@
         <InputFields {inputs} bind:form errors={inputErrors} idPrefix="schedule-input" disabled={busy} />
       </fieldset>
     {/if}
-    <p class="note">{$t('Automations run only while Nano Desktop is open or in the tray; they do not wake the computer. Each run uses your harness subscriptions like a manual run.')}</p>
     {#if problem || error}<p class="error" role="alert">{$t(problem || error)}</p>{/if}
   </form>
   {#snippet footer()}

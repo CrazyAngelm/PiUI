@@ -27,8 +27,8 @@ export function announceBranch(
       tone: 'neutral',
       title: translate(
         result.empty
-          ? 'Linked branch: it starts empty. The history was not copied.'
-          : 'Linked branch: it starts from a summary. The history was not copied.',
+          ? 'Linked branch: it starts empty.'
+          : 'Linked branch: it starts from a summary.',
       ),
     });
   }

@@ -55,7 +55,6 @@ export const harnessesRu: Readonly<Record<string, string>> = {
     'Нет режима «запись в проект»: выберите обычные права, «только чтение» или «полный доступ».',
   'Tools, skills, MCP servers, reasoning and speed cannot be set per agent.':
     'Инструменты, навыки, MCP-серверы, рассуждение и скорость для агента не настраиваются.',
-  'Nano starts a model call with no tools (--no-tools).': 'Nano запускает вызов модели без инструментов (--no-tools).',
   'Sign in to your Nano account to use Nano.': 'Войдите в аккаунт Nano, чтобы пользоваться Nano.',
   // The static profile checks of harness-adapters/validation.ts (shown without their "<id>: " prefix).
   'Nano has no workspace-write mode; use native, read-only or full access.':
@@ -83,8 +82,6 @@ export const harnessesRu: Readonly<Record<string, string>> = {
   // Settings → Harnesses → Connect (ADR-054). "Connect" also wins over the older graph-editor entry.
   'Connect': 'Подключить',
   'Connect {0}': 'Подключить {0}',
-  '{0} signs in with its own tools. Nano Desktop never sees its credentials.':
-    '{0} выполняет вход своими средствами. Nano Desktop не видит его учётные данные.',
   'Open terminal': 'Открыть терминал',
   'Copy command': 'Скопировать команду',
   'Then type {0} there.': 'Затем введите там {0}.',

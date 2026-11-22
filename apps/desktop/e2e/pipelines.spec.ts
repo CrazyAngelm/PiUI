@@ -107,7 +107,6 @@ test.describe('pipelines', () => {
     // Repeating is an explicit decision; keeping the results changes nothing.
     await panel.getByRole('button', { name: 'Run again from here' }).click();
     const confirm = page.getByRole('dialog', { name: 'Run again from this step?' });
-    await expect(confirm).toContainText('Earlier results stay in the attempt history.');
     await confirm.getByRole('button', { name: 'Keep results' }).click();
     await expect(confirm).toBeHidden();
     await expect(developer).toContainText('Failed');

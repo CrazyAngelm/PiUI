@@ -66,18 +66,13 @@
         ]}
         onValueChange={(value: BoardAgentModeV1) => (draft.agentMode = value)}
       />
-      <p class="note">
-        {draft.agentMode === 'auto'
-          ? $t('Agents change cards at once; every change can be undone from the card.')
-          : $t('Agent changes wait in the Inbox for Accept or Reject.')}
-      </p>
     </div>
     <fieldset class="group">
       <legend class="group__label">{$t('Agents in chats of this project may')}</legend>
       {#each PERMISSION_COPY as permission (permission.key)}
         <Checkbox
           label={$t(permission.label)}
-          description={$t(permission.description)}
+          description={permission.description ? $t(permission.description) : undefined}
           checked={draft.chatAgentPermissions[permission.key]}
           onCheckedChange={(checked) => (draft.chatAgentPermissions[permission.key] = checked)}
         />
@@ -97,13 +92,11 @@
           if (Number.isFinite(value)) draft.maxConcurrentRuns = Math.min(16, Math.max(1, value));
         }}
       />
-      <p class="note">{$t('A safety ceiling across all teammates of this board.')}</p>
     </div>
     <div class="actions">
       <Button size="sm" variant="ghost" onclick={() => void turnOff()} disabled={busy}>{$t('Turn off board')}</Button>
       <Button size="sm" variant="primary" onclick={() => void save()} loading={busy}>{$t('Save')}</Button>
     </div>
-    <p class="note">{$t('Turning the board off keeps every card; agents stop getting the board tool.')}</p>
   </div>
 </Popover>
 
@@ -157,11 +150,6 @@
     font-weight: var(--piui-weight-semibold);
     letter-spacing: 0.14em;
     text-transform: uppercase;
-  }
-  .note {
-    margin: 0;
-    color: var(--piui-text-faint);
-    font-size: var(--piui-text-xs);
   }
   .number {
     width: 80px;

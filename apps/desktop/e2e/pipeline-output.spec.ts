@@ -23,7 +23,6 @@ for (const [template, finalSteps] of [
     }
     await output.click();
     const settings = page.getByRole('complementary', { name: 'Output', exact: true });
-    await expect(settings).toContainText('Final steps connect here automatically.');
     await expect(settings.getByRole('textbox', { name: 'Output name' })).toHaveCount(0);
     await wires.first().locator('path').first().dispatchEvent('click');
     await expect(settings).toBeVisible();

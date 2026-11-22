@@ -9,8 +9,7 @@ afterEach(() => setLanguage('en'));
 it('switches interface copy without translating user content or model IDs', () => {
   setLanguage('ru');
   expect(get(t)('Message queue')).toBe('Очередь сообщений');
-  expect(get(t)('Choose a project from the sidebar.')).toBe('Выберите проект в боковой панели.');
-  expect(get(t)('Runs use the latest saved team and pipeline.')).toBe('Запуски используют последние сохранённые команду и конвейер.');
+  expect(get(t)('Run state needs reconciliation.')).toBe('Нужно проверить состояние запуска.');
   expect(get(t)('Delete {0}', ['My task {1} / gpt-5.5'])).toBe('Удалить My task {1} / gpt-5.5');
   expect(translate('User supplied instruction', 'ru')).toBe('User supplied instruction');
   setLanguage('en');
@@ -26,7 +25,7 @@ it('calls pipelines конвейеры across the shell and nested pipelines wit
   expect(translate('Pipeline', 'en')).toBe('Pipeline');
 });
 it('translates every step executor issue and one-shot note', () => {
-  const notes = Object.values(harnessConfigurations).flatMap((configuration) => (configuration.oneShot ? [configuration.oneShot.note] : []));
+  const notes = Object.values(harnessConfigurations).flatMap((configuration) => (configuration.oneShot?.note ? [configuration.oneShot.note] : []));
   for (const message of [...Object.values(EXECUTOR_ISSUES), 'A script runs on the host and cannot be the orchestrator.', ...notes]) {
     expect(translate(message, 'ru'), message).not.toBe(message);
   }

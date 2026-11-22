@@ -310,7 +310,7 @@
       <EmptyState
         icon={KanbanSquare}
         title={$t('Plan work on a board')}
-        description={remoteMode ? $t('Enable the board on your computer to see its cards here.') : $t('Cards are durable intent for you and every agent of this project. Hand a card to a teammate, and agents in chats keep it up to date.')}
+        description={remoteMode ? $t('Enable the board on your computer to see its cards here.') : undefined}
       >
         {#snippet actions()}
           {#if !remoteMode}

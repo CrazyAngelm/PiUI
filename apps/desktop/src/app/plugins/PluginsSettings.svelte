@@ -120,9 +120,6 @@
     </Button>
   </div>
 </div>
-<p class="lead">
-  {$t('Plugins add commands, chat panels, themes, pipeline templates, pipeline nodes and ACP agents. You review every permission before a plugin is installed. Plugins are not a sandbox: install only plugins you trust.')}
-</p>
 {#if safeMode}
   <p class="notice" role="status">{$t('Safe mode: plugins are listed, but none is active and changes are off.')}</p>
 {:else if registry.registry && !registry.registry.checked}
@@ -133,7 +130,7 @@
 {#if registry.loading && !registry.registry}
   <Skeleton lines={4} />
 {:else if plugins.length === 0}
-  <EmptyState title={$t('No plugins yet')} description={$t('Install a plugin from a folder or a .zip package, or load a folder you are developing. The Nano Desktop repository has examples in examples/plugins.')} />
+  <EmptyState title={$t('No plugins yet')} />
 {:else}
   <div class="list">
     {#each plugins as plugin (plugin.id)}
@@ -149,11 +146,7 @@
         onReload={() => void act(`reload:${plugin.id}`, { type: 'reload', expectedRevision: registry.revision, id: plugin.id }, 'Plugin reloaded')}
         onRestart={() => void act(`restart:${plugin.id}`, { type: 'restartBackend', id: plugin.id }, 'The backend starts again on next use')}
         onOfferMcp={(serverId, offered) =>
-          void act(
-            `mcp:${plugin.id}:${serverId}`,
-            { type: 'setMcpOffered', expectedRevision: registry.revision, id: plugin.id, serverId, offered },
-            offered ? 'New chats that can take it get this tool server' : 'New chats no longer get this tool server',
-          )}
+          void act(`mcp:${plugin.id}:${serverId}`, { type: 'setMcpOffered', expectedRevision: registry.revision, id: plugin.id, serverId, offered })}
         onRemove={() => {
           removing = plugin;
           removeOpen = true;
@@ -201,10 +194,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--piui-space-2);
-  }
-  .lead {
-    margin: 0;
-    color: var(--piui-text-muted);
   }
   .notice {
     margin: 0;

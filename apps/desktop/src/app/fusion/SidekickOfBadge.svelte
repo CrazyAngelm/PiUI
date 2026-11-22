@@ -18,7 +18,7 @@
   const leadTitle = $derived(lead?.title ?? $t('the lead chat'));
 </script>
 
-<span class="badge" title={$t('Read-only: the lead gives the sidekick its work through briefs.')} role="note" aria-label={$t('Sidekick of {0}. Read-only.', [leadTitle])}>
+<span class="badge" role="note" aria-label={$t('Sidekick of {0}. Read-only.', [leadTitle])}>
   <Eye size={12} aria-hidden="true" />
   <span class="badge__text">{$t('Sidekick of {0}', [leadTitle])}</span>
 </span>

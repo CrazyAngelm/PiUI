@@ -30,7 +30,7 @@
     {$t('Refresh')}
   </Button>
 </div>
-<p class="lead">{$t('Global extensions run with your full user permissions. A change applies the next time that harness starts.')}</p>
+<p class="lead">{$t('Global extensions run with your full user permissions.')}</p>
 
 <div class="toolbar">
   <Segmented
@@ -44,13 +44,8 @@
   />
 </div>
 
-<p class="note" role="note">
-  {inventory.harness === 'pi'
-    ? $t('Pi and Prime Agent keep separate extension folders. Turning an extension on here does not enable it for Prime Agent.')
-    : $t('Some extension APIs share names with Pi, but compatibility is not assumed. Install and test each extension for Prime Agent separately.')}
-</p>
 {#if safeMode}
-  <p class="note" role="status">{$t('Safe mode: extensions are not loaded now. You can still turn one off before the next normal start.')}</p>
+  <p class="note" role="status">{$t('Safe mode: extensions are not loaded now.')}</p>
 {/if}
 
 {#if inventory.error}
@@ -60,7 +55,7 @@
 {#if inventory.loading && !inventory.loaded}
   <div class="rows rows--loading" aria-busy="true"><Skeleton lines={3} /></div>
 {:else if inventory.loaded && inventory.items.length === 0}
-  <EmptyState size="sm" icon={Puzzle} title={$t('No global extensions found')} description={$t('Install extensions with {0}, then refresh this page.', [label])} />
+  <EmptyState size="sm" icon={Puzzle} title={$t('No global extensions found')} />
 {:else if inventory.items.length > 0}
   <ul class="rows" aria-label={$t('Global {0} extensions', [label])}>
     {#each inventory.items as extension (extension.id)}
@@ -82,7 +77,6 @@
     {/each}
   </ul>
 {/if}
-<p class="muted small">{$t('Project extensions are not managed here. A harness loads a folder’s own extensions only after you trust that folder.')}</p>
 
 <style>
   .title-row {
@@ -162,13 +156,6 @@
   }
   .text small {
     color: var(--piui-text-muted);
-    font-size: var(--piui-text-sm);
-  }
-  .muted {
-    color: var(--piui-text-muted);
-  }
-  .small {
-    margin-top: var(--piui-space-4);
     font-size: var(--piui-text-sm);
   }
 </style>

@@ -65,13 +65,7 @@
           onChange={change}
         />
       </div>
-    {:else if found}
-      <p class="hint">{$t('This node type has no settings.')}</p>
     {/if}
-    <details class="help">
-      <summary>{$t('How a plugin node gets and returns data')}</summary>
-      <p>{$t('It receives the run inputs, the result of every step it depends on and its configuration, and returns text or one JSON object, checked against the result fields like a script’s output.')}</p>
-    </details>
   </div>
 {/if}
 
@@ -108,24 +102,13 @@
     margin: var(--piui-space-1) 0 0;
     color: var(--piui-text-muted);
   }
-  small,
-  .hint {
+  small {
     margin: 0;
     color: var(--piui-text-muted);
     font-size: var(--piui-text-sm);
   }
   code {
     font-family: var(--piui-font-mono);
-    font-size: var(--piui-text-sm);
-  }
-  .help summary {
-    color: var(--piui-text-muted);
-    font-size: var(--piui-text-sm);
-    cursor: pointer;
-  }
-  .help p {
-    margin: var(--piui-space-2) 0 0;
-    color: var(--piui-text-muted);
     font-size: var(--piui-text-sm);
   }
 </style>

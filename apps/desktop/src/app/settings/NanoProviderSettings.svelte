@@ -108,7 +108,6 @@
     {#if chatgpt?.supported || chatgptError}
       <section class="block" aria-labelledby={chatgptTitleId}>
         <h4 id={chatgptTitleId}>{$t('Use your ChatGPT plan')}</h4>
-        <p class="detail">{$t('Eligible requests to ChatGPT models use your ChatGPT plan or credits.')}</p>
         {#if chatgptError}<p class="provider-error" role="alert">{$t(chatgptError)}</p>{/if}
         {#if chatgpt?.status.connected}
           {#if chatgpt.status.email}<p class="email">{chatgpt.status.email}</p>{/if}
@@ -150,7 +149,6 @@
       </ul>
     {/if}
     <div class="block">
-      <p class="detail">{$t('Add a model from an OpenAI-compatible API. Enter its key in the Windows dialog.')}</p>
       <form onsubmit={(event) => {
         event.preventDefault();
         void run({ type: 'connect', language: $language, spec: { name: name.trim(), baseUrl: baseUrl.trim(), modelId: modelId.trim(), requestFormat } });
@@ -183,7 +181,6 @@
 </section>
 
 <Dialog bind:open={chatgptWelcome} title={$t('You’re using your ChatGPT plan')}
-  description={$t('Choose a ChatGPT model in Nano. You can manage plan usage in ChatGPT settings.')}
   closeLabel={$t('Close')} size="sm">
   {#snippet footer()}
     <Button variant="primary" onclick={() => { chatgptWelcome = false; }}>{$t('Got it')}</Button>

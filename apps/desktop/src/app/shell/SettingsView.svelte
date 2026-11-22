@@ -128,7 +128,7 @@
       {#if store.preferencesError}<p class="error" role="alert">{$t(store.preferencesError)}</p>{/if}
       <div class="rows">
         <div class="row">
-          <div><strong>{$t('Language')}</strong><small>{$t('Chats and prompts are never translated.')}</small></div>
+          <div><strong>{$t('Language')}</strong></div>
           <Segmented
             label={$t('Language')}
             value={$language}
@@ -139,7 +139,7 @@
         <div class="row">
           <div>
             <strong>{$t('Interactive answers')}</strong>
-            <small>{$t('Forms, tables and charts in agent answers. Applies to chats started after the change.')}</small>
+            <small>{$t('Applies to chats started after the change.')}</small>
             {#if interactiveAnswers.error}<small role="alert">{$t(interactiveAnswers.error)}</small>{/if}
           </div>
           <Switch

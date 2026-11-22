@@ -390,7 +390,7 @@
       });
       if (!steps.length && !wires.length && !outputs.length) {
         if (editor.selectedBlock && !editor.readOnly) {
-          toasts.show({ title: $t('Start and Output stay in every pipeline'), description: $t('Delete steps or connections instead.') });
+          toasts.show({ title: $t('Start and Output stay in every pipeline') });
         }
         return false;
       }

@@ -49,10 +49,7 @@
 
 {#if themes.length && !pluginRegistry.safeMode}
   <div class="row">
-    <div>
-      <strong><label for="plugin-theme">{$t('Plugin theme')}</label></strong>
-      <small>{$t('Colors and visual style from an installed plugin. They apply while Nano Desktop shows their appearance.')}</small>
-    </div>
+    <strong><label for="plugin-theme">{$t('Plugin theme')}</label></strong>
     <select id="plugin-theme" class="select" value={selected} disabled={busy} onchange={(event) => void choose(event.currentTarget.value)}>
       <option value="">{$t('None')}</option>
       {#each themes as { plugin, theme } (`${plugin.id}/${theme.id}`)}
@@ -70,14 +67,6 @@
     gap: var(--piui-space-4);
     padding: var(--piui-space-3) 0;
     border-bottom: 1px solid var(--piui-border-subtle);
-  }
-  .row div {
-    display: grid;
-    gap: 2px;
-  }
-  small {
-    color: var(--piui-text-muted);
-    font-size: var(--piui-text-sm);
   }
   .select {
     height: var(--piui-control-md);

@@ -33,7 +33,7 @@
     <p>
       {record.status === 'failed'
         ? $t('Nothing ran: the pinned data does not match this step’s result fields, so the step failed.')
-        : $t('Nothing ran: this step’s result is its pinned data, passed on to the next steps.')}
+        : $t('Nothing ran: this step’s result is its pinned data.')}
       {#if source}<span class="source">{source}</span>{/if}
     </p>
   </div>

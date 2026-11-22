@@ -159,7 +159,7 @@
   // ---- assignee --------------------------------------------------------------
 
   const assigneeItems = $derived.by<PickerItem[]>(() => {
-    const items: PickerItem[] = [{ value: 'none', label: $t('Unassigned'), description: $t('Nobody works on it') }];
+    const items: PickerItem[] = [{ value: 'none', label: $t('Unassigned') }];
     for (const teammate of team) {
       const status = teammates.status(workspaceId, teammate.id);
       const reason = !teammate.enabled ? $t('Turned off') : status?.notAssignableReason === undefined ? undefined : $t(status.notAssignableReason);
@@ -385,7 +385,6 @@
           {#snippet leading()}<LockOpen size={13} />{/snippet}{liveRun ? $t('Stop run') : $t('Release claim')}
         </Button>
       {:else if assignee && !closed}
-        <p class="runbar__text">{$t('Hand this card to @{0} now.', [assignee.handle])}</p>
         <Button size="sm" variant="primary" onclick={() => void act(() => board.startRun(card.id), 'Could not start the run', $t('Started a run for #{0}', [card.number]))} disabled={busy || store.safeMode}>
           {#snippet leading()}<Play size={13} />{/snippet}{$t('Start run')}
         </Button>
@@ -413,7 +412,7 @@
     {:else}
     <label class="field">
       <span class="field__label">{$t('Description')}</span>
-      <Textarea bind:value={description} minRows={3} maxRows={14} disabled={store.safeMode} placeholder={$t('What should be done, and how will you know it is done?')} />
+      <Textarea bind:value={description} minRows={3} maxRows={14} disabled={store.safeMode} />
     </label>
     {#if descriptionDirty}
       <div class="inline-actions">
@@ -424,7 +423,7 @@
 
     <label class="field">
       <span class="field__label">{$t('Labels')}</span>
-      <Input bind:value={labels} placeholder={$t('bug, docs')} disabled={store.safeMode} onblur={commitLabels} onkeydown={(event) => { if (event.key === 'Enter') { event.preventDefault(); commitLabels(); } }} />
+      <Input bind:value={labels} disabled={store.safeMode} onblur={commitLabels} onkeydown={(event) => { if (event.key === 'Enter') { event.preventDefault(); commitLabels(); } }} />
     </label>
 
     {/if}
@@ -519,7 +518,6 @@
         <MentionTextarea
           teammates={team}
           label={$t('Comment on #{0}', [card.number])}
-          placeholder={$t('Leave a note, or @mention a teammate…')}
           submitLabel={$t('Comment')}
           disabled={store.safeMode}
           {busy}

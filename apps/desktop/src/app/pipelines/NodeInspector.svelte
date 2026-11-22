@@ -12,8 +12,6 @@
   import type { ScriptRuntime, StepExecutor } from '../../host-api/orchestrationClient';
   import {
     MAX_SCRIPT_SOURCE_BYTES,
-    MAX_SCRIPT_TIMEOUT_SECONDS,
-    MIN_SCRIPT_TIMEOUT_SECONDS,
     SCRIPT_RUNTIMES,
     scriptTimeoutValid,
   } from '../../host-api/stepExecutors';
@@ -315,7 +313,6 @@
               label={$t('Code')}
               readOnly={readOnly}
               keyboardHint={$t('Tab indents. Press Esc, then Tab, to move focus out of the code.')}
-              placeholder={$t('Read JSON from stdin, print the result to stdout.')}
               onChange={(source) => setScript({ source }, true)}
               onBlur={() => editor.settle()}
             />
@@ -324,7 +321,6 @@
             label={$t('Time limit, seconds')}
             for="node-timeout"
             error={timeoutText.trim() !== '' && !scriptTimeoutValid(Number(timeoutText.trim())) ? $t('A script timeout must be a whole number of seconds from 1 to 3600.') : undefined}
-            description={$t('From {0} to {1}. The whole process tree is stopped when it runs out.', [MIN_SCRIPT_TIMEOUT_SECONDS, MAX_SCRIPT_TIMEOUT_SECONDS])}
           >
             <Input id="node-timeout" inputmode="numeric" value={timeoutText} disabled={readOnly} oninput={(event) => setTimeoutText(event.currentTarget.value)} onblur={() => editor.settle()} />
           </Field>
@@ -337,10 +333,7 @@
           {#if !remoteMode}<ScriptTestPanel {editor} {node} />{/if}
         {:else if current === 'basics'}
           {#if !isRouter || agentRouter}
-            <Field
-              label={$t('Harness')}
-              description={llm ? $t('Answers once inside this installed tool, read-only and without tools.') : $t('The agent runs inside this installed tool with its own sign-in.')}
-            >
+            <Field label={$t('Harness')}>
               <Picker items={harnessItems} value={profile.harness} label={$t('Harness')} searchPlaceholder={$t('Search harnesses')} width={300} onSelect={(value) => setHarness(value as AgentProfile['harness'])}>
                 {#snippet trigger(props)}
                   <button type="button" class="select" {...props} disabled={readOnly}>
@@ -387,17 +380,16 @@
             {#if model?.supportsFast && configuration.speed}
               <Switch label={$t('Fast mode')} checked={profile.serviceTier === 'fast'} disabled={readOnly} onCheckedChange={(checked) => patch({ serviceTier: checked ? 'fast' : 'standard' })} />
             {/if}
-            {#if llm}
-              <p class="hint" class:hint--warning={!configuration.oneShot}>
-                {configuration.oneShot ? $t(configuration.oneShot.note) : $t('This harness cannot run a model call read-only. Choose Pi, Codex or Claude Code.')}
-              </p>
+            {#if llm && !configuration.oneShot}
+              <p class="hint hint--warning">{$t('This harness cannot run a model call read-only. Choose Pi, Codex or Claude Code.')}</p>
+            {:else if llm && configuration.oneShot?.note}
+              <p class="hint">{$t(configuration.oneShot.note)}</p>
             {/if}
           {/if}
           {#if !isRouter}
             <Field
               label={llm ? $t('Prompt') : $t('Task')}
               for="node-task"
-              description={llm ? $t('What to ask the model. Results of earlier steps are attached automatically.') : $t('What this agent does in this pipeline. Upstream results are attached automatically.')}
             >
               <Textarea
                 id="node-task"
@@ -410,7 +402,7 @@
                 onblur={() => editor.settle()}
               />
             </Field>
-            <Field label={$t('Role instructions')} for="node-role" description={$t('Reusable behaviour: how the agent works, what to check, how to report.')}>
+            <Field label={$t('Role instructions')} for="node-role">
               <Textarea
                 id="node-role"
                 value={profile.instructions}
@@ -425,17 +417,10 @@
         {:else if current === 'io' && (script || plugin || subpipeline)}
           <div class="section">
             <h3>{$t('Structured result fields')}</h3>
-            <p class="hint">
-              {subpipeline
-                ? $t('The sub-pipeline’s declared outputs, checked when its run finishes. Without fields, the text of its last finished step is passed on.')
-                : plugin
-                  ? $t('Named fields the node returns as one JSON object. Without fields, its output is passed on as text.')
-                  : $t('Named fields the script prints as one JSON object. Without fields, its output is passed on as text.')}
-            </p>
             <ResultFields fields={node.resultFields ?? []} disabled={readOnly} onchange={(fields) => editor.updateNode(node.id, { resultFields: fields.length ? fields : undefined })} />
           </div>
         {:else if current === 'io'}
-          <Field label={$t('Expected input')} for="node-input" description={$t('What this agent needs from upstream agents. Senders are told about it.')}>
+          <Field label={$t('Expected input')} for="node-input">
             <Textarea
               id="node-input"
               value={node.input ?? ''}
@@ -446,7 +431,7 @@
               onblur={() => editor.settle()}
             />
           </Field>
-          <Field label={$t('Expected result')} for="node-result" description={$t('What a good result looks like. Added to the agent’s task.')}>
+          <Field label={$t('Expected result')} for="node-result">
             <Textarea
               id="node-result"
               value={profile.expectedResult ?? ''}
@@ -459,7 +444,6 @@
           </Field>
           <div class="section">
             <h3>{$t('Structured result fields')}</h3>
-            <p class="hint">{$t('Named fields let routers, conditions and reviews read the result precisely.')}</p>
             <ResultFields fields={node.resultFields ?? []} disabled={readOnly} onchange={(fields) => editor.updateNode(node.id, { resultFields: fields.length ? fields : undefined })} />
           </div>
         {:else if current === 'access'}
@@ -483,12 +467,9 @@
               <p class="hint" role="status">{$t(warning)}</p>
             {/each}
           </div>
+          {#if others.length > 0}
           <div class="section">
             <h3>{$t('May start instances of')}</h3>
-            <p class="hint">{$t('Lets this agent create helpers of these roles at run time, with the same or fewer permissions.')}</p>
-            {#if others.length === 0}
-              <p class="hint">{$t('Add another agent to delegate work to it.')}</p>
-            {:else}
               <div class="checks">
                 {#each others as other (other.id)}
                   <Checkbox
@@ -499,8 +480,8 @@
                   />
                 {/each}
               </div>
-            {/if}
           </div>
+          {/if}
         {:else if current === 'flow'}
           {#if !script && !llm && !subpipeline}
           <Field label={$t('When it runs')}>
@@ -509,15 +490,15 @@
               label={$t('When it runs')}
               value={node.executionMode ?? 'scheduled'}
               options={[
-                { value: 'scheduled', label: $t('In order'), title: $t('Runs when its inputs are ready') },
-                { value: 'callable', label: $t('On call'), title: $t('Runs only when another agent starts it') },
+                { value: 'scheduled', label: $t('In order') },
+                { value: 'callable', label: $t('On call') },
               ]}
               onValueChange={(value) => editor.updateNode(node.id, { executionMode: value === 'callable' ? 'callable' : undefined })}
             />
           </Field>
           {/if}
           {#if node.executionMode === 'callable' && !script && !llm}
-            <Field label={$t('When to call')} for="node-when" description={$t('Shown to agents that may start this one.')}>
+            <Field label={$t('When to call')} for="node-when">
               <Textarea
                 id="node-when"
                 value={profile.whenToCall ?? ''}

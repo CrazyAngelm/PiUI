@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Check from '@lucide/svelte/icons/check';
   import { t } from '../../features/locale/language';
   import { fusionHost, type BriefPolicyV1, type FusionCapabilitiesV1, type FusionCapabilityDimensionV1, type FusionPairV1, type FusionRefusalV1, type FusionRoleNameV1, type FusionRoleV1, type FusionSidekickChangeKindV1 } from '../../host-api/fusionClient';
   import { Segmented, Spinner, Switch } from '../../lib/ui';
@@ -118,10 +117,6 @@
 </script>
 
 <section class="picker" class:picker--edit={editing !== undefined} aria-label={$t(editing ? 'Sidekick settings' : 'Fusion pair')}>
-  {#if !editing}
-  <p class="intro">{$t('The lead chats with you and hands work to a sidekick that keeps its own context between briefs.')}</p>
-  {/if}
-
   {#if pair}
     <div class="roles">
       {#if !editing}<FusionRolePicker role="lead" value={pair.lead} {workspaceId} modelsEnabled={trusted} {harnesses} {disabled} refusal={refusalFor('lead')} onChange={(next) => change('lead', next)} />{/if}
@@ -138,8 +133,8 @@
             label={$t('Brief detail')}
             size="sm"
             options={[
-              { value: 'prescriptive', label: $t('Prescriptive'), title: $t('The lead spells out each step; fewer rounds of rework.') },
-              { value: 'outline', label: $t('Outline'), title: $t('The lead states the goal; the sidekick decides the details.') },
+              { value: 'prescriptive', label: $t('Prescriptive') },
+              { value: 'outline', label: $t('Outline') },
             ]}
             onValueChange={(value: BriefPolicyV1) => option({ briefPolicy: value })}
           />
@@ -154,12 +149,11 @@
       {#if checking}
         <Spinner size={12} /> {$t('Checking the pair…')}
       {:else if verdict?.kind === 'ok'}
-        {#if !editing}<Check size={14} aria-hidden="true" /> {$t('This pair can start.')}{/if}
         {#if allowance}
           <span class="allowance">{$t('Sidekick allowance')}: {allowance.text}{#if allowance.narrowed} ({$t('lowered to fit the lead')}){/if}</span>
         {/if}
       {:else if verdict?.kind === 'refused'}
-        {#if !editing}{$t('This pair cannot start yet. See the highlighted role.')}{/if}
+        {#if !editing}{$t('This pair cannot start yet.')}{/if}
       {:else if verdict?.kind === 'error'}
         {$t(verdict.message)}
       {/if}
@@ -186,11 +180,6 @@
     margin: 0;
     border: 0;
     background: none;
-  }
-  .intro {
-    margin: 0;
-    color: var(--piui-text-muted);
-    font-size: var(--piui-text-sm);
   }
   .roles {
     display: grid;

@@ -125,7 +125,7 @@
                   </header>
                   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
                   <pre tabindex="0" role="region" aria-label={$t("{0} output", [activityBlockTitle(block)])}><code>{block.text}</code></pre>
-                  {#if block.truncated}<p class="truncation-note">{$t("Long output was shortened to keep this session responsive.")}</p>{/if}
+                  {#if block.truncated}<p class="truncation-note">{$t("Long output was shortened.")}</p>{/if}
                 </div>
               {:else if block.safeSummary}
                 <p class="activity-detail">{block.safeSummary}</p>

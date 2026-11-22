@@ -1,14 +1,14 @@
 import { expect, it } from 'vitest';
 import { translate } from '../../../features/locale/language';
 import { harnessConfigurations } from '../../../harness-adapters';
-import { MODEL_WITHOUT_IMAGES, TEXT_ONLY_COMPOSER } from '../../../harness-adapters/composer';
+import { MODEL_WITHOUT_IMAGES, TEXT_ONLY_REASON } from '../../../harness-adapters/composer';
 import { workspaceError } from '../../../host-api/workspaceClient';
 
 it('translates the composer inputs copy, keeping placeholders', () => {
-  const notes = Object.values(harnessConfigurations).flatMap((configuration) => (configuration.composer ? [configuration.composer.imagesNote] : []));
+  const notes = Object.values(harnessConfigurations).flatMap((configuration) => (configuration.composer?.imagesNote ? [configuration.composer.imagesNote] : []));
   for (const message of [
     ...notes,
-    TEXT_ONLY_COMPOSER.imagesNote,
+    TEXT_ONLY_REASON,
     MODEL_WITHOUT_IMAGES,
     'Attach images or files',
     'Attached images',
@@ -21,11 +21,11 @@ it('translates the composer inputs copy, keeping placeholders', () => {
     'Only PNG, JPEG, GIF and WebP images can be attached.',
     'Too many files at once. Attach at most 10 at a time.',
     'Reference this file by its path?',
-    'The agent reads referenced files with its own tools. Nano Desktop does not upload, copy or attach them.',
+    'The agent reads referenced files with its own tools.',
     'File references',
     'Outside the project folder',
     'Insert references',
-    'Reply, type / for commands or @ to mention a file…',
+    'Reply…',
     'Project files',
     'Teammates',
     'Teammates and project files',

@@ -2,13 +2,9 @@
 export const fusionRu: Readonly<Record<string, string>> = {
   // New-chat composer
   'Chat type': 'Тип чата',
-  'One agent answers you': 'Вам отвечает один агент',
-  'A lead agent and a sidekick work as a pair': 'Ведущий агент и напарник работают в паре',
   'The pair cannot start': 'Пара не может начать работу',
   'The Fusion chat started, but the first message was not sent': 'Чат Fusion создан, но первое сообщение не отправлено',
   'Fusion pair': 'Пара Fusion',
-  'The lead chats with you and hands work to a sidekick that keeps its own context between briefs.':
-    'Ведущий общается с вами и передаёт работу напарнику, который сохраняет свой контекст между поручениями.',
   Lead: 'Ведущий',
   Sidekick: 'Напарник',
   'Show sidekick chats': 'Показать чаты напарника',
@@ -16,14 +12,11 @@ export const fusionRu: Readonly<Record<string, string>> = {
   'Fusion needs Claude Code or Codex as the lead. Install and sign in to one of them.':
     'Для Fusion ведущим должен быть Claude Code или Codex. Установите один из них и войдите в аккаунт.',
   'Checking the pair…': 'Проверяем пару…',
-  'This pair can start.': 'Эта пара может начать работу.',
-  'This pair cannot start yet. See the highlighted role.': 'Эта пара пока не может начать работу. Смотрите выделенную роль.',
+  'This pair cannot start yet.': 'Эта пара пока не может начать работу.',
   'Pair options': 'Параметры пары',
   'Brief detail': 'Подробность поручений',
   Prescriptive: 'Подробно',
-  'The lead spells out each step; fewer rounds of rework.': 'Ведущий расписывает каждый шаг; меньше раундов доработки.',
   Outline: 'Набросок',
-  'The lead states the goal; the sidekick decides the details.': 'Ведущий ставит цель; детали решает напарник.',
   'Sidekick may push back on a brief': 'Напарник может возражать против поручения',
   'Deliver reports to the lead automatically': 'Автоматически передавать отчёты ведущему',
   'Lead may also use its own subagents': 'Ведущий может использовать и своих субагентов',
@@ -72,13 +65,11 @@ export const fusionRu: Readonly<Record<string, string>> = {
   'network you approve': 'сеть с вашего одобрения',
   network: 'сеть',
   'its MCP servers': 'свои MCP-серверы',
-  'The pair is stopped: no brief starts and no report reaches the lead until you resume it or write in the lead chat.':
-    'Пара остановлена: новые поручения не запускаются и отчёты не доходят до ведущего, пока вы её не возобновите или не напишете в чат ведущего.',
+  'The pair is stopped: no brief starts and no report reaches the lead.': 'Пара остановлена: новые поручения не запускаются и отчёты не доходят до ведущего.',
   'Resume pair': 'Возобновить пару',
   'Correct the running round': 'Поправить текущий раунд',
   'Send to sidekick': 'Отправить напарнику',
-  'The report may or may not have reached the lead. Check the lead chat for it, deliver it again, or dismiss it.':
-    'Неизвестно, дошёл ли отчёт до ведущего. Найдите его в чате ведущего, доставьте ещё раз или отклоните.',
+  'The report may not have reached the lead.': 'Возможно, отчёт не дошёл до ведущего.',
   'Check lead chat': 'Проверить чат ведущего',
   'Deliver again': 'Доставить ещё раз',
   'Dismiss': 'Отклонить',
@@ -153,11 +144,9 @@ export const fusionRu: Readonly<Record<string, string>> = {
   'The sidekick in use belongs to its Fusion chat and cannot be deleted. Reset the sidekick first; its retired conversation can then be deleted.':
     'Действующий напарник принадлежит своему чату Fusion, и удалить его нельзя. Сначала сбросьте напарника: закрытую беседу потом можно удалить.',
   'Reset sidekick…': 'Сбросить напарника…',
-  'Stop sidekick interrupts its current round. Stop pair also stops the lead. Reset retires the sidekick context; the next brief starts a fresh one.':
-    'Остановка напарника прерывает его текущий раунд. Остановка пары останавливает и ведущего. Сброс закрывает контекст напарника; следующее поручение начнёт новый.',
   'Fusion actions are disabled in safe mode.': 'В безопасном режиме действия Fusion отключены.',
   'Loading the pair…': 'Загружаем пару…',
-  'No briefs yet. The lead sends one when it delegates work.': 'Поручений пока нет. Ведущий отправит его, когда делегирует работу.',
+  'No briefs yet.': 'Поручений пока нет.',
   Brief: 'Поручение',
   'Follow-up': 'Уточнение',
   'Nano Desktop could not tell how this round ended. Check the sidekick conversation, then reconcile it or abandon it.':
@@ -170,20 +159,15 @@ export const fusionRu: Readonly<Record<string, string>> = {
   Retired: 'Закрыта',
   Current: 'Текущая',
   'Open the sidekick conversation ({0})': 'Открыть беседу напарника ({0})',
-  'The sidekick conversation is read-only: the lead gives it work through briefs.':
-    'Беседа напарника доступна только для чтения: ведущий даёт ему работу через поручения.',
 
   // Sidekick settings
   'Detach sidekick': 'Отключить напарника',
-  'Stop the running round or detach the idle sidekick. Stop pair also stops the lead. Reset retires the sidekick conversation.':
-    'Остановите текущий раунд или отключите свободного напарника. Остановка пары также останавливает ведущего. Сброс закрывает беседу напарника.',
   'Sidekick settings': 'Настройки напарника',
   'Change sidekick model': 'Сменить модель напарника',
   'Replace sidekick': 'Сменить напарника',
   'Start fresh sidekick': 'Запустить нового напарника',
   'Apply model settings': 'Применить настройки модели',
-  'This starts a fresh sidekick conversation with no earlier context. The old conversation stays readable.':
-    'Откроется новая беседа напарника без прежнего контекста. Старую беседу можно будет читать.',
+  'This starts a fresh sidekick conversation with no earlier context.': 'Откроется новая беседа напарника без прежнего контекста.',
   'Finish or stop the open sidekick round first.': 'Сначала завершите или остановите текущий раунд напарника.',
   'Reconcile or abandon the uncertain sidekick round first.': 'Сначала сверьте или закройте раунд с неизвестным результатом.',
   'Deliver the pending sidekick report first.': 'Сначала доставьте ожидающий отчёт напарника.',
@@ -204,8 +188,7 @@ export const fusionRu: Readonly<Record<string, string>> = {
     'Раунд будет закрыт без подтверждённого отчёта. Файлы, которые напарник уже изменил, останутся как есть. Отменить это нельзя.',
   'Abandon round': 'Отказаться от раунда',
   'Reset the sidekick?': 'Сбросить напарника?',
-  'The current sidekick conversation is retired and stays readable. The next brief starts a fresh sidekick with an empty context, so it will not remember earlier briefs.':
-    'Текущая беседа напарника закрывается, но остаётся доступной для чтения. Следующее поручение запустит нового напарника с пустым контекстом, он не будет помнить прежние поручения.',
+  'The next brief starts a fresh sidekick with no memory of earlier briefs; this conversation is retired.': 'Следующее поручение запустит нового напарника без памяти о прежних поручениях; эта беседа закроется.',
   'Reset sidekick': 'Сбросить напарника',
 
   'Project: {0}': 'Проект: {0}',
@@ -214,12 +197,10 @@ export const fusionRu: Readonly<Record<string, string>> = {
 
   // Sidekick chat and lead notices
   'the lead chat': 'чат ведущего',
-  'Read-only: the lead gives the sidekick its work through briefs.': 'Только чтение: ведущий даёт напарнику работу через поручения.',
   'Sidekick of {0}. Read-only.': 'Напарник чата «{0}». Только чтение.',
   'Sidekick of {0}': 'Напарник чата «{0}»',
   'Open lead chat': 'Открыть чат ведущего',
-  'This is the sidekick of a Fusion chat. Its lead gives it work through briefs, so you cannot message it here. Talk to the lead chat instead.':
-    'Это напарник чата Fusion. Ведущий даёт ему работу через поручения, поэтому писать ему здесь нельзя. Общайтесь с чатом ведущего.',
+  'Only the lead gives this sidekick work, so you cannot message it here.': 'Работу напарнику даёт только ведущий, поэтому писать ему здесь нельзя.',
   'This harness could not take the sidekick tool, so the lead cannot delegate to its sidekick in this chat.':
     'Этот агент не смог принять инструмент напарника, поэтому ведущий не может делегировать работу напарнику в этом чате.',
   'This resumed chat was started without the sidekick tool, so the lead cannot delegate. Start a new Fusion chat to work as a pair.':

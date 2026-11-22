@@ -25,7 +25,6 @@ export async function watchUpdateNotices(open: () => void, client: AppUpdateClie
     const translate = get(t);
     toasts.show({
       title: translate('Nano Desktop {0} is available', [version]),
-      description: translate('Read what changed and install it from Settings → About.'),
       action: { label: translate('View update'), run: open },
       duration: 0,
     });

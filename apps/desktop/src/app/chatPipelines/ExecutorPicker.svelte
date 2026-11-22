@@ -160,7 +160,7 @@
       for (const template of TEMPLATES) {
         const key = templateKey({ kind: 'builtin', id: template.id });
         if (!fresh(key)) continue;
-        list.push({ section: 'templates', value: key, label: $t(template.title), description: $t(template.description), badges: [$t('built-in')] });
+        list.push({ section: 'templates', value: key, label: $t(template.title), badges: [$t('built-in')] });
       }
     }
     return list;

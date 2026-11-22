@@ -68,7 +68,6 @@
       }
     }}
   />
-  <p class="comment__hint">{$t('The line and your note go into the message box. Nothing is sent until you send it.')}</p>
   <div class="comment__actions">
     <Button size="sm" variant="ghost" onclick={onCancel}>{$t('Cancel')}</Button>
     <Button size="sm" variant="primary" type="submit" disabled={!line}>{$t('Add to message')}</Button>
@@ -107,11 +106,6 @@
   .comment__select option {
     background: var(--piui-bg-raised);
     color: var(--piui-text);
-  }
-  .comment__hint {
-    margin: 0;
-    color: var(--piui-text-muted);
-    font-size: var(--piui-text-xs);
   }
   .comment__actions {
     display: flex;

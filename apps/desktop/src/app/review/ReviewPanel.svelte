@@ -167,7 +167,7 @@
     if (!diff) return;
     composerInserts.insert(store, sessionId, commentReference(diff.path, line, note));
     comment = undefined;
-    toasts.success($t('Added to your message'), $t('Send it when you are ready.'));
+    toasts.success($t('Added to your message'));
   }
 
   const readOnly = $derived(review.readOnly);
@@ -211,17 +211,12 @@
         {#snippet actions()}<Button size="sm" onclick={() => void review.refresh()}>{$t('Try again')}</Button>{/snippet}
       </EmptyState>
     {:else if repository?.state === 'not-repository'}
-      <EmptyState
-        size="sm"
-        icon={GitCompare}
-        title={$t('No git repository here')}
-        description={$t('The review shows changes for chats in a git project folder. This chat works in a folder without git.')}
-      />
+      <EmptyState size="sm" icon={GitCompare} title={$t('No git repository here')} />
     {:else if review.status}
       {#if readOnly}<p class="note" role="status">{$t('Safe mode: the review is read-only.')}</p>{/if}
       {#if review.error}<p class="note note--warn" role="alert">{$t(review.error)}</p>{/if}
       {#if groups.length === 0}
-        <EmptyState size="sm" icon={GitCompare} title={$t('No changes')} description={$t('The working folder matches the last commit.')} />
+        <EmptyState size="sm" icon={GitCompare} title={$t('No changes')} />
       {:else}
         <nav class="files" aria-label={$t('Changed files')}>
           {#each groups as group (group.area)}
@@ -349,11 +344,11 @@
                 {/key}
               {/if}
             {:else if diff.content.kind === 'binary'}
-              <p class="note">{$t('Binary file, {0}. Nano Desktop shows no content for it.', [formatSize(diff.content.size) || '—'])}</p>
+              <p class="note">{$t('Binary file, {0}.', [formatSize(diff.content.size) || '—'])}</p>
             {:else if diff.content.kind === 'too-large'}
               <p class="note">{$t('This change is too large to show here ({0}). Review it with git.', [formatSize(diff.content.size) || '—'])}</p>
             {:else if diff.content.kind === 'symlink'}
-              <p class="note">{$t('A symbolic link. Nano Desktop does not follow or move links.')}</p>
+              <p class="note">{$t('A symbolic link.')}</p>
             {:else if diff.content.kind === 'submodule'}
               <p class="note">{$t('A submodule. Manage it with git directly.')}</p>
             {:else}

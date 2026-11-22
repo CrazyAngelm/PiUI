@@ -56,7 +56,7 @@
       </div>
     </dl>
     {#if worktree.state === 'removed'}
-      <p class="note"><Badge>{$t('Removed')}</Badge> {$t('The worktree was removed. The branch stays; this chat stays readable.')}</p>
+      <p class="note"><Badge>{$t('Removed')}</Badge></p>
     {:else if worktree.state === 'missing'}
       <p class="note note--warn"><Badge tone="warning">{$t('Missing')}</Badge> {$t('The worktree folder is missing. Remove the worktree to clean up.')}</p>
     {/if}
@@ -84,21 +84,15 @@
     <h3>{placement.branch ? $t('Branch of') : $t('Continued from')}</h3>
     {#if source}
       <button type="button" class="link" onclick={() => void store.openSession(source.id)}>{source.title}</button>
-      {#if !placement.branch}
-        <p class="note">{$t('This chat continues that one. Its history was not copied or converted.')}</p>
-      {/if}
     {:else}
       <p class="note">{$t('A chat that is no longer in Nano Desktop.')}</p>
-    {/if}
-    {#if placement.branch === 'linked'}
-      <p class="note">{$t('A linked branch: the history was not copied.')}</p>
     {/if}
   </section>
 {/if}
 
 {#if placement?.adopted}
   <section class="origin">
-    <p class="note"><Terminal size={13} /> {$t('Started in the Pi terminal app. Nano Desktop continues the same session file.')}</p>
+    <p class="note"><Terminal size={13} /> {$t('Started in the Pi terminal app.')}</p>
   </section>
 {/if}
 

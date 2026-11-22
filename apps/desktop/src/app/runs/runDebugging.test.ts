@@ -203,9 +203,7 @@ describe('run debugging copy', () => {
         ...Object.values(PINNED_ISSUES),
         failureText('review-retry-pinned'),
         'Opened from a run as a new draft',
-        'Saving creates a new pipeline; the saved one is not changed.',
         'Pinned data is not exported',
-        'System files never include pinned data; the pins stay in Nano Desktop.',
         'This run’s pipeline cannot be opened in the editor.',
       ]),
     ].filter((text) => text.trim() !== '' && text !== 'stderr');

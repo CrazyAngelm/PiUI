@@ -12,7 +12,6 @@ export const subpipelinesRu: Readonly<Record<string, string>> = {
   'last step text': 'текст последнего шага',
   'Reading the pipeline…': 'Чтение конвейера…',
   'Choose a saved pipeline to run': 'Выберите сохранённый конвейер для запуска',
-  'Runs a saved pipeline as one step': 'Запускает сохранённый конвейер как один шаг',
   Pipeline: 'Конвейер',
   'Open pipeline {0}': 'Открыть конвейер {0}',
   Open: 'Открыть',
@@ -20,8 +19,6 @@ export const subpipelinesRu: Readonly<Record<string, string>> = {
   'Step name': 'Название шага',
 
   // Inspector of a sub-pipeline step.
-  'Runs a saved pipeline of this project as its own run, with its own agents, approvals and history. This step finishes when that run finishes.':
-    'Запускает сохранённый конвейер этого проекта отдельным запуском, со своими агентами, одобрениями и историей. Шаг завершается, когда завершается этот запуск.',
   'Pipeline to run': 'Какой конвейер запускать',
   'No other saved pipelines': 'Других сохранённых конвейеров нет',
   'Choose a pipeline': 'Выберите конвейер',
@@ -41,25 +38,16 @@ export const subpipelinesRu: Readonly<Record<string, string>> = {
   'Whole result text': 'Весь текст результата',
   'Remove mapping {0}': 'Удалить сопоставление {0}',
   Result: 'Результат',
-  'This pipeline declares no outputs, so this step returns the text of its last finished step. Declare outputs on its Output block to return named fields.':
-    'У этого конвейера нет объявленных выходов, поэтому шаг вернёт текст его последнего завершённого шага. Объявите выходы в его блоке «Выход», чтобы возвращать именованные поля.',
   'Its outputs become this step’s result fields: {0}.': 'Его выходы становятся полями результата этого шага: {0}.',
   'Use the pipeline’s outputs as result fields': 'Взять выходы конвейера как поля результата',
-  'The sub-pipeline’s declared outputs, checked when its run finishes. Without fields, the text of its last finished step is passed on.':
-    'Объявленные выходы вложенного конвейера, проверяются по завершении его запуска. Без полей передаётся текст его последнего завершённого шага.',
 
   // The Output block.
   Output: 'Выход',
   Outputs: 'Выходы',
-  'No declared outputs': 'Выходы не объявлены',
   'Pipeline end': 'Конец конвейера',
   'Completion connection from {0} to {1}': 'Завершение: связь от «{0}» к «{1}»',
-  'Final steps connect here automatically. Add outputs only when you need named result fields.':
-    'Конечные шаги соединяются с результатом автоматически. Добавляйте выходы, только если нужны именованные поля результата.',
   'A router exposes branch routes, not a result output.': 'У маршрутизатора есть выходы веток, но нет собственного результата.',
   'Close output settings': 'Закрыть настройки выхода',
-  'What this pipeline returns when another pipeline runs it as a sub-pipeline. Without outputs, it returns the text of its last finished step.':
-    'Что возвращает этот конвейер, когда другой конвейер запускает его как вложенный. Без выходов возвращается текст его последнего завершённого шага.',
   'Output name': 'Имя выхода',
   Type: 'Тип',
   'Remove output {0}': 'Удалить выход {0}',
@@ -129,8 +117,8 @@ export const subpipelinesRu: Readonly<Record<string, string>> = {
   'No inputs are mapped; the sub-pipeline uses its defaults.': 'Входы не сопоставлены; вложенный конвейер использует свои значения по умолчанию.',
   'Run input {0}': 'Входные данные {0}',
   'Result of {0}': 'Результат шага «{0}»',
-  'Nano Desktop could not confirm how the sub-pipeline ended. Check its child run, then record an operator assertion. It reconciles the journal only.':
-    'Nano Desktop не удалось подтвердить, чем закончился вложенный конвейер. Проверьте его дочерний запуск, затем запишите утверждение оператора. Оно только сверяет журнал.',
+  'Nano Desktop could not confirm how the sub-pipeline ended. Check its child run, then record an operator assertion.':
+    'Nano Desktop не удалось подтвердить, чем закончился вложенный конвейер. Проверьте его дочерний запуск, затем запишите утверждение оператора.',
   'Sub-pipeline of #{0}': 'Вложен в #{0}',
 
   // Failure codes of sub-pipeline steps.

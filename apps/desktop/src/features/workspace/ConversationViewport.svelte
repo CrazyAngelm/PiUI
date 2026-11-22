@@ -72,7 +72,6 @@
       <button disabled={searchBusy} onclick={refreshSearch}>{$t('Refresh')}</button><button onclick={closeSearch}>{$t('Close search')}</button>
     {/if}
   </div>
-  {#if searchOpen}<p class="search-scope">{$t('Searches saved messages and full answers. Tool output may be shortened. Refresh to include newly saved messages.')}</p>{/if}
   {#if searchError}<p role="alert">{$t(searchError)}</p>{/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (The scroll region must support keyboard scrolling.) -->
   <div class="timeline-scroller" bind:this={scroller} use:followConversation={{key:sessionKey,loading}} tabindex="0" role="region" aria-label={$t('Conversation messages')}>
@@ -83,7 +82,6 @@
 <style>
   .conversation-viewport { position:relative; display:flex; flex-direction:column; flex:1; min-height:0; }
   .history-tools { display:flex; gap:var(--piui-space-2); align-items:center; flex-wrap:wrap; padding:var(--piui-space-2); color:var(--piui-text-muted); font-size:12px; }
-  .search-scope { margin:0; padding:0 var(--piui-space-2); color:var(--piui-text-muted); font-size:12px; }
   .history-tools input { flex:1; min-width:0; }
   .history-tools button,.history-tools input { font:inherit; color:var(--piui-text); background:var(--piui-bg-raised); padding:5px 8px; border:1px solid var(--piui-border); border-radius:var(--piui-radius-sm); }
   .timeline-scroller { flex:1; min-height:0; overflow:auto; scrollbar-gutter:stable; }

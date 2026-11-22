@@ -263,7 +263,7 @@ test.describe('attachments', () => {
     await composer.getByRole('button', { name: 'Attach images or files' }).click();
     const dialog = page.getByRole('dialog', { name: 'Reference this file by its path?' });
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText('Nano Desktop does not upload, copy or attach them.');
+    await expect(dialog).toContainText('The agent reads referenced files with its own tools.');
     await expect(dialog.getByRole('list', { name: 'File references' })).toContainText('@docs/lab-spec.pdf');
     await dialog.getByRole('button', { name: 'Insert references' }).click();
     await expect(dialog).toBeHidden();

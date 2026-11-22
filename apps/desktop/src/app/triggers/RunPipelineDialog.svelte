@@ -37,8 +37,6 @@
     if (!pickerOpen && !inputsOpen) runLauncher.close();
   });
 
-  const projectName = $derived(workspace ? (workspace.personal ? $t('Personal chats') : workspace.name) : '');
-
   async function start(values: Record<string, RunInputValue> | undefined): Promise<boolean> {
     if (!launch) return false;
     const name = launch.selected?.name || $t('Untitled pipeline');
@@ -48,7 +46,6 @@
     toasts.show({
       tone: 'success',
       title: $t('Run started: {0}', [name]),
-      description: $t('Follow it in Runs. This chat is not changed.'),
       action: { label: $t('Open run'), run: () => store.openRun(workspaceId, run.id) },
     });
     pickerOpen = false;
@@ -71,7 +68,6 @@
 <Dialog
   bind:open={pickerOpen}
   title={$t('Run a pipeline')}
-  description={projectName ? $t('Starts a saved pipeline of {0}. The run appears in Runs; the chat is not changed.', [projectName]) : undefined}
   size="md"
 >
   {#if blocked}
@@ -98,9 +94,6 @@
           </label>
         {/each}
       </div>
-      {#if launch.needsInputs}
-        <p class="hint">{$t('This pipeline asks for inputs on the next step.')}</p>
-      {/if}
     {/if}
     {#if launch.error}<p class="error" role="alert">{$t(launch.error)}</p>{/if}
   {/if}
@@ -164,15 +157,10 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .message,
-  .hint {
+  .message {
     margin: 0;
     color: var(--piui-text-muted);
     line-height: var(--piui-leading-normal);
-  }
-  .hint {
-    margin-top: var(--piui-space-2);
-    font-size: var(--piui-text-sm);
   }
   .error {
     margin: var(--piui-space-2) 0 0;

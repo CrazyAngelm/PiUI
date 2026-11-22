@@ -60,7 +60,6 @@
   <Dialog
     open
     title={$t('Rename project')}
-    description={$t('Changes the name shown in Nano Desktop. The folder on disk keeps its name.')}
     size="sm"
     closeLabel={$t('Close')}
     onOpenChange={(open) => {
@@ -93,7 +92,7 @@
     }}
   >
     <p class="text">{$t('Nano Desktop forgets this folder. Its chats, pipelines and automations disappear from Nano Desktop, and automations stop running.')}</p>
-    <p class="text"><strong>{$t('Nothing is deleted from disk.')}</strong> {$t('The folder, its files and each harness’s own history stay where they are. Adding the folder again starts a new entry.')}</p>
+    <p class="text"><strong>{$t('Nothing is deleted from disk.')}</strong> {$t('Adding the folder again starts a new entry.')}</p>
     {#if removal?.blocked}
       <p class="error" role="alert">{$t('Stop the agents running in this folder first ({0}).', [removal.running])}</p>
     {:else if removal && removal.chats > 0}

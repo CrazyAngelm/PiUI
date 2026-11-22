@@ -90,7 +90,7 @@ describe('Settings → Dictation', () => {
     expect(buttonTag(body, 'Set API key…')).not.toContain('disabled');
     await source.setKey('openai', 'en');
     const keyed = html(source);
-    for (const text of ['Saved in the system credential store', 'Replace API key…', 'Remove API key']) expect(keyed).toContain(text);
+    for (const text of ['Saved', 'Replace API key…', 'Remove API key']) expect(keyed).toContain(text);
     expect(keyed).not.toContain('Set API key…');
   });
 

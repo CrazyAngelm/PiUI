@@ -199,7 +199,7 @@
   {#if !known && store.catalogLoading}
     <div class="loading"><Skeleton lines={4} /></div>
   {:else if !known}
-    <EmptyState title={$t('This folder is no longer in Nano Desktop')} description={$t('Choose another project above.')} />
+    <EmptyState title={$t('This folder is no longer in Nano Desktop')} />
   {:else}
     <div class="body" class:body--details={detailsOpen && selected && !chat} class:body--selected={hasSelection}>
       <aside class="list" aria-label={$t('Sessions')}>
@@ -256,14 +256,7 @@
               {#snippet actions()}<Button size="sm" onclick={() => void history.refresh()}>{$t('Try again')}</Button>{/snippet}
             </EmptyState>
           {:else if indexSessions.length + chats.length === 0}
-            <EmptyState
-              size="sm"
-              icon={ScrollText}
-              title={$t('No sessions here yet')}
-              description={personal
-                ? $t('Chats you run with Pi outside a project folder appear here.')
-                : $t('Sessions you run with the {0} terminal app in this folder appear here.', [agentLabel])}
-            />
+            <EmptyState size="sm" icon={ScrollText} title={$t('No sessions here yet')} />
           {:else if rows.length === 0}
             <p class="rows__empty">{$t('No sessions match the filter.')}</p>
           {:else}
@@ -372,7 +365,7 @@
           {/if}
         {:else if selected === undefined}
           {#if history.notice}<p class="inline-note" role="status">{$t(history.notice)}</p>{/if}
-          <EmptyState icon={ScrollText} title={$t('Choose a session')} description={$t('Read-only history. Nano Desktop never changes session files.')} />
+          <EmptyState icon={ScrollText} title={$t('Choose a session')} />
         {:else}
           <header class="reader__head">
             <IconButton class="back" label={$t('Back to sessions')} size="sm" onclick={backToList}><ChevronLeft /></IconButton>

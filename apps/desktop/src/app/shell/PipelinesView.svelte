@@ -104,7 +104,7 @@
 </script>
 
 {#snippet unavailable()}
-  <EmptyState title={$t('Pipelines are unavailable')} description={$t('Chats and history still work.')}>
+  <EmptyState title={$t('Pipelines are unavailable')}>
     {#snippet actions()}
       <Button size="sm" onclick={retryChunk}>{$t('Retry')}</Button>
     {/snippet}
@@ -146,7 +146,7 @@
 
   <div class="body">
     {#if !workspace}
-      <EmptyState title={$t('Choose a project')} description={$t('Pipelines belong to a project folder.')} />
+      <EmptyState title={$t('Choose a project')} />
     {:else if !workspace.personal && workspace.trust !== 'trusted'}
       <EmptyState title={$t('This folder is restricted')} description={$t(remoteMode ? 'Trust this folder on the computer to open its pipelines.' : 'Trust the folder from the sidebar to build and run pipelines in it.')} />
     {:else if section === 'runs'}

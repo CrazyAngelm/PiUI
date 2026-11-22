@@ -2,16 +2,12 @@
 export const pluginsRu: Readonly<Record<string, string>> = {
   // Settings → Plugins (src/app/plugins).
   Plugins: 'Плагины',
-  'Plugins add commands, chat panels, themes, pipeline templates, pipeline nodes and ACP agents. You review every permission before a plugin is installed. Plugins are not a sandbox: install only plugins you trust.':
-    'Плагины добавляют команды, панели чата, темы, шаблоны и ноды конвейеров, а также ACP-агентов. Перед установкой плагина вы проверяете каждое разрешение. Плагины — не песочница: устанавливайте только те, которым доверяете.',
   'Install from folder…': 'Установить из папки…',
   'Install from .zip…': 'Установить из .zip…',
   'Load unpacked…': 'Загрузить распакованный…',
   'Safe mode: plugins are listed, but none is active and changes are off.': 'Безопасный режим: плагины показаны, но ни один не активен, а изменения отключены.',
   'Checking installed plugins…': 'Проверка установленных плагинов…',
   'No plugins yet': 'Плагинов пока нет',
-  'Install a plugin from a folder or a .zip package, or load a folder you are developing. The Nano Desktop repository has examples in examples/plugins.':
-    'Установите плагин из папки или .zip-пакета либо загрузите папку, которую разрабатываете. Примеры есть в репозитории Nano Desktop в examples/plugins.',
   'Nano Desktop forgets this plugin and its settings. Your folder is not touched.': 'Nano Desktop забудет этот плагин и его настройки. Ваша папка не изменится.',
   'Nano Desktop stops the plugin, deletes its installed copy and its settings.': 'Nano Desktop остановит плагин и удалит его установленную копию и настройки.',
   'The plugin change did not go through': 'Не удалось изменить плагин',
@@ -25,8 +21,7 @@ export const pluginsRu: Readonly<Record<string, string>> = {
   Checking: 'Проверяется',
   'version {0}': 'версия {0}',
   Development: 'Разработка',
-  'Runs from {0}. Code changes load with Reload; permission changes need a new review.':
-    'Запускается из {0}. Изменения кода загружаются кнопкой «Перезагрузить»; изменения разрешений требуют новой проверки.',
+  'Runs from {0}': 'Запускается из {0}',
   'The ACP agent “{0}” was not added: another agent already uses its ID.': 'ACP-агент «{0}» не добавлен: его ID уже использует другой агент.',
   'Permissions and backend': 'Разрешения и бэкенд',
   'This plugin asks for no permissions.': 'Этот плагин не запрашивает разрешений.',
@@ -46,13 +41,8 @@ export const pluginsRu: Readonly<Record<string, string>> = {
   'MCP tool servers: {0}': 'MCP-серверы инструментов: {0}',
   'MCP tool servers': 'MCP-серверы инструментов',
   'MCP tool server': 'MCP-сервер инструментов',
-  'An offered server joins each new Claude Code, Hermes or ACP agent chat for that chat only; your harness settings are not changed. Codex, Pi, Prime Agent and pipeline runs never get it. It runs under the same Node.js limits as the backend.':
-    'Предложенный сервер подключается к каждому новому чату Claude Code, Hermes или ACP-агента только для этого чата; настройки агента не меняются. Codex, Pi, Prime Agent и запуски конвейеров его никогда не получают. Он работает с теми же ограничениями Node.js, что и бэкенд.',
+  'Only new Claude Code, Hermes and ACP agent chats can take it.': 'Подключить его могут только новые чаты Claude Code, Hermes и ACP-агентов.',
   'Offer {0} to new chats': 'Предлагать {0} новым чатам',
-  'New chats that can take it get this tool server': 'Новые чаты, которые это поддерживают, получат этот сервер инструментов',
-  'New chats no longer get this tool server': 'Новые чаты больше не получают этот сервер инструментов',
-  'No MCP tool server runs until you offer it to new chats in Settings → Plugins. Only Claude Code, Hermes and ACP agent chats can take one, and your harness settings are not changed.':
-    'Ни один MCP-сервер не запустится, пока вы не предложите его новым чатам в «Настройки → Плагины». Подключить его могут только чаты Claude Code, Hermes и ACP-агентов, а настройки агента не меняются.',
   'Chat renderers: {0}': 'Отображения в чате: {0}',
   'Keyboard shortcuts': 'Сочетания клавиш',
   'Nano Desktop uses this shortcut, so it does nothing.': 'Это сочетание занято Nano Desktop, поэтому оно ничего не делает.',
@@ -64,44 +54,28 @@ export const pluginsRu: Readonly<Record<string, string>> = {
   '{0} (plugin {1})': '{0} (плагин {1})',
   '{0} (plugin view)': '{0} (отображение плагина)',
   '{0} settings': 'Настройки: {0}',
-  'Nano Desktop stores these values and passes them to the plugin. Do not put passwords or API keys here.':
-    'Nano Desktop хранит эти значения и передаёт их плагину. Не вводите здесь пароли и API-ключи.',
+  'Do not put passwords or API keys here.': 'Не вводите здесь пароли и API-ключи.',
   'Not set': 'Не задано',
 
   // Permissions in plain words.
   'Add commands to the command palette and the message box': 'Добавлять команды в палитру команд и поле сообщения',
-  'Commands run only when you choose them. Text they prepare waits for you to send it.':
-    'Команды выполняются, только когда вы их выбираете. Подготовленный ими текст ждёт, пока вы сами его отправите.',
   'Show panels in chat details': 'Показывать панели в деталях чата',
-  'Panels run in an isolated frame without access to Nano Desktop, your files or the network.': 'Панели работают в изолированном фрейме без доступа к Nano Desktop, вашим файлам и сети.',
   'Keep its own settings in Nano Desktop': 'Хранить собственные настройки в Nano Desktop',
-  'Nano Desktop shows the settings form and stores the values.': 'Nano Desktop показывает форму настроек и хранит значения.',
   'Run its own pipeline nodes': 'Выполнять собственные ноды конвейеров',
-  "Nodes run in the plugin's backend when a pipeline in a trusted project reaches them.":
-    'Ноды выполняются в бэкенде плагина, когда до них доходит конвейер в доверенном проекте.',
   'Add ACP agents to Settings → Harnesses': 'Добавлять ACP-агентов в «Настройки → Агенты»',
   'Each agent runs only after you trust its exact command line there.': 'Каждый агент запустится только после того, как вы там доверите его точную командную строку.',
   'See the title of the open chat': 'Видеть название открытого чата',
   'Never the messages.': 'Но не сообщения.',
   'Show notices': 'Показывать уведомления',
-  'Short messages in Nano Desktop.': 'Короткие сообщения в Nano Desktop.',
   'Show items in the status bar': 'Показывать элементы в строке состояния',
   'Offer MCP tools to chats': 'Предлагать чатам MCP-инструменты',
-  'Only after you turn a tool server on in Settings → Plugins, and only in new Claude Code, Hermes and ACP agent chats. Your harness settings are not changed.':
-    'Только после того, как вы включите сервер инструментов в «Настройки → Плагины», и только в новых чатах Claude Code, Hermes и ACP-агентов. Настройки агента не меняются.',
-  'Short text Nano Desktop shows at the bottom of the window; clicking an item runs its command.':
-    'Короткий текст, который Nano Desktop показывает внизу окна; щелчок по элементу запускает его команду.',
+  'Only after you turn a tool server on, and only in new Claude Code, Hermes and ACP agent chats.':
+    'Только после того, как вы включите сервер инструментов, и только в новых чатах Claude Code, Hermes и ACP-агентов.',
   'Show its own view of chat tool activity': 'Показывать собственное отображение работы инструментов в чате',
-  'The view runs in an isolated frame and sees the output of the tools it names. The plain view stays one click away.':
-    'Отображение работает в изолированном фрейме и видит вывод названных им инструментов. Обычный вид всегда доступен одним щелчком.',
+  'Sees the output of the tools it names.': 'Видит вывод названных им инструментов.',
   'Read files in your project folder': 'Читать файлы в папке проекта',
-  "The backend receives the project path and may read that folder. Node's permission model keeps it out of your other folders.":
-    'Бэкенд получает путь к проекту и может читать эту папку. Модель разрешений Node не пускает его в другие ваши папки.',
   'Change files in your project folder': 'Изменять файлы в папке проекта',
-  'The backend receives the project path and may change files in that folder.': 'Бэкенд получает путь к проекту и может изменять файлы в этой папке.',
   'Use the network': 'Использовать сеть',
-  'Without this permission Nano Desktop blocks network access when the Node.js in use can.':
-    'Без этого разрешения Nano Desktop блокирует доступ к сети, если используемый Node.js это умеет.',
 
   // Backend states and the activity log.
   'Starts when needed': 'Запускается при необходимости',
@@ -143,24 +117,11 @@ export const pluginsRu: Readonly<Record<string, string>> = {
   'Pipeline template': 'Шаблон конвейера',
   'Pipeline node': 'Нода конвейера',
   'Fields: {0}': 'Поля: {0}',
-  'Each ACP agent still needs its own command-line trust in Settings → Harnesses before it runs.':
-    'Каждому ACP-агенту перед запуском всё равно нужно отдельное доверие к его командной строке в «Настройки → Агенты».',
-  "Plugins are not a sandbox. Nano Desktop limits a backend's files and programs with Node's permission model, stops its whole process tree and gives it no API keys, but deliberately malicious code can get around those limits. Panels run isolated. Install only plugins you trust.":
-    'Плагины — не песочница. Nano Desktop ограничивает файлы и программы бэкенда моделью разрешений Node, останавливает всё его дерево процессов и не передаёт ему API-ключи, но намеренно вредоносный код может обойти эти ограничения. Панели работают изолированно. Устанавливайте только плагины, которым доверяете.',
-  'Nano Desktop checks what Node.js can limit before the backend first starts.': 'Nano Desktop проверит, что может ограничить Node.js, перед первым запуском бэкенда.',
+  'Plugins are not a sandbox. Install only plugins you trust.': 'Плагины — не песочница. Устанавливайте только плагины, которым доверяете.',
   'Node.js {0} cannot limit plugin backends, so Nano Desktop will not start this one. Install Node.js 22.13 or later.':
     'Node.js {0} не умеет ограничивать бэкенды плагинов, поэтому Nano Desktop не запустит этот бэкенд. Установите Node.js 22.13 или новее.',
-  'Limited by Node.js {0}: the backend reads its own files, keeps data in its own folder and cannot start other programs or worker threads.':
-    'Ограничен Node.js {0}: бэкенд читает свои файлы, хранит данные в своей папке и не может запускать другие программы или рабочие потоки.',
-  'It can read and change the folder of each project it works in.': 'Он может читать и изменять папку каждого проекта, в котором работает.',
-  'It can read the folder of each project it works in, but not change it.': 'Он может читать папку каждого проекта, в котором работает, но не изменять её.',
-  'It cannot open your project folders.': 'Он не может открывать папки ваших проектов.',
-  'It can use the network.': 'Он может использовать сеть.',
-  'Its network access is blocked.': 'Доступ к сети для него заблокирован.',
   'This Node.js cannot block network access: the backend can use the network although it does not ask for it.':
     'Этот Node.js не умеет блокировать доступ к сети: бэкенд может пользоваться сетью, хотя не запрашивает это.',
-  "Node's permission model guards against mistakes, not against deliberately malicious code.":
-    'Модель разрешений Node защищает от ошибок, но не от намеренно вредоносного кода.',
   'This Node.js cannot limit plugin backends. Install Node.js 22.13 or later to run this plugin\'s backend.':
     'Этот Node.js не умеет ограничивать бэкенды плагинов. Установите Node.js 22.13 или новее, чтобы запустить бэкенд этого плагина.',
   "The plugin's backend is busy in another project. Try again when it finishes.":
@@ -178,12 +139,10 @@ export const pluginsRu: Readonly<Record<string, string>> = {
   '{0} could not run the command': '{0}: не удалось выполнить команду',
   'Open a chat to use the prepared text': 'Откройте чат, чтобы использовать подготовленный текст',
   '{0} prepared text for a message box.': '{0}: подготовлен текст для поля сообщения.',
-  'The panel “{0}” did not load. Nano Desktop and your chat are not affected.': 'Панель «{0}» не загрузилась. На Nano Desktop и ваш чат это не влияет.',
+  'The panel “{0}” did not load.': 'Панель «{0}» не загрузилась.',
   'Reload panel': 'Перезагрузить панель',
   '{0} (plugin panel)': '{0} (панель плагина)',
   'Plugin theme': 'Тема плагина',
-  'Colors and visual style from an installed plugin. They apply while Nano Desktop shows their appearance.':
-    'Цвета и визуальный стиль из установленного плагина. Они действуют, пока Nano Desktop использует их вариант оформления (светлый или тёмный).',
   'The theme did not change': 'Тема не изменилась',
   'The template could not be opened': 'Не удалось открыть шаблон',
 
@@ -192,18 +151,12 @@ export const pluginsRu: Readonly<Record<string, string>> = {
   'Plugin node': 'Нода плагина',
   'From the plugin {0}': 'Из плагина {0}',
   'Node configuration': 'Настройки ноды',
-  'This node type has no settings.': 'У этого типа ноды нет настроек.',
-  'How a plugin node gets and returns data': 'Как нода плагина получает и возвращает данные',
-  'It receives the run inputs, the result of every step it depends on and its configuration, and returns text or one JSON object, checked against the result fields like a script’s output.':
-    'Она получает входные данные запуска, результат каждого шага, от которого зависит, и свои настройки, а возвращает текст или один JSON-объект, который проверяется по полям результата, как вывод скрипта.',
   "Runs in the plugin's backend on this computer, in trusted projects only. It is not a sandbox.":
     'Выполняется в бэкенде плагина на этом компьютере и только в доверенных проектах. Это не песочница.',
   'This plugin node needs its plugin: install and enable it in Settings → Plugins.': 'Этой ноде нужен её плагин: установите и включите его в «Настройки → Плагины».',
   'This plugin node’s identity or configuration is not valid.': 'Идентификатор или настройки этой ноды плагина некорректны.',
   'A plugin node reads every dependency result; remove its input mappings.': 'Нода плагина читает результаты всех зависимостей; удалите её сопоставления входа.',
   'A plugin node runs on the host and cannot be the orchestrator.': 'Нода плагина выполняется на хосте и не может быть координатором.',
-  'Named fields the node returns as one JSON object. Without fields, its output is passed on as text.':
-    'Именованные поля, которые нода возвращает одним JSON-объектом. Без полей её вывод передаётся дальше как текст.',
   'The plugin for this node is not installed, enabled and trusted to run pipeline nodes.':
     'Плагин этой ноды не установлен, выключен или не имеет разрешения выполнять ноды конвейеров.',
   'The plugin node’s configuration does not match what the plugin declares.': 'Настройки ноды плагина не соответствуют тому, что объявляет плагин.',
@@ -212,8 +165,8 @@ export const pluginsRu: Readonly<Record<string, string>> = {
   'The plugin reported an error for this node.': 'Плагин сообщил об ошибке в этой ноде.',
   'The plugin node ran past its time limit and its backend was stopped.': 'Нода плагина превысила лимит времени, и её бэкенд был остановлен.',
   "The node's answer has no output text or object.": 'В ответе ноды нет ни текста, ни объекта.',
-  'Nano Desktop could not confirm how the plugin node ended. Check what it changed, then record an operator assertion. It reconciles the journal only.':
-    'Nano Desktop не смог подтвердить, чем закончилась нода плагина. Проверьте, что она изменила, и запишите утверждение оператора. Это меняет только журнал.',
+  'Nano Desktop could not confirm how the plugin node ended. Check what it changed, then record an operator assertion.':
+    'Nano Desktop не смог подтвердить, чем закончилась нода плагина. Проверьте, что она изменила, и запишите утверждение оператора.',
   'I checked what the plugin node did and understand this is an operator assertion.': 'Я проверил, что сделала нода плагина, и понимаю, что это утверждение оператора.',
 
   // ACP agents from plugins (Settings → Harnesses).

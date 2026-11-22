@@ -70,15 +70,6 @@
 {#if finished || chat}
   <div class="continue" role="group" aria-label={$t('Talk to the agent about this run')}>
     <MessageSquare size={14} aria-hidden="true" />
-    <span class="continue__text">
-      {#if chat}
-        {$t('This run belongs to a chat with its agent.')}
-      {:else if run.status === 'succeeded'}
-        {$t('Not quite right? Ask the agent to change the result.')}
-      {:else}
-        {$t('Talk it over with the agent that answers this pipeline.')}
-      {/if}
-    </span>
     <Button size="sm" variant={chat ? 'ghost' : 'primary'} loading={busy} disabled={busy || (safeMode && !chat)} onclick={() => void go()}>
       {chat ? $t('Back to the chat') : $t('Continue in a chat')}
     </Button>
@@ -97,10 +88,6 @@
     background: var(--piui-bg-raised);
     color: var(--piui-text-muted);
     font-size: var(--piui-text-sm);
-  }
-  .continue__text {
-    flex: 1 1 200px;
-    min-width: 0;
   }
   .continue__note {
     flex-basis: 100%;

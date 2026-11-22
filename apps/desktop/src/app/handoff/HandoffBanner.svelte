@@ -14,7 +14,7 @@
   <div class="handoff" role="status">
     <ArrowRightLeft size={15} />
     <p>
-      {$t('Continuing "{0}" from {1}. Pick a harness and model, edit the message, then send it. The new chat links back; the original stays as it is.', [handoff.sourceTitle, handoff.sourceHarness])}
+      {$t('Continuing "{0}" from {1}.', [handoff.sourceTitle, handoff.sourceHarness])}
     </p>
     <Button size="sm" variant="ghost" onclick={() => cancelHandoff(store)}>{$t('Cancel')}</Button>
   </div>

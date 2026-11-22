@@ -175,7 +175,7 @@
 
     {#if journal.paused}
       <div class="uncertain" role="status">
-        <p>{$t('The pair is stopped: no brief starts and no report reaches the lead until you resume it or write in the lead chat.')}</p>
+        <p>{$t('The pair is stopped: no brief starts and no report reaches the lead.')}</p>
         <div class="actions">
           <Button size="sm" disabled={locked} loading={model.busy === 'resumePair'} onclick={() => void model.act('resumePair', { type: 'resumePair', leadSessionId: model.leadSessionId })}>
             {$t('Resume pair')}
@@ -230,7 +230,7 @@
           <FusionPairPicker workspaceId={journal.workspaceId} {trusted} {harnesses} disabled={locked} {editing} bind:pair={draft} bind:ready />
         {/await}
         {#if losesContext}
-          <p class="hint">{$t('This starts a fresh sidekick conversation with no earlier context. The old conversation stays readable.')}</p>
+          <p class="hint">{$t('This starts a fresh sidekick conversation with no earlier context.')}</p>
         {/if}
         {#if editorReason && editorReason !== changeReason && editorReason !== replaceReason}
           <p class="hint" role="status">{$t(reasonText(editorReason))}</p>
@@ -246,7 +246,6 @@
         </div>
       </section>
     {/if}
-    <p class="hint">{$t('Stop the running round or detach the idle sidekick. Stop pair also stops the lead. Reset retires the sidekick conversation.')}</p>
     {#if safeMode}<p class="hint">{$t('Fusion actions are disabled in safe mode.')}</p>{/if}
   {:else if model.error}
     <p class="problem" role="alert">{$t(model.error)}</p>
@@ -261,7 +260,7 @@
     <section class="briefs" aria-label={$t('Briefs')}>
       <h3>{$t('Briefs')}</h3>
       {#if briefs.length === 0}
-        <p class="hint">{$t('No briefs yet. The lead sends one when it delegates work.')}</p>
+        <p class="hint">{$t('No briefs yet.')}</p>
       {:else}
         <ul class="list">
           {#each shownBriefs as brief (brief.briefId)}
@@ -289,7 +288,7 @@
                     {#if round.preview}<p class="round__preview" title={round.preview}>{round.preview}</p>{/if}
                     {#if round.state === 'finished' && round.delivery?.state === 'uncertain'}
                       <div class="uncertain">
-                        <p>{$t('The report may or may not have reached the lead. Check the lead chat for it, deliver it again, or dismiss it.')}</p>
+                        <p>{$t('The report may not have reached the lead.')}</p>
                         <div class="actions">
                           <Button
                             size="sm"
@@ -369,7 +368,6 @@
             </li>
           {/each}
         </ul>
-        <p class="hint">{$t('The sidekick conversation is read-only: the lead gives it work through briefs.')}</p>
       </section>
     {/if}
   {/if}

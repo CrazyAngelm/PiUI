@@ -76,7 +76,6 @@
 </script>
 
 <h2>{$t('Background')}</h2>
-<p class="lead">{$t('Automations keep running while Nano Desktop is in the tray. Scheduled runs can use your paid plans.')}</p>
 {#if !settings && !error}
   <Skeleton lines={3} />
 {:else}
@@ -85,7 +84,6 @@
     <div class="row">
       <div>
         <strong>{$t('Keep running in the tray when the window is closed')}</strong>
-        <small>{$t('Closing the window hides Nano Desktop in the tray. Quit from the tray menu stops Nano Desktop and every agent it started.')}</small>
       </div>
       <Switch
         label={$t('Keep running in the tray when the window is closed')}
@@ -98,11 +96,7 @@
     <div class="row">
       <div>
         <strong>{windows ? $t('Start Nano Desktop when I sign in to Windows') : $t('Start Nano Desktop when I sign in')}</strong>
-        <small>
-          {settings?.launchAtLoginAvailable === false
-            ? $t('Not available in this build.')
-            : $t('Nano Desktop starts in the tray when the option above is on; otherwise it opens its window.')}
-        </small>
+        {#if settings?.launchAtLoginAvailable === false}<small>{$t('Not available in this build.')}</small>{/if}
       </div>
       <Switch
         label={windows ? $t('Start Nano Desktop when I sign in to Windows') : $t('Start Nano Desktop when I sign in')}
@@ -115,7 +109,6 @@
     <div class="row">
       <div>
         <strong>{$t('Pause all automations')}</strong>
-        <small>{$t('Nothing starts on a schedule or after an event until you resume. Runs already working continue.')}</small>
       </div>
       <Switch
         label={$t('Pause all automations')}
@@ -131,14 +124,9 @@
 
 <style>
   h2 {
-    margin: 0 0 var(--piui-space-2);
+    margin: 0 0 var(--piui-space-4);
     font-size: var(--piui-text-xl);
     font-weight: var(--piui-weight-semibold);
-  }
-  .lead {
-    margin: 0 0 var(--piui-space-4);
-    color: var(--piui-text-muted);
-    line-height: var(--piui-leading-normal);
   }
   .rows {
     border: 1px solid var(--piui-border-subtle);

@@ -14,21 +14,14 @@ export const releaseRu: Readonly<Record<string, string>> = {
   'The last check did not finish ({0}).': 'Последняя проверка не завершилась ({0}).',
   'Not checked yet.': 'Проверки ещё не было.',
   'Restart Nano Desktop': 'Перезапустить Nano Desktop',
-  'This release has no notes.': 'У этого выпуска нет описания изменений.',
   'Download progress': 'Ход загрузки',
   '{0} MB downloaded': 'Загружено {0} МБ',
   '{0} of {1} MB': '{0} из {1} МБ',
   'Download and restart': 'Загрузить и перезапустить',
   'Check for updates automatically': 'Проверять обновления автоматически',
-  'When Nano Desktop starts and once a day. Nothing installs without your confirmation.':
-    'При запуске Nano Desktop и раз в день. Без вашего подтверждения ничего не устанавливается.',
-  'Nano Desktop installs an update only after its signature matches the key built into this version. Checks contact {0}.':
-    'Nano Desktop устанавливает обновление, только если его подпись совпадает с ключом, встроенным в эту версию. Для проверки Nano Desktop обращается к {0}.',
   'Install Nano Desktop {0}?': 'Установить Nano Desktop {0}?',
-  'Nano Desktop downloads the update and checks its signature. Then it stops running chats and pipeline steps as it does when you quit, installs the update and starts again.':
-    'Nano Desktop загрузит обновление и проверит его подпись. Затем остановит идущие чаты и шаги конвейеров, как при выходе, установит обновление и запустится снова.',
-  'Finish or copy any message you are writing first. Interrupted pipeline steps can be reviewed in Runs after the restart.':
-    'Сначала допишите или скопируйте сообщение, которое набираете. Прерванные шаги конвейеров можно будет проверить в разделе «Запуски» после перезапуска.',
+  'Running chats and pipeline steps stop, and Nano Desktop restarts.': 'Идущие чаты и шаги конвейеров остановятся, и Nano Desktop перезапустится.',
+  'Finish or copy any message you are writing first.': 'Сначала допишите или скопируйте сообщение, которое набираете.',
   // Update failures (host codes)
   'The update request was not valid.': 'Некорректный запрос обновления.',
   'Updates are not set up in this build.': 'В этой сборке обновления не настроены.',
@@ -47,6 +40,5 @@ export const releaseRu: Readonly<Record<string, string>> = {
   'The update action could not be completed.': 'Не удалось выполнить действие с обновлением.',
   // Notice after an automatic check
   'Nano Desktop {0} is available': 'Доступна версия Nano Desktop {0}',
-  'Read what changed and install it from Settings → About.': 'Что изменилось и как установить — в разделе «Настройки → О программе».',
   'View update': 'Посмотреть',
 };

@@ -33,7 +33,7 @@ test('OpenAI is set up by keyboard without a Nano sign-in, and removing its key 
   await expect(page.getByLabel('Model', { exact: true })).toHaveValue('gpt-4o-transcribe');
   await expect(keyGroup(page).getByRole('status')).toHaveText('Not set');
   await keyGroup(page).getByRole('button', { name: 'Set API key…', exact: true }).press('Enter');
-  await expect(keyGroup(page).getByRole('status')).toHaveText('Saved in the system credential store');
+  await expect(keyGroup(page).getByRole('status')).toHaveText('Saved');
 
   await openChat(lab);
   await expect(dictate(page)).toBeVisible();
@@ -106,7 +106,7 @@ test('a recording that failed to transcribe stays in the composer and Retry puts
   await openDictation(lab);
   await source(page).selectOption('openai');
   await keyGroup(page).getByRole('button', { name: 'Set API key…', exact: true }).press('Enter');
-  await expect(keyGroup(page).getByRole('status')).toHaveText('Saved in the system credential store');
+  await expect(keyGroup(page).getByRole('status')).toHaveText('Saved');
 
   // The Lab has no microphone: a clip that an earlier run could not send is put where the app keeps it.
   const scope = `chat:${labUuid('demo:session:transport')}`;

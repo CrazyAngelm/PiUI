@@ -106,7 +106,7 @@
           <span class="output__copy"><IconButton size="sm" label={$t('Copy output')} onclick={() => void copy()}><Copy /></IconButton></span>
         </div>
       {/if}
-      {#if block.truncated}<p class="note">{$t('Output was shortened to keep the chat responsive.')}</p>{/if}
+      {#if block.truncated}<p class="note">{$t('Output was shortened.')}</p>{/if}
     </div>
   {/if}
 </div>

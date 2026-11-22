@@ -2,10 +2,8 @@
 export const acpRu: Readonly<Record<string, string>> = {
   // Generic ACP adapter manifest (src/harness-adapters/acp.ts).
   'ACP agent': 'ACP-агент',
-  'The agent keeps its own permission, tool and MCP settings. Nano Desktop answers its permission requests but cannot restrict its tools or files.':
-    'Агент сам управляет своими разрешениями, инструментами и MCP. Nano Desktop отвечает на его запросы разрешений, но не может ограничить его инструменты или файлы.',
-  'Instructions are sent with the first message; the agent keeps its own system prompt.':
-    'Инструкции отправляются с первым сообщением; агент сохраняет свой системный промпт.',
+  'The agent keeps its own permission, tool and MCP settings; Nano Desktop cannot restrict its tools or files.':
+    'Агент сам управляет своими разрешениями, инструментами и MCP; Nano Desktop не может ограничить его инструменты или файлы.',
 
   // Settings → Harnesses (src/app/settings).
   'Safe mode: Nano Desktop starts no agent program, so harness checks and changes are off.':
@@ -17,12 +15,10 @@ export const acpRu: Readonly<Record<string, string>> = {
   'Sign-in': 'Вход',
   'ACP agents': 'ACP-агенты',
   'Add ACP agent…': 'Добавить ACP-агента…',
-  'Agents that speak the Agent Client Protocol. Nano Desktop starts only the exact command line you trust, never through a shell. Trust is not a sandbox: an agent runs with your permissions.':
-    'Агенты, работающие по Agent Client Protocol. Nano Desktop запускает только ту командную строку, которой вы доверили, и никогда через оболочку. Доверие — не песочница: агент работает с вашими правами.',
   'Remove {0}?': 'Удалить {0}?',
   'Remove agent': 'Удалить агента',
-  'Nano Desktop forgets this descriptor and your decisions about it. Chats with this agent keep their history but cannot start until you add it again.':
-    'Nano Desktop забудет это описание и ваши решения о нём. Чаты с этим агентом сохранят историю, но не запустятся, пока вы не добавите его снова.',
+  'Chats with this agent keep their history but cannot start until you add it again.':
+    'Чаты с этим агентом сохранят историю, но не запустятся, пока вы не добавите его снова.',
   'Not checked': 'Не проверено',
   'Not installed': 'Не установлен',
   'Unsupported version': 'Неподдерживаемая версия',
@@ -140,64 +136,39 @@ export const acpRu: Readonly<Record<string, string>> = {
 
   // Trust, secrets and add dialogs.
   'Trust {0}?': 'Доверить {0}?',
-  'Nano Desktop will start exactly this command, without a shell. Review it before you trust it.':
-    'Nano Desktop запустит именно эту команду, без оболочки. Проверьте её, прежде чем доверить.',
   'Command line': 'Командная строка',
   Arguments: 'Аргументы',
   None: 'Нет',
   'Environment variables': 'Переменные окружения',
-  'Nano Desktop passes these names from your environment. It never reads, shows or stores their values.':
-    'Nano Desktop передаёт эти имена из вашего окружения. Их значения Nano Desktop никогда не читает, не показывает и не хранит.',
   'Secret-like names ({0}) pass only after you allow them separately.':
     'Имена, похожие на секреты ({0}), передаются только после отдельного разрешения.',
-  'Only the basic environment (locations, locale and PATH). No keys or tokens.':
-    'Только базовое окружение (расположения, язык и PATH). Никаких ключей и токенов.',
-  'Trust is not a sandbox. The agent runs with your user account’s permissions and keeps its own tools, network access and credentials. Nano Desktop runs this command now to read its version, and later to start chats.':
-    'Доверие — не песочница. Агент работает с правами вашей учётной записи и сохраняет свои инструменты, доступ к сети и учётные данные. Nano Desktop запустит эту команду сейчас, чтобы узнать версию, а позже — чтобы начинать чаты.',
+  'Trust is not a sandbox. The agent runs with your permissions, and Nano Desktop runs this command now to read its version.':
+    'Доверие — не песочница. Агент работает с вашими правами, а Nano Desktop запустит эту команду сейчас, чтобы узнать версию.',
   'Trust covers this command line; newer versions start without asking again.':
     'Доверие относится к этой командной строке; более новые версии запускаются без повторного вопроса.',
   'Descriptor fingerprint: {0}': 'Отпечаток описания: {0}',
   'Review the current command': 'Проверить текущую команду',
   'Trust this command': 'Доверить эту команду',
   'Secret variables for {0}': 'Секретные переменные для {0}',
-  'When the agent starts, Nano Desktop passes the value of each selected variable from your environment. Nano Desktop never reads, shows or stores the values. Leave a variable unselected to keep it from the agent.':
-    'При запуске агента Nano Desktop передаёт значение каждой выбранной переменной из вашего окружения. Значения Nano Desktop никогда не читает, не показывает и не хранит. Не отмечайте переменную, чтобы не передавать её агенту.',
+  'Each selected variable is passed to the agent when it starts.': 'Каждая выбранная переменная передаётся агенту при его запуске.',
   'Pass to the agent': 'Передавать агенту',
   'Add ACP agent': 'Добавить ACP-агента',
-  'Describe how to start an agent that speaks the Agent Client Protocol. Nano Desktop runs nothing until you review and trust its command line.':
-    'Опишите, как запускать агента, работающего по Agent Client Protocol. Nano Desktop ничего не запустит, пока вы не проверите и не доверите его командную строку.',
   'Descriptor input': 'Способ ввода описания',
   Form: 'Форма',
   JSON: 'JSON',
   'Agent ID': 'ID агента',
-  'Lowercase letters, digits and hyphens, for example qwen-code. Chats and pipelines use it as acp:<ID>.':
-    'Строчные латинские буквы, цифры и дефисы, например qwen-code. Чаты и конвейеры используют его как acp:<ID>.',
-  'A program name found on PATH or an absolute path. Nano Desktop never uses a shell.':
-    'Имя программы из PATH или абсолютный путь. Nano Desktop никогда не использует оболочку.',
-  'One argument per line, for example --experimental-acp.': 'По одному аргументу в строке, например --experimental-acp.',
+  'One per line.': 'По одному в строке.',
   'Version arguments': 'Аргументы версии',
-  'One per line; the program prints its version with them.': 'По одному в строке; с ними программа печатает свою версию.',
   'Version pattern': 'Шаблон версии',
   'A regular expression whose first group is the version.': 'Регулярное выражение, первая группа которого — версия.',
   'Tested from version': 'Проверено начиная с версии',
-  'MAJOR.MINOR.PATCH, included.': 'MAJOR.MINOR.PATCH, включительно.',
   'Tested below version': 'Проверено до версии',
-  'MAJOR.MINOR.PATCH, excluded. Newer versions start with a notice.':
-    'MAJOR.MINOR.PATCH, не включая. Более новые версии запускаются с пометкой.',
-  'Names only, one per line. Values stay in your environment; names such as API keys pass only after you allow them.':
-    'Только имена, по одному в строке. Значения остаются в вашем окружении; имена вроде API-ключей передаются только после вашего разрешения.',
+  'Names only, one per line.': 'Только имена, по одному в строке.',
   'Sign-in hint': 'Подсказка для входа',
-  'How to sign in with the agent’s own app. Never paste a key or token here.':
-    'Как войти через приложение самого агента. Никогда не вставляйте сюда ключ или токен.',
+  'Never paste a key or token here.': 'Никогда не вставляйте сюда ключ или токен.',
   'Documentation link': 'Ссылка на документацию',
   'Switch off agent features': 'Отключить возможности агента',
-  'Never reload a conversation with session/load.': 'Никогда не загружать разговор заново через session/load.',
-  'Ignore the models the agent advertises.': 'Игнорировать модели, которые объявляет агент.',
-  'Ignore the modes the agent advertises.': 'Игнорировать режимы, которые объявляет агент.',
-  'Never offer Nano Desktop’s workspace tool as an HTTP MCP server.': 'Никогда не предлагать инструмент рабочей области Nano Desktop как HTTP MCP-сервер.',
   'Descriptor JSON': 'JSON описания',
-  'ACP agent descriptor v1. Unknown fields are rejected, never dropped.':
-    'Описание ACP-агента v1. Неизвестные поля отклоняются, а не отбрасываются.',
 
   // Chat details: agent-advertised session modes.
   Mode: 'Режим',

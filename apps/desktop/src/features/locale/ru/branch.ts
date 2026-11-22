@@ -13,9 +13,8 @@ export const branchRu: Readonly<Record<string, string>> = {
   'That message is no longer in this chat. Refresh and try again.': 'Этого сообщения больше нет в чате. Обновите чат и повторите.',
   'The branch could not be created.': 'Не удалось создать ветку.',
   'The whole message could not be read. No branch was created.': 'Не удалось прочитать сообщение целиком. Ветка не создана.',
-  'Linked branch: it starts from a summary. The history was not copied.': 'Связанная ветка: она начинается с краткого пересказа. История не копировалась.',
-  'Linked branch: it starts empty. The history was not copied.': 'Связанная ветка: она начинается с чистого листа. История не копировалась.',
-  'A linked branch: the history was not copied.': 'Связанная ветка: история не копировалась.',
+  'Linked branch: it starts from a summary.': 'Связанная ветка: она начинается с краткого пересказа.',
+  'Linked branch: it starts empty.': 'Связанная ветка: она начинается с чистого листа.',
   'Four chats are on screen. The branch "{0}" was created but not opened.': 'На экране четыре чата. Ветка «{0}» создана, но не открыта.',
   'A side question carries text only. Remove the attachments or send them in this chat.': 'Побочный вопрос содержит только текст. Уберите вложения или отправьте их в этом чате.',
 };

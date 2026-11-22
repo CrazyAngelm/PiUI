@@ -55,6 +55,13 @@ gauges, current selection and popovers, never a whole screen of glow.
   support. Do not translate model IDs, prompts, history or user names.
 - Keep visible focus, labels, keyboard access and modal focus return. Respect
   reduced motion. Hover cannot be the only way to discover an action.
+- No overtext. A line of copy exists only if, without it, the person would err
+  or choose differently. No subtitle under a heading, no hint under a field, no
+  tip, no tooltip that repeats its label, no empty state that lectures, no
+  reassurance about privacy, locality or telemetry, and no explanation of how
+  the product works inside. Keep, in one sentence at the point of action: an
+  error, an irreversible action, a trust decision, a state that changes the
+  result. Trust and "not a sandbox" wording stays where the choice is made.
 
 Verify flows in the native WebView at the user's scale: dropdown contrast,
 scrolling, resizing, keyboard access and saved-state restoration. A screenshot

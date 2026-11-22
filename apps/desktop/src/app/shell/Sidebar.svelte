@@ -278,7 +278,6 @@
       {/if}
       {#if projects.length === 0 && !remoteMode}
         <div class="hint">
-          <p>{$t('Add a project folder to work with agents on its files.')}</p>
           <button type="button" class="link" onclick={() => void store.addProject()}>{$t('Add project…')}</button>
         </div>
       {/if}
@@ -769,9 +768,6 @@
     padding: var(--piui-space-2);
     color: var(--piui-text-muted);
     font-size: var(--piui-text-sm);
-  }
-  .hint p {
-    margin: 0 0 var(--piui-space-2);
   }
   .link {
     padding: 0;

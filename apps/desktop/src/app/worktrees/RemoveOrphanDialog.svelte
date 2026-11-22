@@ -50,7 +50,7 @@
         truncated = result.truncated;
         acknowledged = false;
       } else if (result.type === 'worktreeRemoved') {
-        toasts.success($t('Worktree removed'), $t('The branch {0} stays with its commits.', [worktree.branch]));
+        toasts.success($t('Worktree removed'));
         onRemoved();
       }
     } catch (cause) {
@@ -83,9 +83,9 @@
         <p>{$t('Nano Desktop deletes the worktree folder:')}</p>
       {/if}
       <p class="mono">{worktree.path}</p>
-      <p>{$t('The branch {0} stays with its commits. No chat works in this worktree any more.', [worktree.branch])}</p>
+      <p>{$t('The branch {0} stays with its commits.', [worktree.branch])}</p>
     {:else}
-      <p><strong>{$t('This worktree has {0} uncommitted changes.', [changes])}</strong> {$t('Removing it deletes them for good. They do not go to the Trash. Commit them on the branch first if you want to keep them.')}</p>
+      <p><strong>{$t('This worktree has {0} uncommitted changes.', [changes])}</strong> {$t('Removing it deletes them for good, not to the Trash.')}</p>
       {#if files.length}
         <ul class="files" aria-label={$t('Changes that will be lost')}>
           {#each files as file (`${file.area}:${file.path}`)}

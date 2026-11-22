@@ -166,7 +166,6 @@
       <EmptyState
         icon={UsersRound}
         title={$t('No teammates yet')}
-        description={remoteMode ? $t('Add teammates on your computer to see them here.') : $t('A teammate is an @handle for one agent or one saved pipeline. Assign it cards, or mention it in a comment.')}
       >
         {#snippet actions()}
           {#if !remoteMode}
@@ -244,7 +243,7 @@
           {:else if !board.enabled}
             <p class="muted">{$t('The board of this project is off.')}</p>
           {:else if assigned.length === 0}
-            <p class="muted">{remoteMode ? $t('No assigned cards') : $t('Nothing assigned. Assign a card from the board.')}</p>
+            <p class="muted">{$t('No assigned cards')}</p>
           {:else}
             <ul class="cards">
               {#each assigned as card (card.id)}

@@ -3,14 +3,10 @@ export const executorsRu: Readonly<Record<string, string>> = {
   // Changing a node's type.
   'Change type': 'Сменить тип',
   'Changed to {0}': 'Тип изменён: {0}',
-  'Undo restores the previous type and everything the change removed.': 'Отмена вернёт прежний тип и всё, что было удалено.',
   'Node type: {0}': 'Тип ноды: {0}',
   'Change this node to {0}?': 'Сменить тип ноды на «{0}»?',
-  'The new type cannot keep everything listed below. Undo restores it.': 'Новый тип не может сохранить всё перечисленное ниже. Отмена вернёт это.',
   'Removed connections and settings': 'Удаляемые связи и настройки',
   Discarded: 'Удаляемые данные',
-  'Kept: the name, position, result connections, result fields, run condition, review and approval.':
-    'Сохранятся: название, положение, связи по результату, поля результата, условие запуска, проверка и одобрение.',
   'Change to {0}': 'Сменить на «{0}»',
   'Sends messages to {0}': 'Отправляет сообщения: {0}',
   'Receives messages from {0}': 'Получает сообщения от: {0}',
@@ -35,11 +31,7 @@ export const executorsRu: Readonly<Record<string, string>> = {
 
   // Testing a script.
   'Test script': 'Проверка скрипта',
-  'Runs this code once now, on this computer in the project folder, with the sample input below. Nothing is saved to a run.':
-    'Запускает этот код один раз прямо сейчас на этом компьютере, в папке проекта, с примером входных данных ниже. В запуски ничего не сохраняется.',
   'Sample input (stdin)': 'Пример входных данных (stdin)',
-  'The JSON document the script reads. It is kept for this node while the editor is open.':
-    'JSON-документ, который читает скрипт. Сохраняется для этой ноды, пока открыт редактор.',
   'Reset to default': 'Вернуть по умолчанию',
   'Running the script…': 'Скрипт выполняется…',
   '{0} s': '{0} с',
@@ -53,8 +45,7 @@ export const executorsRu: Readonly<Record<string, string>> = {
     'Код или поля результата изменились после этой проверки. Проверьте ещё раз.',
   'Test result': 'Результат проверки',
   'The script printed nothing to stdout.': 'Скрипт ничего не вывел в stdout.',
-  'This step declares no result fields: a run passes its output on as text.':
-    'У этого шага нет полей результата: запуск передаст его вывод дальше как текст.',
+  'This step declares no result fields.': 'У этого шага нет полей результата.',
   'The output is not one complete JSON object, so no field could be read.':
     'Вывод — не один полный JSON-объект, поэтому поля прочитать не удалось.',
   'The script did not finish, so no result was read.': 'Скрипт не завершился, поэтому результат не прочитан.',

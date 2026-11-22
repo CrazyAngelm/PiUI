@@ -357,15 +357,9 @@
     const next = applyProposal(editor.graph, proposal.file, editor.systems);
     editor.replaceGraph(next);
     applied = { ...applied, [messageId]: true };
-    toasts.success($t('Proposal applied to the draft'), $t('Undo with Ctrl+Z. Save to keep it.'));
+    toasts.success($t('Proposal applied to the draft'));
     void editor.runCheck();
   }
-
-  const SUGGESTIONS = [
-    'Build a loop: a developer implements the task, a tester checks it, a reviewer approves or sends it back (at most 3 rounds).',
-    'An orchestrator splits the task and decides how many workers and testers to start.',
-    'Explain this pipeline and suggest how to improve it.',
-  ];
 </script>
 
 <aside class="assistant" aria-label={$t('Pipeline assistant')}>
@@ -418,15 +412,9 @@
   </header>
 
   <div class="list" bind:this={list} role="log" aria-live="polite" aria-label={$t('Assistant conversation')}>
-    {#if messages.length === 0}
+    {#if messages.length === 0 && !available.length}
       <div class="intro">
-        <p>{$t('Describe what the pipeline should achieve. The assistant proposes agents and links; you review and apply them to this draft.')}</p>
-        <div class="suggestions">
-          {#each SUGGESTIONS as suggestion (suggestion)}
-            <button type="button" onclick={() => void send($t(suggestion))} disabled={!canSend}>{$t(suggestion)}</button>
-          {/each}
-        </div>
-        {#if !available.length}<p class="warn">{$t('No agent harness is ready yet.')}</p>{/if}
+        <p class="warn">{$t('No agent harness is ready yet.')}</p>
       </div>
     {/if}
     {#each messages as message (message.id)}
@@ -504,7 +492,6 @@
       }}
     />
     <div class="composer__actions">
-      <span class="muted small">{$t('Read-only: the assistant cannot change files or start runs.')}</span>
       {#if running}
         <IconButton size="sm" label={$t('Stop')} onclick={() => void store.interrupt(sessionId)}><Square /></IconButton>
       {/if}
@@ -591,22 +578,6 @@
   }
   .intro p {
     margin: 0;
-  }
-  .suggestions {
-    display: grid;
-    gap: var(--piui-space-2);
-  }
-  .suggestions button {
-    padding: 8px 10px;
-    border: 1px solid var(--piui-border-subtle);
-    border-radius: var(--piui-radius-md);
-    background: var(--piui-surface-1);
-    color: var(--piui-text);
-    text-align: left;
-  }
-  .suggestions button:hover:not(:disabled) {
-    border-color: var(--piui-border);
-    background: var(--piui-hover);
   }
   .user {
     align-self: flex-end;
@@ -717,8 +688,5 @@
     align-items: center;
     justify-content: flex-end;
     gap: var(--piui-space-1);
-  }
-  .composer__actions .muted {
-    margin-right: auto;
   }
 </style>

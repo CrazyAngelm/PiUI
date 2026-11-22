@@ -99,7 +99,7 @@
       : {
           title: $t('Reset the sidekick?'),
           description: $t(
-            'The current sidekick conversation is retired and stays readable. The next brief starts a fresh sidekick with an empty context, so it will not remember earlier briefs.',
+            'The next brief starts a fresh sidekick with no memory of earlier briefs; this conversation is retired.',
           ),
           action: $t('Reset sidekick'),
         },

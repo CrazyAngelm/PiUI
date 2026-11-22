@@ -80,7 +80,7 @@
 
   {#if automations.paused}
     <div class="paused" role="status">
-      <span>{remoteMode ? $t('All automations are paused on your computer.') : $t('All automations are paused. Nothing starts until you resume them.')}</span>
+      <span>{remoteMode ? $t('All automations are paused on your computer.') : $t('All automations are paused.')}</span>
       {#if !remoteMode}
         <Button size="sm" onclick={() => void automations.setPaused(false)} disabled={safeMode || automations.busy !== ''}>
           {#snippet leading()}<Play />{/snippet}
@@ -107,7 +107,7 @@
   {#if automations.loading && automations.schedules.length === 0}
     <div class="loading"><Skeleton lines={4} /></div>
   {:else if automations.schedules.length === 0 && !automations.error}
-    <EmptyState icon={AlarmClock} title={$t('No automations yet')} description={remoteMode ? $t('Schedules created on your computer appear here.') : automations.launchCommands.length ? $t('Run a pipeline every morning, when another pipeline finishes or when project files change.') : $t('Save a pipeline first, then schedule it here.')}>
+    <EmptyState icon={AlarmClock} title={$t('No automations yet')} description={remoteMode || automations.launchCommands.length ? undefined : $t('Save a pipeline first, then schedule it here.')}>
       {#snippet actions()}
         {#if !remoteMode && automations.launchCommands.length}
           <Button variant="primary" onclick={() => edit(undefined)} disabled={safeMode}>{$t('New automation')}</Button>
@@ -179,7 +179,7 @@
   onSave={(value, enable) => automations.save(value, enable)}
 />
 
-<Dialog open={removing !== undefined} title={$t('Delete this automation?')} description={$t('Past runs stay in Runs. The pipeline itself is not changed.')} size="sm" onOpenChange={(open) => { if (!open) removing = undefined; }}>
+<Dialog open={removing !== undefined} title={$t('Delete this automation?')} size="sm" onOpenChange={(open) => { if (!open) removing = undefined; }}>
   {#snippet footer()}
     <Button variant="ghost" onclick={() => (removing = undefined)}>{$t('Keep it')}</Button>
     <Button

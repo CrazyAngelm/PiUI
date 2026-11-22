@@ -18,7 +18,7 @@
 </script>
 
 {#if items.length === 0}
-  <p class="empty">{$t('No step of this run succeeded, so there is nothing to pin. The draft runs every step.')}</p>
+  <p class="empty">{$t('No step of this run succeeded, so there is nothing to pin.')}</p>
 {:else}
   <fieldset class="list">
     <legend>{$t('Pin the outputs to reuse')}</legend>

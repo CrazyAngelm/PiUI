@@ -64,8 +64,8 @@
     }}
   >
     <div class="body">
-      <p>{$t('Nano Desktop opens the same session file with Pi and adds this chat to the sidebar. It never rewrites the file; Pi appends new turns to it.')}</p>
-      <p><strong>{$t('Close it in the Pi terminal app first.')}</strong> {$t('The terminal and Nano Desktop must not write to one session at the same time.')}</p>
+      <p>{$t('Nano Desktop opens the same session file with Pi.')}</p>
+      <p><strong>{$t('Close it in the Pi terminal app first.')}</strong></p>
       {#if error}<p class="error" role="alert">{$t(error)}</p>{/if}
     </div>
     {#snippet footer()}

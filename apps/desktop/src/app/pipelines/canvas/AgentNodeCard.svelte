@@ -125,11 +125,11 @@
   <NodeInputs inputs={data.inputs} fresh={data.flash?.from} />
   {#if callable || node.requireApproval || data.problems > 0 || llm || script || subpipeline || node.pinnedOutput}
     <footer>
-      {#if node.pinnedOutput}<span class="chip chip--pinned" title={$t('Pinned data: a run with pinned data skips this step')}><Pin size={11} /> {$t('Pinned')}</span>{/if}
-      {#if llm}<span class="chip" title={$t('One model answer, read-only and without tools')}><MessageSquareText size={11} /> {$t('Model call')}</span>{/if}
-      {#if script}<span class="chip" title={$t(data.executionLocation === 'cloud-draft' ? 'Script stored in this draft; execution is not enabled.' : 'Runs on this computer in the project folder')}><Code size={11} /> {$t('Script')}</span>{/if}
-      {#if subpipeline}<span class="chip chip--pipeline" title={$t('Runs a saved pipeline as one step')}><Workflow size={11} /> {$t('Pipeline')}</span>{/if}
-      {#if callable}<span class="chip" title={$t('Started only when another agent calls it')}><PhoneIncoming size={11} /> {$t('On call')}</span>{/if}
+      {#if node.pinnedOutput}<span class="chip chip--pinned"><Pin size={11} /> {$t('Pinned')}</span>{/if}
+      {#if llm}<span class="chip"><MessageSquareText size={11} /> {$t('Model call')}</span>{/if}
+      {#if script}<span class="chip"><Code size={11} /> {$t('Script')}</span>{/if}
+      {#if subpipeline}<span class="chip chip--pipeline"><Workflow size={11} /> {$t('Pipeline')}</span>{/if}
+      {#if callable}<span class="chip"><PhoneIncoming size={11} /> {$t('On call')}</span>{/if}
       {#if node.requireApproval}<span class="chip" title={$t('A person approves the result')}><ShieldCheck size={11} /> {$t('Approval')}</span>{/if}
       {#if data.problems > 0}<span class="chip chip--problem"><CircleAlert size={11} /> {data.problems}</span>{/if}
       {#if subpipeline?.launchCommandId && data.onOpenPipeline}

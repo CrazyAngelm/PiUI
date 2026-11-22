@@ -20,10 +20,7 @@ export { NANO_MODE_IDS, NANO_MODEL_PROVIDER };
 export const nanoConfiguration: HarnessConfiguration = {
   name: 'Nano', reasoningExamples: [], speed: false, basePrompt: false,
   permissionModes: ['native', 'read-only', 'full-access'], defaultPermission: 'native', resourceKinds: [], skillIdentifier: 'name', nativeTools: [], filesystemSandbox: false, networkAccess: false,
-  oneShot: {
-    tools: 'disabled',
-    note: 'Nano starts a model call with no tools (--no-tools).',
-  },
+  oneShot: { tools: 'disabled' },
   composer: COMPOSER_SUPPORT.nano,
   limitations: [
     'Needs a Nano account: without a sign-in a step fails before it starts.',

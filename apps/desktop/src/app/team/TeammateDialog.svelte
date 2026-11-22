@@ -337,7 +337,7 @@
           value={handle}
           maxlength={32}
           invalid={problem !== undefined && handle !== ''}
-          aria-describedby="teammate-handle-note"
+          aria-describedby={problem !== undefined ? 'teammate-handle-note' : undefined}
           oninput={(event) => {
             handleEdited = true;
             handle = event.currentTarget.value.toLowerCase();
@@ -345,9 +345,9 @@
         >
           {#snippet leading()}<span class="at">@</span>{/snippet}
         </Input>
-        <span id="teammate-handle-note" class="note" class:note--error={problem !== undefined && handle !== ''}>
-          {problemText(problem) ?? $t('People and agents write @{0} to hand it work.', [handle])}
-        </span>
+        {#if problem !== undefined}
+          <span id="teammate-handle-note" class="note" class:note--error={handle !== ''}>{problemText(problem)}</span>
+        {/if}
       </label>
       <div class="field field--wide look">
         <div class="look__preview">
@@ -391,7 +391,7 @@
       </div>
       <label class="field field--wide">
         <span class="field__label">{$t('Role')}</span>
-        <Textarea bind:value={role} minRows={2} maxRows={5} maxlength={MAX_TEAMMATE_ROLE_CHARS} placeholder={$t('What it is good at and when to hand it work. Agents read this in the roster.')} />
+        <Textarea bind:value={role} minRows={2} maxRows={5} maxlength={MAX_TEAMMATE_ROLE_CHARS} />
       </label>
     </div>
   {:else if step === 1}
@@ -405,7 +405,6 @@
       onValueChange={(value: 'simple' | 'pipeline') => (kind = value)}
     />
     {#if kind === 'simple'}
-      <p class="note">{$t('Nano Desktop saves a one-step pipeline for it, marked as managed by @{0}.', [handle])}</p>
       <div class="chips">
         <Picker items={harnessItems} value={harness} label={$t('Harness')} searchPlaceholder={$t('Search harnesses')} onSelect={(value) => { harness = value as HarnessKind; modelKey = ''; reasoning = ''; }}>
           {#snippet trigger(props)}
@@ -455,7 +454,7 @@
       </div>
       <label class="field">
         <span class="field__label">{$t('Instructions')}</span>
-        <Textarea bind:value={instructions} minRows={4} maxRows={12} placeholder={$t('How it should work on a card. The card text arrives as its input.')} />
+        <Textarea bind:value={instructions} minRows={4} maxRows={12} />
       </label>
     {:else}
       <div class="field">
@@ -497,21 +496,17 @@
           ]}
           onValueChange={(value: TeammateStartRuleV1) => (onAssign = value)}
         />
-        <span class="note">
-          {onAssign === 'ask'
-            ? $t('A start request waits in the Inbox.')
-            : onAssign === 'always'
-              ? $t('A run starts when the card is in To do, In progress or Blocked.')
-              : $t('Nothing starts until you press Start run.')}
-        </span>
+        {#if onAssign === 'always'}
+          <span class="note">{$t('A run starts when the card is in To do, In progress or Blocked.')}</span>
+        {/if}
       </div>
       <div class="field field--wide">
-        <Checkbox label={$t('A @mention in a card comment wakes it')} description={$t('Follows the rule above.')} checked={onMention} onCheckedChange={(value) => (onMention = value)} />
+        <Checkbox label={$t('A @mention in a card comment wakes it')} checked={onMention} onCheckedChange={(value) => (onMention = value)} />
       </div>
       <fieldset class="field field--wide permissions">
         <legend class="field__label">{$t('On the board, its runs may')}</legend>
         {#each PERMISSION_COPY as permission (permission.key)}
-          <Checkbox label={$t(permission.label)} description={$t(permission.description)} checked={board[permission.key]} onCheckedChange={(value) => (board[permission.key] = value)} />
+          <Checkbox label={$t(permission.label)} description={permission.description ? $t(permission.description) : undefined} checked={board[permission.key]} onCheckedChange={(value) => (board[permission.key] = value)} />
         {/each}
       </fieldset>
       <label class="field">
@@ -531,8 +526,6 @@
             {/each}
           </select>
         </label>
-      {:else}
-        <p class="note">{$t('The card text goes to its "card" input.')}</p>
       {/if}
       <div class="field field--wide">
         <Switch label={$t('Enabled')} checked={enabled} onCheckedChange={(value) => (enabled = value)} />

@@ -70,7 +70,7 @@
       // A new or moved profile starts with the harness's first native model.
       const model = plan.harness === undefined ? undefined : await editor.defaultModel(plan.harness);
       if (editor.convertNode(plan.nodeId, plan.to, context(), model)) {
-        toasts.success($t('Changed to {0}', [$t(NODE_TYPE_LABEL[plan.to])]), $t('Undo restores the previous type and everything the change removed.'));
+        toasts.success($t('Changed to {0}', [$t(NODE_TYPE_LABEL[plan.to])]));
       }
     } finally {
       converting = false;
@@ -98,7 +98,6 @@
 <Dialog
   bind:open={confirmOpen}
   title={pending ? $t('Change this node to {0}?', [$t(NODE_TYPE_LABEL[pending.to])]) : ''}
-  description={$t('The new type cannot keep everything listed below. Undo restores it.')}
   closeLabel={$t('Close')}
   onOpenChange={(open) => {
     if (!open && !converting) pending = undefined;
@@ -122,7 +121,6 @@
           </ul>
         </section>
       {/if}
-      <p class="kept">{$t('Kept: the name, position, result connections, result fields, run condition, review and approval.')}</p>
     </div>
   {/if}
   {#snippet footer()}
@@ -170,10 +168,5 @@
     gap: 2px;
     margin: 0;
     padding-left: 18px;
-  }
-  .kept {
-    margin: 0;
-    color: var(--piui-text-muted);
-    font-size: var(--piui-text-sm);
   }
 </style>

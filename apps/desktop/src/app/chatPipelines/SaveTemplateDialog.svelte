@@ -59,7 +59,7 @@
           system,
         },
       });
-      toasts.success($t('Template saved'), $t('Pinned data and run history are not part of a template.'));
+      toasts.success($t('Template saved'));
       open = false;
       onSaved?.();
     } catch (cause) {
@@ -70,7 +70,7 @@
   }
 </script>
 
-<Dialog bind:open title={$t('Save as template')} description={$t('A template is a copy. Changing this pipeline later does not change the template.')} size="sm">
+<Dialog bind:open title={$t('Save as template')} size="sm">
   <form id="save-template-form" class="form" onsubmit={(event) => void save(event)} novalidate>
     <Field label={$t('Name')} for="template-name" error={error && !name.trim() ? $t(error) : undefined}>
       <Input id="template-name" bind:ref={nameInput} bind:value={name} maxlength={120} invalid={Boolean(error) && !name.trim()} />

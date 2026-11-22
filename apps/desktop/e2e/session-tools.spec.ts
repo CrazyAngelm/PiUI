@@ -209,7 +209,7 @@ test.describe('worktree chats', () => {
     await dirty.getByText('I understand that these 2 changes will be lost').click();
     await remove.click();
     await expect(lab.toast('Worktree removed')).toBeVisible();
-    await expect(details).toContainText('The worktree was removed. The branch stays; this chat stays readable.');
+    await expect(details).toContainText('Removed');
     await expect(page.getByRole('region', { name: 'Conversation messages' })).toContainText('Try a denser layout for the review panel');
     // Its runtime stopped; it cannot resume without the worktree.
     await expect(page.getByText("This chat's worktree was removed. Its history stays readable; start a new chat to keep working.")).toBeVisible();
@@ -239,7 +239,7 @@ test.describe('worktree management', () => {
     await orphan.getByRole('button', { name: 'Remove worktree piui/old-experiment…' }).focus();
     await page.keyboard.press('Enter');
     let confirm = page.getByRole('dialog', { name: 'Remove this worktree?' });
-    await expect(confirm).toContainText('No chat works in this worktree any more.');
+    await expect(confirm).toContainText('piui/old-experiment');
     await page.keyboard.press('Escape');
     await expect(confirm).toBeHidden();
 

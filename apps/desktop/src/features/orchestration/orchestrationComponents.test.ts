@@ -54,7 +54,6 @@ describe('orchestration component integration', () => {
   });
   it('renders reusable launch references without shell fields or executable runtime controls', () => {
     const { body } = render(LaunchCommandEditor, { props: { command: undefined, teams: [], pipelines: [], onSave: noAction, onCancel: noAction } });
-    expect(body).toContain('not a shell command');
     expect(body).toContain('Create a team and a pipeline');
     expect(body).toContain('Save launch command');
     expect(body).not.toContain('>Start run<');
@@ -100,17 +99,16 @@ describe('orchestration component integration', () => {
     expect(body).toContain('Choose by');
     expect(body).toContain('Input from');
     expect(body).toContain('Set up input fields');
-    expect(body).toContain('Connect each route output to an agent.');
-    expect(body).toContain('How routes work');
+    expect(body).not.toContain('How routes work');
     expect(body).not.toContain('Select one or more downstream routes from one structured input.');
     expect(body).not.toContain('Name each route, then connect its output port to an agent.');
 
     const emptyFields = render(ResultFields, { props: { fields: [], onchange: noAction } }).body;
     expect(emptyFields).toContain('Result fields');
     expect(emptyFields).toContain('Add field');
-    expect(emptyFields).toContain('Add fields for conditions and other agents.');
+    expect(emptyFields).not.toContain('Add fields for conditions and other agents.');
     const declaredFields = render(ResultFields, { props: { fields: source.resultFields, onchange: noAction } }).body;
-    expect(declaredFields).toContain('About result fields');
+    expect(declaredFields).not.toContain('About result fields');
   });
   it('groups secondary graph controls under named disclosures', () => {
     const source = readFileSync(new URL('./SystemGraphEditor.svelte', import.meta.url), 'utf8');
