@@ -82,8 +82,10 @@ history stays native; a signed-out app and safe mode make no call.
   into a project. Such a file can be previewed and saved but has no folder to
   show.
 - **Placement.** The file cards of a turn's tool blocks are shown with the
-  turn's final answer, because the work folds behind one control (ADR-073). A
-  turn with no answer yet shows none. A file the agent only read appears when
+  turn's final answer, because the work folds behind one control (ADR-073).
+  Cards without a media preview fold into a closed “Files · N” row with the
+  existing file actions. Media previews and printed file lists appear directly.
+  A turn with no answer yet shows none. A file the agent only read appears when
   it is an image, sound, video or PDF, never for source text; a file that has
   since gone appears only if the agent wrote or generated it, as an
   unavailable card with no actions.

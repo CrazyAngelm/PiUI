@@ -518,6 +518,10 @@
   function time(value: string | undefined): string {
     return value ? new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
   }
+
+  function isPlainChatFile(attachment: ConversationAttachment): boolean {
+    return attachment.saveAs === true && attachment.presentation === 'file';
+  }
 </script>
 
 {#snippet attachmentList(files: readonly ConversationAttachment[])}
@@ -527,6 +531,17 @@
         <li><AttachmentCard {attachment} {printMode} open={onOpenAttachment} download={onDownloadAttachment} reveal={onRevealAttachment} resolve={resolveAttachment} /></li>
       {/each}
     </ul>
+  {/if}
+{/snippet}
+
+{#snippet messageAttachments(files: readonly ConversationAttachment[])}
+  {@const folded = printMode ? [] : files.filter(isPlainChatFile)}
+  {@render attachmentList(folded.length ? files.filter(attachment => !isPlainChatFile(attachment)) : files)}
+  {#if folded.length}
+    <details class="chat-files">
+      <summary>{$t('Files · {0}', [folded.length])}</summary>
+      {@render attachmentList(folded)}
+    </details>
   {/if}
 {/snippet}
 
@@ -601,6 +616,7 @@
         {:else}
           {@const block = item.block}
           {@const appearance = appearanceByBlock.get(block.id)}
+          {@const files = attachmentsByBlock.get(block.id)}
           <div class="item" class:item--controls={controlsByBlock.has(block.id)} data-timeline-block={block.id} data-row-id={block.id}>
             {#if headerDecorator}<div class="message-header-host" use:decorateHeader={block}></div>{/if}
             {#if appearance?.author}<div class="message-author">{appearance.author}</div>{/if}
@@ -684,7 +700,7 @@
                 {#if block.text}<MarkdownContent source={block.text} compact={true} {printMode} />{:else if block.safeSummary}<p class="muted">{block.safeSummary}</p>{/if}
               </details>
             {/if}
-            {@render attachmentList(attachmentsByBlock.get(block.id) ?? [])}
+            {#if files}{@render messageAttachments(files)}{/if}
             {@render messageFooter(block)}
             {#if printMode && block.createdAt}<time datetime={block.createdAt}>{time(block.createdAt)}</time>{/if}
           </div>
@@ -740,6 +756,17 @@
   @media (hover: none) { .message-footer :global(.message-controls) { opacity: 1; } }
   .item--controls > .user, .item--controls > .assistant { margin-bottom: 2px; }
   .attachments { display: flex; flex-wrap: wrap; gap: var(--piui-space-2); padding: 0; margin: 0 0 var(--piui-space-2); list-style: none; }
+  .chat-files { margin-bottom: var(--piui-space-2); }
+  .chat-files summary {
+    width: fit-content;
+    padding: var(--piui-space-1);
+    border-radius: var(--piui-radius-sm);
+    color: var(--piui-text-muted);
+    cursor: pointer;
+  }
+  .chat-files summary:hover { color: var(--piui-text); }
+  .chat-files summary:focus-visible { outline: 2px solid var(--piui-focus); }
+  .chat-files[open] summary { margin-bottom: var(--piui-space-1); }
   .transcript {
     position: relative;
     display: flex;

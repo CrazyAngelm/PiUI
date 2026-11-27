@@ -2,6 +2,7 @@ export const chatFilesRu: Readonly<Record<string, string>> = {
   'Save as…': 'Сохранить как…',
   'Open containing folder': 'Открыть папку с файлом',
   'File saved': 'Файл сохранён',
+  'Files · {0}': 'Файлы · {0}',
   'Written': 'Записан',
   'Read': 'Прочитан',
   'Generated': 'Создан',
