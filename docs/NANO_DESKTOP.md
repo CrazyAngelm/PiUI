@@ -129,7 +129,7 @@ UI            host                         system browser           Nano server
 |---|---|---|---|
 | Authorization code | redirect to host | at most 60 s, once | bound to the PKCE challenge and redirect URI |
 | Access token | host memory only | about 10 minutes | sent only as `Authorization` to `/api/desktop/v1` |
-| Refresh token | OS credential store (Windows Credential Manager), generic credential `NanoDesktop/<issuer host>/<user id>` | about 30 days sliding | rotated on every use; one family per device |
+| Refresh token | OS credential store (Windows Credential Manager, macOS Keychain, Linux Secret Service), entry `dev.piui.desktop.nano` keyed by issuer origin | about 30 days sliding | rotated on every use; one family per device |
 | Relay session key | host memory, the environment of that session's own Nano bridge process until the bridge deletes it at startup, and that session's Pi child environment | one native session and account generation | worthless off this machine; never in a bridge frame |
 
 - Refresh at 80 percent of the access lifetime and on a 401, single-flight:
@@ -393,8 +393,11 @@ on the Nano web app (`meta.links.cloud`, default `https://hermes.nanoagents.ru/`
   unchanged. The recording stays in memory while it runs. A clip that could not be
   sent (failed or empty transcription, too large, cut short) is kept in the
   WebView's own storage for at most 24 hours, one per composer, until the person
-  retries it, saves it as a file or deletes it (ADR-066). WebView2's own microphone prompt applies; whether the host can
-  answer it is unverified.
+  retries it, saves it as a file or deletes it (ADR-066). Windows uses the
+  WebView2 microphone prompt. On Linux the app grants audio capture only in its
+  own WebView. The AppImage includes GStreamer plugins for microphone capture.
+  Where MediaRecorder has no supported format, the app records WAV through
+  Web Audio.
 
 ## 11. Safe mode
 
@@ -458,7 +461,8 @@ server-side limits.
   becomes mandatory before the installer is offered on a website.
 - Windows has verified process containment and OS credential storage. Linux
   contains agents in a process group (a descendant that calls `setsid` leaves
-  it) and keeps the Nano sign-in in memory only; no claim is made for macOS.
+  it). Linux saves the Nano sign-in in the desktop keyring when Secret Service
+  is available. If the keyring fails, sign-in lasts for the current process.
 - Downloads in the cloud window are cancelled; a host save dialog is a later
   step.
 - Provider API keys for dictation can be entered on Windows only (the native key
@@ -590,3 +594,38 @@ WebView, мост и Pi их не видят.
 совместимые конвейеры. Раздел 15 описывает разрешённые шаги и операции. Сервер
 Нано пересылает содержимое открытых чатов, запрошенные данные проекта и результаты
 запусков в памяти без записи на диск.
+
+
+## Computer Use in a local chat
+
+In the actions menu of a trusted, ordinary Claude Code chat, choose **Allow
+Computer Use in this chat**. When the chat is idle, use **Stop agent process**
+in the actions menu and continue the conversation to load its per-session MCP
+server. **Turn off Computer Use** revokes access immediately. Interrupting a
+turn or closing Nano Desktop also revokes access. Safe mode, connected devices,
+managed profiles, runs and restricted chats cannot grant this capability.
+
+**Full access** lets the agent list windows, capture a window and act without
+interactive approvals. **Native permissions** use Claude Code's approval
+settings. Computer Use is unavailable in **Read-only** and **Workspace write**.
+
+The agent gets one click, scroll, key press or text entry per screenshot. The
+helper requests focus for the selected window and checks that focus before
+sending input. Pointer actions also check which window is under the point.
+Screenshots of individual windows go to the chat and its chosen model.
+
+While Claude Code is handling a Computer Use request, the local chat shows a
+highlighted border and a status message. The status also covers requests
+waiting for native approval and disappears when the call returns, fails or is
+interrupted. On Windows, a short outline highlights the real pointer position
+after an agent click or scroll. The outline neither takes focus nor changes the
+system cursor.
+
+Windows uses Windows Graphics Capture via XCap. Linux uses the X Composite and
+XTEST extensions in an X11 session. A compositor using Wayland has a different
+capture and input permission model and this integration keeps the tool
+unavailable there.
+
+References: [XCap](https://github.com/nashaofu/xcap), [Enigo](https://github.com/enigo-rs/enigo),
+[Windows-MCP](https://github.com/CursorTouch/Windows-MCP),
+[Trope CUA](https://github.com/tropeai/trope-cua), [Cua](https://github.com/trycua/cua).

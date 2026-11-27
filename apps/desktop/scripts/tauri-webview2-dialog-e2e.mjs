@@ -1,7 +1,7 @@
 // Windows WebView2 interaction proof for an isolated Tauri dev harness.
 import { createHash, randomBytes } from 'node:crypto';
 import { runAgentApiProof, setupAgentWorkspace } from './agent-api-e2e.mjs';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { createRequire } from 'node:module';
@@ -14,6 +14,7 @@ import { runAvatarWebview2Proof } from './avatar-webview2-e2e.mjs';
 import { runConversationWebview2Proof } from './conversation-webview2-e2e.mjs';
 import { runPluginStyleWebview2Proof, seedPluginStyleFixture } from './plugin-style-webview2-e2e.mjs';
 import { runComposerWebview2Proof } from './composer-webview2-e2e.mjs';
+import { runSiteBrowserWebview2Proof } from './site-browser-webview2-e2e.mjs';
 
 // Default: the new shell proof. `--agent-api` runs the agent API proof with
 // the native workspace fixture instead.
@@ -24,6 +25,8 @@ const AVATAR_SCENARIO = process.argv.includes('--avatar');
 const CONVERSATION_SCENARIO = process.argv.includes('--conversation');
 const PLUGIN_STYLE_SCENARIO = process.argv.includes('--plugin-style');
 const COMPOSER_SCENARIO = process.argv.includes('--composer');
+const DEFAULT_SHELL_SCENARIO = SHELL_SCENARIO && !AVATAR_SCENARIO && !CONVERSATION_SCENARIO
+  && !PLUGIN_STYLE_SCENARIO && !COMPOSER_SCENARIO;
 if (COMPOSER_SCENARIO && (PLUGIN_STYLE_SCENARIO || CONVERSATION_SCENARIO || AVATAR_SCENARIO || AGENT_API_SCENARIO)) throw new Error('--composer is an independent normal or safe-start proof.');
 if (PLUGIN_STYLE_SCENARIO && (CONVERSATION_SCENARIO || AVATAR_SCENARIO || AGENT_API_SCENARIO)) throw new Error('--plugin-style is an independent normal or safe-start proof.');
 if (CONVERSATION_SCENARIO && (AVATAR_SCENARIO || AGENT_API_SCENARIO || SAFE_ONLY)) throw new Error('--conversation is an independent normal-start proof.');
@@ -960,11 +963,31 @@ async function runIsolatedHarness() {
       TAURI_WEBVIEW_AUTOMATION: 'true',
     };
     if (SHELL_SCENARIO) {
-      // The shell proof starts no agent: Claude Code and Hermes resolve only to
-      // missing fixture paths, Pi and Prime to the synthetic fixture peers.
+      // Resolve native harnesses exclusively to synthetic fixture peers.
       runtimeEnvironment.PIUI_CLAUDE_BIN = join(fixture.fixtureRoot, 'no-claude', 'claude.exe');
       runtimeEnvironment.PIUI_HERMES_ROOT = join(fixture.fixtureRoot, 'no-hermes');
       runtimeEnvironment.PIUI_NODE = process.execPath;
+    }
+    if (DEFAULT_SHELL_SCENARIO && !SAFE_ONLY) {
+      // The production Windows launcher accepts only a native executable.
+      const main = join(fixtureRoot, 'browser-form-claude.rs');
+      const executable = join(fixtureRoot, 'claude-fixture.exe');
+      writeFileSync(main, `
+fn main() {
+    let result = std::process::Command::new(env!("PIUI_FIXTURE_NODE"))
+        .arg(env!("PIUI_FIXTURE_CLAUDE_JS"))
+        .arg("--fixture-browser-form")
+        .args(std::env::args_os().skip(1))
+        .status();
+    std::process::exit(result.ok().and_then(|status| status.code()).unwrap_or(1));
+}
+`);
+      execFileSync('rustc', ['--edition=2024', main, '-o', executable], {
+        cwd: fixtureRoot, windowsHide: true,
+        env: { ...process.env, PIUI_FIXTURE_NODE: process.execPath,
+          PIUI_FIXTURE_CLAUDE_JS: join(REPOSITORY_ROOT, 'crates', 'piui-runtime', 'bridge', 'claude.test-fixture.mjs') },
+      });
+      runtimeEnvironment.PIUI_CLAUDE_BIN = executable;
     }
     if (AGENT_API_SCENARIO) {
       runtimeEnvironment.CODEX_HOME = exposeNativeCodeForWorkspaceFixture(fixture);
@@ -1049,6 +1072,17 @@ wire_api = "responses"
         await waitForStarted(operation, COMMAND_BOUND_MS, 'Owned window operation');
         await waitForExit(operation, COMMAND_BOUND_MS, 'Owned window operation');
         return JSON.parse(readFileSync(log, 'utf8').trim());
+      } catch (error) {
+        let report;
+        try {
+          report = JSON.parse(readFileSync(log, 'utf8'));
+        } catch {
+          // A controller failure can occur before the Python helper writes a report.
+        }
+        if (report?.status === 'failed' && typeof report.reason === 'string') {
+          throw new Error(`Owned window operation reported: ${report.reason.trim().slice(0, 2_000)}`, { cause: error });
+        }
+        throw error;
       } finally {
         await terminateContained(operation, 'Owned window operation');
       }
@@ -1063,8 +1097,10 @@ wire_api = "responses"
       resizeWindow: async ({ width, height }) => {
         await ownedWindowOperation(['--resize', String(width), String(height), '--resize-only']);
       },
+      browserDock: (action) => ownedWindowOperation(['--browser-dock', action]),
     };
     let normalResult = { checks: [], screenshots: [] };
+    let dockMeasurements;
     if (!SAFE_ONLY) {
       const apiWorkspace = AGENT_API_SCENARIO ? await setupAgentWorkspace(agentConnection, fixture.primeProjectCanonical) : undefined;
       normalResult = AGENT_API_SCENARIO ? { checks: [], cleanup: {workspaceId: apiWorkspace} }
@@ -1075,11 +1111,21 @@ wire_api = "responses"
         : await runShellWebview2Proof({ automation, expectedPageUrl: pageOrigin,
             harness: { fixture, ownedChild: app }, mode: 'normal',
             commandBoundMs: COMMAND_BOUND_MS, startupBoundMs: STARTUP_BOUND_MS, captureScreenshot: workspaceCallbacks.captureScreenshot });
+      if (DEFAULT_SHELL_SCENARIO) {
+        const browser = await runSiteBrowserWebview2Proof({
+          automation, safe: false, fixture, browserDock: workspaceCallbacks.browserDock,
+          resizeWindow: workspaceCallbacks.resizeWindow, startupBoundMs: STARTUP_BOUND_MS,
+          workspaceId: normalResult.cleanup.workspaceId,
+          formDialog: (action) => ownedWindowOperation(['--browser-form', action]),
+        });
+        normalResult.checks.push(...browser.checks);
+        dockMeasurements = browser.dockMeasurements;
+      }
       if (AGENT_API_SCENARIO) normalResult.checks.push(...await runAgentApiProof({ connection: agentConnection, workspaceId: normalResult.cleanup.workspaceId, automation, commandBoundMs: COMMAND_BOUND_MS, startupBoundMs: STARTUP_BOUND_MS }));
 
       if (!AVATAR_SCENARIO && !CONVERSATION_SCENARIO && !PLUGIN_STYLE_SCENARIO && !COMPOSER_SCENARIO) {
-      // A separate contained process proves that safe mode prevents the same
-      // project from exposing a live runtime surface.
+      // Stopping the contained normal app closes its site-browser window too.
+      // A separate process proves safe mode against the same fixture.
       await terminateContained(app, 'Tauri WebView2');
       app = undefined;
       const safeModeMinimumGeneration = automation.generation;
@@ -1108,6 +1154,10 @@ wire_api = "responses"
           harness: { fixture, ownedChild: app }, mode: 'safe', freshSafe: SAFE_ONLY,
           commandBoundMs: COMMAND_BOUND_MS, startupBoundMs: STARTUP_BOUND_MS, captureScreenshot: workspaceCallbacks.captureScreenshot });
     const safeChecks = safeResult.checks;
+    if (DEFAULT_SHELL_SCENARIO) {
+      const browser = await runSiteBrowserWebview2Proof({ automation, safe: true, fixture, startupBoundMs: STARTUP_BOUND_MS });
+      safeChecks.push(...browser.checks);
+    }
     if (AGENT_API_SCENARIO) safeChecks.push(...await runAgentApiProof({ connection: agentConnection, workspaceId: normalResult.cleanup.workspaceId, safe: true, commandBoundMs: COMMAND_BOUND_MS, startupBoundMs: STARTUP_BOUND_MS }));
     if (!AGENT_API_SCENARIO) assertPrimeRuntimeWasNotLaunched(fixture);
     passReport = {
@@ -1117,6 +1167,7 @@ wire_api = "responses"
       native: normalResult.native,
       timings: { normal: normalResult.timings, safe: safeResult.timings },
       ownedWindowMeasurements,
+      dockMeasurements,
       screenshots: [...(normalResult.screenshots ?? []), ...(safeResult.screenshots ?? [])],
       webviewVersion: automation.currentPage?.webviewVersion ?? 'unknown',
       executableSha256,

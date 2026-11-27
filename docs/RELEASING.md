@@ -253,7 +253,9 @@ of the Windows user, or the file named by `PIUI_UPDATER_KEY_FILE`, or the
 `PIUI_UPDATER_PUBKEY` / `TAURI_SIGNING_PRIVATE_KEY` variables). The container gets
 the key files read-only and only for the release step, not for `pnpm install`.
 The build ends with `Updates: on` (the AppImage and `.deb` then have `.sig` files)
-or `Updates: OFF`. To publish: build Windows, then Linux (`build.sh` adds its files
+or `Updates: OFF`. An installation from an unsigned Linux build needs one manual
+upgrade to a signed package before it can offer updates. To publish: build Windows,
+then Linux (`build.sh` adds its files
 to `artifacts/`), then `node scripts/publish-update.mjs --publish`; the script
 uploads every `NanoDesktop_X.Y.Z_*` file and refuses a feed that would drop the
 Linux platforms the live feed already serves.
@@ -364,5 +366,6 @@ in [AGENTS.md](../AGENTS.md).
   in a shell profile (provider API keys) are still not passed to agents started
   from a desktop launcher, so sign in inside the agent or start Nano Desktop
   from a terminal (ADR-063).
-- On Linux the Nano sign-in is kept in memory for the running app only (no OS
-  credential store is used yet), and Nano uses the separately installed Pi.
+- On Linux, Nano stores its refresh token in the desktop Secret Service when
+  available. If the store is unavailable, sign-in lasts until the app exits.
+  Nano uses the separately installed Pi.

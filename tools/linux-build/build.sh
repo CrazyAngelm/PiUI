@@ -64,14 +64,18 @@ STATE_FILE="$CACHE/last-build.state"
 # also run in a container. The key's contents are never printed.
 UPDATER_KEY_FILE=""
 find_updater_key() {
-  [ -z "${PIUI_UPDATER_PUBKEY:-}${TAURI_SIGNING_PRIVATE_KEY:-}${TAURI_SIGNING_PRIVATE_KEY_PATH:-}" ] || return 0
+  [ -z "${PIUI_UPDATER_PUBKEY:-}${TAURI_SIGNING_PRIVATE_KEY:-}" ] || return 0
   local file="${PIUI_UPDATER_KEY_FILE:-}" home=""
   if [ -z "$file" ]; then
     home="$(wslpath -u "$(cmd.exe /c 'echo %USERPROFILE%' 2> /dev/null | tr -d '\r')" 2> /dev/null || true)"
     if [ -n "$home" ]; then file="$home/.tauri/piui-updater.key"; fi
   fi
-  if [ -n "$file" ] && [ -f "$file" ] && [ -f "$file.pub" ]; then UPDATER_KEY_FILE="$file"; fi
-  return 0
+  if [ -n "$file" ] && [ -f "$file" ] && [ -f "$file.pub" ]; then
+    UPDATER_KEY_FILE="$file"
+  elif [ -n "${PIUI_UPDATER_KEY_FILE:-}" ]; then
+    echo "PIUI_UPDATER_KEY_FILE must name a private key with a matching .pub file." >&2
+    exit 1
+  fi
 }
 find_updater_key
 # Only the public half identifies the pair in the build state.
@@ -171,10 +175,11 @@ phase "builder image"
 
 # Release signing variables pass through when set; without them (and without the
 # Windows key pair, see find_updater_key) it is the plain build with no updater.
-env_args=()
-for name in PIUI_UPDATER_PUBKEY PIUI_UPDATER_ENDPOINT TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD \
-            CARGO_BUILD_JOBS; do
-  [ -n "${!name:-}" ] && env_args+=(-e "$name")
+build_env_args=()
+if [ -n "${CARGO_BUILD_JOBS:-}" ]; then build_env_args=(-e CARGO_BUILD_JOBS); fi
+release_env_args=()
+for name in PIUI_UPDATER_PUBKEY PIUI_UPDATER_ENDPOINT TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD; do
+  [ -n "${!name:-}" ] && release_env_args+=(-e "$name")
 done
 
 mkdir -p "$CACHE/cargo-registry" "$CACHE/cargo-git" "$CACHE/pnpm-store" "$CACHE/tauri"
@@ -188,7 +193,7 @@ trap 'rm -f "$RUN_LOG"' EXIT
 run_in_container() {
   local script="$1"
   shift
-  docker run --rm "${env_args[@]}" "$@" \
+  docker run --rm "${build_env_args[@]}" "$@" \
     -v "$CHECKOUT:/src" \
     -v "$CACHE/cargo-registry:/home/builder/.cargo/registry" \
     -v "$CACHE/cargo-git:/home/builder/.cargo/git" \
@@ -206,20 +211,23 @@ if [ -n "$UPDATER_KEY_FILE" ]; then
   echo "Updater key pair: $UPDATER_KEY_FILE (read-only, for the release step only)"
   key_mounts=(-v "$UPDATER_KEY_FILE:/home/builder/.tauri/piui-updater.key:ro" -v "$UPDATER_KEY_FILE.pub:/home/builder/.tauri/piui-updater.key.pub:ro")
 fi
-run_in_container 'set -euo pipefail; t=$SECONDS; pnpm release:linux; echo "[time] release:linux (frontend, cargo, bundles, checksums, cache prune): $((SECONDS - t))s"' "${key_mounts[@]}"
+run_in_container 'set -euo pipefail; t=$SECONDS; pnpm release:linux; echo "[time] release:linux (frontend, cargo, bundles, checksums, cache prune): $((SECONDS - t))s"' "${release_env_args[@]}" "${key_mounts[@]}"
+run_in_container 'bash tools/linux-build/verify-appimage-media.sh artifacts/*_amd64.AppImage'
 phase "container build"
 
 # Updates on means the build carries plugins.updater (public key + feed) and signed
 # update artifacts; the app then shows its update controls.
-if grep -q '\] Updates: on' "$RUN_LOG"; then
-  echo "Updates: on (the build said so and the AppImage is signed)."
+if [ -n "$UPDATER_KEY_FILE${PIUI_UPDATER_PUBKEY:-}${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+  if ! grep -q '\] Updates: on' "$RUN_LOG" \
+     || ! compgen -G "$CHECKOUT/artifacts/*_amd64.AppImage.sig" > /dev/null \
+     || ! compgen -G "$CHECKOUT/artifacts/*_amd64.deb.sig" > /dev/null; then
+    echo "Updater signing was requested, but both Linux packages were not signed." >&2
+    exit 1
+  fi
+  echo "Updates: on (AppImage and .deb signed)."
 else
   echo "Updates: OFF. No updater key pair was found, so these packages show no update controls." >&2
   echo "  The Windows pair is ~/.tauri/piui-updater.key; PIUI_UPDATER_KEY_FILE names another file." >&2
-fi
-if [ -n "$UPDATER_KEY_FILE${PIUI_UPDATER_PUBKEY:-}" ] && ! ls "$CHECKOUT"/artifacts/*_amd64.AppImage.sig > /dev/null 2>&1; then
-  echo "A key was configured but the AppImage has no update signature." >&2
-  exit 1
 fi
 
 mkdir -p "$out"

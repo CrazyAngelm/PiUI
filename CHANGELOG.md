@@ -4,6 +4,52 @@ All notable changes to Nano Desktop (formerly PiUI) are documented here.
 
 Nano Desktop is currently a developer preview. Versions before 1.0 may change without a stable migration promise; changes to typed host contracts remain versioned under `contracts/`.
 
+## [0.3.16] - 2026-11-27
+
+### Added
+
+- **Computer Use is visible in local Claude Code chats.** The chat shows when Computer Use is active. On Windows, a ring follows the pointer during agent actions.
+- **Resume a browser form after a manual step on Windows.** In a local Claude Code chat, approve the site and one text field, finish your step, then send Ready so the agent can fill the approved field in the original tab.
+
+### Changed
+
+- **Chat links open inside Nano Desktop.** On Windows, the browser opens beside the chat and keeps its tabs when the panel is closed.
+
+## [0.3.15] - 2026-11-27
+
+### Fixed
+
+- A regular click clears text selection left in a chat response.
+- Pasting images reads additional clipboard formats and reports when an image cannot be attached.
+- Send and record buttons use the same corner radius.
+
+## [0.3.14] - 2026-11-26
+
+### Fixed
+
+- **Dictation stays with the chat that started it.** Late results and retries no longer leak into other drafts or insert the same result twice. Linux WebKitGTK uses WAV capture.
+- **Chat activity stays in order.** Opening or closing a chat leaves its activity timestamp alone, and chats can be swapped between split panes.
+- **Nano sign-in on Linux.** The refresh token is saved in the system credential store when one is available.
+- **Clear a chat error.** Checking the status clears a stale error after the status refresh succeeds. You can also dismiss the notice directly.
+- **Drop files into a new chat.** An untrusted project now shows the same trust prompt as the attachment button.
+
+## [0.3.13] - 2026-11-26
+
+### Added
+
+- **Browser in Nano Desktop on Windows and Linux.** Open sites in tabs from the sidebar. Website data and persistent sign-ins use a shared on-device profile.
+
+## [0.3.12] - 2026-11-25
+
+### Added
+
+- **Computer Use in local Claude Code chats.** Work with app windows on Windows and Linux X11. Full access lets the agent capture a window and operate it autonomously. Native permissions use Claude Code's approval settings. Enable or revoke access from the chat's actions menu.
+
+### Fixed
+
+- **Microphone support in the Linux AppImage.** The package now includes the media plug-ins WebKit uses to capture sound.
+- **Signed updates from local Linux builds.** The release builder provides the updater keys to the signing stage and checks both Linux packages have update signatures.
+
 ## [0.3.11] - 2026-11-22
 
 ### Changed
@@ -403,7 +449,11 @@ PiUI is now a desktop workbench for native agent harnesses and multi-agent pipel
 - Added cache-first session discovery, bounded transcript rendering, explicit project trust, personal chats, and typed local Pi RPC streaming.
 - Added safe rebuildable indexing, versioned host contracts, extension manifest validation, fake runtime scenarios, and platform/security foundations.
 
-[Unreleased]: https://github.com/CrazyAngelm/PiUI/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/CrazyAngelm/PiUI/compare/v0.3.16...HEAD
+[0.3.16]: https://github.com/CrazyAngelm/PiUI/compare/v0.3.15...v0.3.16
+[0.3.15]: https://github.com/CrazyAngelm/PiUI/compare/v0.3.14...v0.3.15
+[0.3.14]: https://github.com/CrazyAngelm/PiUI/compare/v0.3.13...v0.3.14
+[0.3.13]: https://github.com/CrazyAngelm/PiUI/compare/v0.3.12...v0.3.13
 [0.2.0]: https://github.com/CrazyAngelm/PiUI/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/CrazyAngelm/PiUI/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/CrazyAngelm/PiUI/releases/tag/v0.1.0

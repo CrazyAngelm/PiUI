@@ -30,7 +30,7 @@
   import { ChatFilesStore } from '../chat/files/chatFiles.svelte';
   import { createChatFilePlacer } from '../chat/files/placeChatFiles';
   import { errorMessage } from '../workspaceStore.svelte';
-  import { sessionActivity } from '../chat/activity/sessionActivity';
+  import { hasActiveComputerUseRequest, sessionActivity } from '../chat/activity/sessionActivity';
   import SearchIcon from '@lucide/svelte/icons/search';
   import GitCompare from '@lucide/svelte/icons/git-compare';
   import ArrowRightLeft from '@lucide/svelte/icons/arrow-right-left';
@@ -72,14 +72,62 @@
     /** Present when several panes are open: closes this one (the tab stays). */
     onClosePane?: () => void;
   }
+  import Monitor from '@lucide/svelte/icons/monitor';
+  import { computerUseSettings, type ComputerUseSettings } from '../../host-api/computerUseClient';
+
   let { sessionId, onDelete, active = true, onClosePane = undefined }: Props = $props();
   const store = useWorkspace();
 
   const session = $derived(store.catalog.sessions.find((item) => item.id === sessionId));
+  let computerUseGrant = $state<{ sessionId: string; settings: ComputerUseSettings } | undefined>();
+  const computerUse = $derived(computerUseGrant?.sessionId === sessionId ? computerUseGrant.settings : undefined);
+  let computerUseBusy = $state(false);
+  $effect(() => {
+    const id = sessionId;
+    const status = session?.status;
+    if (status === undefined || remoteMode || store.safeMode) {
+      computerUseGrant = undefined;
+      return;
+    }
+    let disposed = false;
+    void computerUseSettings(id).then((settings) => {
+      if (!disposed) computerUseGrant = { sessionId: id, settings };
+    }).catch(() => undefined);
+    return () => { disposed = true; };
+  });
+
+  async function toggleComputerUse(): Promise<void> {
+    if ((!computerUse?.available && !computerUse?.enabled) || computerUseBusy) return;
+    const id = sessionId;
+    const enabled = !computerUse?.enabled;
+    computerUseBusy = true;
+    try {
+      const settings = await computerUseSettings(id, enabled);
+      if (sessionId === id) computerUseGrant = { sessionId: id, settings };
+      if (settings.enabled) toasts.success($t('Computer Use will be available after the agent process restarts.'));
+    } catch {
+      toasts.error($t('Could not change Computer Use access.'));
+    } finally {
+      computerUseBusy = false;
+    }
+  }
+
   const snapshot = $derived(store.snapshots[sessionId]);
+  const computerUseActive = $derived(!remoteMode && !store.safeMode
+    && computerUse?.enabled === true && hasActiveComputerUseRequest(snapshot));
   // The selected chat reports through the store's single fields, a chat in a pane through its own.
   const loadingNow = $derived(store.loadingFor(sessionId));
   const loadError = $derived(store.errorFor(sessionId));
+  let checkingStatus = $state(false);
+
+  async function checkStatus(): Promise<void> {
+    checkingStatus = true;
+    try {
+      await store.checkSessionStatus(sessionId);
+    } finally {
+      checkingStatus = false;
+    }
+  }
   // A pane opened beside the selected chat loads itself.
   // It reads the derived `snapshot`, which changes only with this chat's own snapshot: `store.snapshots` is replaced on every
   // event of any chat, and a failed load would otherwise be asked again, and its error redrawn, each time.
@@ -310,7 +358,7 @@
 
 {#if session}
   <div class="chat" class:chat--details={roomy && detailsOpen && !reviewOpen} class:chat--review={roomy && reviewOpen} bind:clientWidth={width}>
-    <section class="chat__main" aria-labelledby={active ? 'chat-title' : undefined} aria-label={active ? undefined : session.title} bind:clientWidth={mainWidth}>
+    <section class="chat__main" class:chat__main--computer-use={computerUseActive} aria-labelledby={active ? 'chat-title' : undefined} aria-label={active ? undefined : session.title} bind:clientWidth={mainWidth}>
       <header class="chat__head">
         <HarnessMark kind={session.harness} size={20} decorative={false} />
         {#if sessionMark}<Mark mark={sessionMark} size={18} />{/if}
@@ -379,6 +427,9 @@
             items={[
               { label: $t('Rename'), icon: Pencil, onSelect: beginRename },
               { label: $t('Mark…'), icon: SmilePlus, onSelect: () => (marking = true) },
+              ...((computerUse?.available || computerUse?.enabled) && !isSidekick
+                ? [{ label: computerUse.enabled ? $t('Turn off Computer Use') : $t('Allow Computer Use in this chat'), icon: Monitor, disabled: computerUseBusy, onSelect: () => void toggleComputerUse() }]
+                : []),
               { label: $t('Refresh from history'), icon: RefreshCw, onSelect: () => void store.reconcileSession(session.id) },
               ...(snapshot && !session.runId && !remoteMode
                 ? [{ label: $t('Continue in another harness…'), icon: ArrowRightLeft, disabled: store.safeMode, onSelect: () => void startHandoff(store, snapshot, $t) }]
@@ -422,10 +473,19 @@
         </div>
       </header>
 
+      <div class="chat__computer-use-status" role="status">
+        {#if computerUseActive}
+          <span><Monitor size={16} aria-hidden="true" />{$t('Computer Use request active')}</span>
+        {/if}
+      </div>
+
       {#if loadError}
         <div class="banner" role="alert">
           <span>{$t(loadError)}</span>
-          <Button size="sm" variant="ghost" onclick={() => void store.reconcileSession(session.id)}>{$t('Check status')}</Button>
+          <div class="banner__actions">
+            <Button size="sm" variant="ghost" disabled={checkingStatus} onclick={() => void checkStatus()}>{$t(checkingStatus ? 'Checking…' : 'Check status')}</Button>
+            <IconButton label={$t('Dismiss notice')} onclick={() => store.dismissSessionError(sessionId)}><X /></IconButton>
+          </div>
         </div>
       {/if}
 
@@ -582,6 +642,23 @@
     min-width: 0;
     min-height: 0;
   }
+  .chat__main--computer-use {
+    outline: 2px solid var(--piui-warning);
+    outline-offset: -2px;
+  }
+  .chat__computer-use-status {
+    flex: none;
+  }
+  .chat__computer-use-status span {
+    display: flex;
+    align-items: center;
+    gap: var(--piui-space-2);
+    padding: var(--piui-space-2) var(--piui-space-4);
+    border-bottom: 1px solid var(--piui-warning-border);
+    background: var(--piui-warning-surface);
+    color: var(--piui-warning-text);
+    font-size: var(--piui-text-sm);
+  }
   .chat__head {
     display: flex;
     align-items: center;
@@ -655,6 +732,12 @@
   }
   .loading {
     padding: var(--piui-space-8);
+  }
+  .banner__actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
   .composer-zone {
     display: grid;

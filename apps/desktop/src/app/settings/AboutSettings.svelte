@@ -272,9 +272,6 @@
     font-size: var(--piui-text-sm);
     line-height: var(--piui-leading-normal);
   }
-  p.small {
-    margin-top: var(--piui-space-4);
-  }
   .updates p.small {
     margin-top: 0;
   }

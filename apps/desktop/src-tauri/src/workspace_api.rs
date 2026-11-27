@@ -71,7 +71,7 @@ pub const WORKSPACE_EVENT_NAME: &str = "piui://workspace-event";
 /// Additive, ephemeral extension UI surface channel (workspace-extension-ui-v1).
 pub const WORKSPACE_EXTENSION_UI_EVENT: &str = "piui://workspace-extension-ui";
 pub const WORKSPACE_EXTENSION_UI_PROTOCOL: u8 = 1;
-const NATIVE_SESSION_DIRECTORY: &str = "workspace-native-v11";
+pub(crate) const NATIVE_SESSION_DIRECTORY: &str = "workspace-native-v11";
 /// Upper bound for one forwarded text delta built from already-queued deltas.
 const MAX_COALESCED_DELTA_BYTES: usize = 64 * 1024;
 /// Longest time a cached usage receipt waits for its durable registry write
@@ -893,6 +893,8 @@ struct LiveState {
     network_access: bool,
     orchestrated: bool,
     sessions_admitted: bool,
+    #[cfg(windows)]
+    browser_form: Option<Arc<crate::site_browser::form::Handoff>>,
     /// Non-fatal notices (host-decided or reported by the adapter).
     notices: Mutex<Vec<NativeNoticeCode>>,
     /// The adapter vets the text of its turn errors (fixed summaries, never
@@ -1232,6 +1234,8 @@ struct SpawnedStart {
     network_access: bool,
     orchestrated: bool,
     sessions_admitted: bool,
+    #[cfg(windows)]
+    browser_form: Option<crate::site_browser::form::Factory>,
     publisher: WorkspaceEventPublisher,
     created: bool,
     /// Where this session's chat files may be served from (ADR-074).
@@ -1332,12 +1336,15 @@ struct WorkspaceHostInner {
     chat_files_events: Mutex<Option<chat_files::ChatFilesPublisher>>,
     /// Plugin MCP servers for ordinary chats; unset until the app is set up.
     plugin_mcp: Mutex<Option<PluginMcpProvider>>,
+    computer_use: crate::computer_use::Grants,
     /// The project board; unset until the app is set up (no board tool).
     board: Mutex<Option<Arc<dyn BoardSessionHooks>>>,
     /// Fusion pairs; unset until the app is set up (no sidekick tool).
     fusion: Mutex<Option<Arc<dyn FusionSessionHooks>>>,
     /// Linked-chat broker; unset until app setup.
     session_links: Mutex<Option<Arc<dyn SessionLinksHooks>>>,
+    #[cfg(windows)]
+    browser_forms: Mutex<Option<crate::site_browser::form::Factory>>,
     /// Interactive-answer instructions for direct chats (ADR-067).
     interactive_answers: AtomicBool,
     /// The Nano account, relay and launch data (ADR-048); unset until the app
@@ -1388,9 +1395,12 @@ impl WorkspaceHost {
                 extension_ui: Mutex::new(None),
                 chat_files_events: Mutex::new(None),
                 plugin_mcp: Mutex::new(None),
+                computer_use: crate::computer_use::Grants::default(),
                 board: Mutex::new(None),
                 fusion: Mutex::new(None),
                 session_links: Mutex::new(None),
+                #[cfg(windows)]
+                browser_forms: Mutex::new(None),
                 interactive_answers: AtomicBool::new(false),
                 nano: Mutex::new(None),
                 acp: AcpAgents::open(app_data_dir)?,
@@ -1431,6 +1441,13 @@ impl WorkspaceHost {
     pub(crate) fn set_board_hooks(&self, hooks: Arc<dyn BoardSessionHooks>) {
         if let Ok(mut slot) = self.inner.board.lock() {
             *slot = Some(hooks);
+        }
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn set_browser_forms(&self, factory: crate::site_browser::form::Factory) {
+        if let Ok(mut slot) = self.inner.browser_forms.lock() {
+            *slot = Some(factory);
         }
     }
 
@@ -2229,6 +2246,15 @@ impl WorkspaceHost {
         let fusion = self
             .fusion_hooks()
             .and_then(|hooks| hooks.setup(&record.id));
+        #[cfg(windows)]
+        let browser_form = (!managed
+            && !orchestrated
+            && fusion.is_none()
+            && !record.nano_connector
+            && record.harness == HarnessKind::ClaudeCode
+            && record.permission_mode == PermissionMode::Native)
+            .then(|| self.inner.browser_forms.lock().ok()?.clone())
+            .flatten();
         let sidekick = fusion.as_ref().is_some_and(|setup| setup.sidekick);
         // A shell-less Claude Code sidekick gets an enforced built-in tool set
         // (no shell, no MCP), new and reopened alike (ADR-076).
@@ -2242,7 +2268,17 @@ impl WorkspaceHost {
         let plugin_mcp_servers = if sidekick || record.nano_connector {
             Vec::new()
         } else {
-            self.plugin_mcp_servers(&record, &cwd, managed).await
+            let mut servers = self.plugin_mcp_servers(&record, &cwd, managed).await;
+            if !managed
+                && supports_computer_use(&record)
+                && let Some(server) = self.inner.computer_use.server(&record.id)
+            {
+                if servers.len() >= piui_runtime::workspace_runtime::MAX_SESSION_MCP_SERVERS {
+                    return Err(WorkspaceError::not_supported());
+                }
+                servers.push(server);
+            }
+            servers
         };
         let board = match resume_binding(&record) {
             Ok(_) if !sidekick && !record.nano_connector => self.board_setup(&record).await,
@@ -2273,6 +2309,10 @@ impl WorkspaceHost {
         if sessions_admitted {
             host_tools.push(HostTool::Sessions);
             instructions = merge_instructions(instructions, Some(LINKED_CHATS_INSTRUCTIONS));
+        }
+        #[cfg(windows)]
+        if browser_form.is_some() {
+            host_tools.push(HostTool::BrowserForm);
         }
         if self.inner.interactive_answers.load(Ordering::Relaxed)
             && !sidekick
@@ -2466,6 +2506,8 @@ impl WorkspaceHost {
                 network_access,
                 orchestrated,
                 sessions_admitted,
+                #[cfg(windows)]
+                browser_form,
                 publisher,
                 created,
                 files_scope,
@@ -2516,6 +2558,8 @@ impl WorkspaceHost {
             network_access,
             orchestrated,
             sessions_admitted,
+            #[cfg(windows)]
+            browser_form,
             publisher,
             created: _,
             files_scope,
@@ -2556,6 +2600,8 @@ impl WorkspaceHost {
             network_access,
             orchestrated,
             sessions_admitted,
+            #[cfg(windows)]
+            browser_form: browser_form.map(|factory| factory()),
             notices: Mutex::new(notices),
             reports_turn_cause: matches!(record.harness, HarnessKind::Pi | HarnessKind::Nano),
             turn_cause: Mutex::new(TurnCause::default()),
@@ -2811,10 +2857,16 @@ impl WorkspaceHost {
             .live_runtime(session_id)?
             .ok_or_else(WorkspaceError::closed)?;
         let _admission = state.composer_gate.lock().await;
+        let revoked = self.inner.computer_use.revoke(session_id);
+        #[cfg(windows)]
+        if let Some(form) = &state.browser_form {
+            form.revoke();
+        }
         runtime
             .interrupt()
             .await
-            .map_err(|_| WorkspaceError::runtime())
+            .map_err(|_| WorkspaceError::runtime())?;
+        revoked.map_err(|_| WorkspaceError::io())
     }
 
     pub(crate) fn fusion_sidekick_model(&self, session_id: &str) -> Option<WorkspaceModel> {
@@ -3143,7 +3195,6 @@ impl WorkspaceHost {
         self.update_record(session_id, |record| {
             record.revision = record.revision.max(revision);
             record.materialized = merge_materialization(record.materialized, materialized);
-            record.updated_at = now_string();
         })?;
         result.map_err(|_| WorkspaceError::runtime())
     }
@@ -3612,7 +3663,6 @@ impl WorkspaceHost {
             if !record.nano_connector || is_nano_model(record.harness, snapshot.model.as_ref()) {
                 record.model = snapshot.model.clone();
             }
-            record.updated_at = now_string();
         })
     }
 }
@@ -4097,6 +4147,62 @@ pub struct SessionTaskStopRequestV1 {
 pub struct SessionTaskStopResultV1 {
     protocol: u8,
     session_id: String,
+}
+
+fn supports_computer_use(record: &PersistedSession) -> bool {
+    record.harness == HarnessKind::ClaudeCode
+        && matches!(
+            record.permission_mode,
+            PermissionMode::Native | PermissionMode::FullAccess
+        )
+        && record.run_id.is_none()
+        && record.profile_id.is_none()
+        && !record.nano_connector
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComputerUseSettingsV1 {
+    protocol: u8,
+    available: bool,
+    enabled: bool,
+}
+
+/// Only the local main WebView can grant this ability to a specific chat.
+#[tauri::command]
+pub fn workspace_computer_use_v1(
+    state: State<'_, HostState>,
+    session_id: String,
+    enabled: Option<bool>,
+) -> Result<ComputerUseSettingsV1, WorkspaceError> {
+    let host = &state.workspace;
+    let record = host.record(&session_id)?;
+    let grants = &host.inner.computer_use;
+    let available = !state.safe_mode
+        && crate::computer_use::available()
+        && supports_computer_use(&record)
+        && (state.is_personal_workspace(&record.workspace_id)
+            || crate::api::verified_project_directory(state.inner(), &record.workspace_id, true)
+                .is_ok());
+    if let Some(enabled) = enabled {
+        if enabled {
+            if !available {
+                return Err(WorkspaceError::invalid());
+            }
+            grants
+                .enable(&session_id, &host.inner.native_root)
+                .map_err(|_| WorkspaceError::io())?;
+        } else {
+            grants
+                .revoke(&session_id)
+                .map_err(|_| WorkspaceError::io())?;
+        }
+    }
+    Ok(ComputerUseSettingsV1 {
+        protocol: 1,
+        available,
+        enabled: grants.server(&session_id).is_some(),
+    })
 }
 
 /// Stops one task the live agent runs beside its turn (a background command or a subagent).
@@ -4947,6 +5053,12 @@ async fn delete_session_command(
             return Err(WorkspaceError::conflict());
         }
     }
+    state
+        .workspace
+        .inner
+        .computer_use
+        .revoke(&session_id)
+        .map_err(|_| WorkspaceError::io())?;
     state.workspace.close_session(&session_id).await?;
     lock(&state.workspace.inner.registry)?
         .transact(|sessions| {
@@ -5653,6 +5765,51 @@ fn spawn_event_forwarder(forwarding: EventForwarding) -> JoinHandle<()> {
                     }
                     continue;
                 }
+                NativeEvent::BrowserFormRequest {
+                    request_id,
+                    operation,
+                } => {
+                    let runtime = Arc::clone(&runtime);
+                    #[cfg(windows)]
+                    let mut form = state.browser_form.as_ref().and_then(|form| {
+                        form.begin(request_id.clone())
+                            .map(|request| (form.clone(), request))
+                    });
+                    #[cfg(not(windows))]
+                    let _ = operation;
+                    let task = tokio::spawn(async move {
+                        #[cfg(windows)]
+                        let result = match form.as_mut() {
+                            Some((form, request)) => form.handle(request, operation).await,
+                            None => serde_json::json!({"ok": false, "code": "unavailable"}),
+                        };
+                        #[cfg(not(windows))]
+                        let result = serde_json::json!({"ok": false, "code": "unavailable"});
+                        let sent = runtime.browser_form_response(request_id, result).await;
+                        #[cfg(not(windows))]
+                        let _ = sent;
+                        #[cfg(windows)]
+                        if let Some((_, request)) = form.as_mut() {
+                            request.response_sent(sent.is_ok());
+                        }
+                    });
+                    if let Ok(mut tasks) = state.coordinator_tasks.lock() {
+                        tasks.retain(|task| !task.is_finished());
+                        tasks.push(task);
+                    } else {
+                        task.abort();
+                    }
+                    continue;
+                }
+                NativeEvent::BrowserFormCancel { request_id } => {
+                    #[cfg(not(windows))]
+                    let _ = request_id;
+                    #[cfg(windows)]
+                    if let Some(form) = &state.browser_form {
+                        form.cancel(&request_id);
+                    }
+                    continue;
+                }
                 NativeEvent::SidekickRequest {
                     request_id,
                     operation,
@@ -5740,7 +5897,6 @@ fn spawn_event_forwarder(forwarding: EventForwarding) -> JoinHandle<()> {
                     if let Some(record) = sessions.iter_mut().find(|record| record.id == session_id)
                     {
                         record.revision = revision;
-                        record.updated_at = now_string();
                     }
                     Ok(())
                 });
@@ -5893,6 +6049,10 @@ fn board_unavailable_result() -> serde_json::Value {
 }
 
 fn abort_coordinator_tasks(state: &LiveState) {
+    #[cfg(windows)]
+    if let Some(form) = &state.browser_form {
+        form.revoke();
+    }
     if let Ok(mut tasks) = state.coordinator_tasks.lock() {
         for task in tasks.drain(..) {
             task.abort();
@@ -7620,7 +7780,7 @@ Board."
     }
 
     #[tokio::test]
-    async fn only_ordinary_chats_of_harnesses_that_take_them_get_plugin_mcp_servers() {
+    async fn ordinary_chats_get_tools_allowed_by_their_harness_and_permissions() {
         let root = std::env::temp_dir().join(format!("piui-plugin-mcp-{}", uuid::Uuid::new_v4()));
         let host = super::WorkspaceHost::open(&root.join("app-data")).expect("host");
         let server = piui_runtime::workspace_runtime::SessionMcpServer {
@@ -7654,7 +7814,7 @@ Board."
             materialized: Some(false),
         };
         let cwd = root.as_path();
-        let ordinary = record(HarnessKind::ClaudeCode, None);
+        let mut ordinary = record(HarnessKind::ClaudeCode, None);
         assert_eq!(
             host.plugin_mcp_servers(&ordinary, cwd, false).await,
             vec![server.clone()]
@@ -7682,6 +7842,24 @@ Board."
                 .await
                 .is_empty()
         );
+
+        for (mode, allowed) in [
+            (PermissionMode::Native, true),
+            (PermissionMode::FullAccess, true),
+            (PermissionMode::ReadOnly, false),
+            (PermissionMode::WorkspaceWrite, false),
+        ] {
+            ordinary.permission_mode = mode;
+            assert_eq!(super::supports_computer_use(&ordinary), allowed, "{mode:?}");
+        }
+        assert!(!super::supports_computer_use(&record(
+            HarnessKind::Hermes,
+            None
+        )));
+        assert!(!super::supports_computer_use(&record(
+            HarnessKind::ClaudeCode,
+            Some("run-1")
+        )));
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -9560,6 +9738,74 @@ mod native_host_tests {
             Some(super::CODEX_THREAD_IN_USE)
         );
         assert!(no_live_or_starting_runtime(&host));
+        cleanup(host, root);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn opening_and_stopping_a_chat_preserve_its_activity_timestamp() {
+        let root = test_root("chat-activity-timestamp");
+        let host = Arc::new(HostState::open(&root, false).expect("host state"));
+        ControlledStarts::install(&host.workspace);
+        let workspace_id = &host.personal_workspace.project_id;
+        let id = session_of(dispatch(&host, create_command(workspace_id, "Old chat")).await)
+            .session
+            .id;
+        let old = "2026-01-01T00:00:00Z";
+        host.workspace
+            .update_record(&id, |record| record.updated_at = old.into())
+            .expect("seed an older timestamp");
+
+        for _ in 0..2 {
+            let open = session_of(
+                dispatch(
+                    &host,
+                    WorkspaceCommand::OpenSession {
+                        session_id: id.clone(),
+                    },
+                )
+                .await,
+            );
+            assert_eq!(open.session.updated_at, old);
+            dispatch(
+                &host,
+                WorkspaceCommand::CloseSession {
+                    session_id: id.clone(),
+                },
+            )
+            .await
+            .expect("stop the agent");
+            assert_eq!(
+                host.workspace.record(&id).expect("catalog row").updated_at,
+                old
+            );
+        }
+
+        session_of(
+            dispatch(
+                &host,
+                WorkspaceCommand::OpenSession {
+                    session_id: id.clone(),
+                },
+            )
+            .await,
+        );
+        dispatch(
+            &host,
+            WorkspaceCommand::Send {
+                session_id: id.clone(),
+                text: "A new message".into(),
+                mode: PromptMode::Prompt,
+            },
+        )
+        .await
+        .expect("send a message");
+        let after_send = host.workspace.record(&id).expect("catalog row").updated_at;
+        assert_ne!(after_send, old);
+        host.workspace.shutdown_all().await;
+        assert_eq!(
+            host.workspace.record(&id).expect("catalog row").updated_at,
+            after_send
+        );
         cleanup(host, root);
     }
 
