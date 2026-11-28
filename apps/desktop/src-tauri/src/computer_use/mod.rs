@@ -4,6 +4,8 @@ mod protocol;
 
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "linux")]
+mod linux_pointer;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]

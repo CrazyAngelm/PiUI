@@ -46,7 +46,20 @@ export async function createPiAdapter(config, emit) {
     }
   }
   if (config.resourceRules?.length) throw fail("unsupported-resource-policy", "Pi RPC does not expose per-session skill or MCP filtering.");
-  if (config.pluginMcpServers?.length) throw fail("unsupported-settings", "Pi cannot take a plugin's MCP server for one chat.");
+  // Session MCP servers (plugin servers, Computer Use): stdio servers the host
+  // resolved for an ordinary Pi chat. Pi 1.4.0 connects them itself after a
+  // host-written extension registers them for this session only.
+  const pluginMcpServers = config.pluginMcpServers ?? [];
+  if (!Array.isArray(pluginMcpServers) || pluginMcpServers.length > 16 || pluginMcpServers.some((server) => server === null || typeof server !== "object"
+    || typeof server.name !== "string" || !/^[a-z0-9_-]{1,64}$/.test(server.name) || server.name === "piui-workspace"
+    || typeof server.command !== "string" || !isAbsolutePath(server.command)
+    || !Array.isArray(server.args) || server.args.some((arg) => typeof arg !== "string"))
+    || new Set(pluginMcpServers.map((server) => server.name.replaceAll("-", "_"))).size !== pluginMcpServers.length) {
+    throw fail("unsupported-settings", "The plugin MCP servers for this chat are invalid.");
+  }
+  if (pluginMcpServers.length && (nano || config.coordination === true || config.allowedTools !== undefined)) {
+    throw fail("unsupported-settings", "Plugin MCP servers are only for ordinary Pi chats.");
+  }
   if (typeof config.runtimeProgram !== "string" || !Array.isArray(config.runtimeArgs)) {
     throw fail("runtime-unavailable", "The Pi runtime is not installed.");
   }
@@ -251,6 +264,15 @@ export async function createPiAdapter(config, emit) {
     const instructionPath = join(instructionDirectory, "append.md");
     await writeFile(instructionPath, config.instructions, { mode: 0o600 });
     commandArgs.push("--append-system-prompt", instructionPath);
+  }
+  // Read-only keeps to the read-only tool list, so it gets no session servers.
+  // Their tools are declared directly, like built-in tools.
+  if (!catalogOnly && pluginMcpServers.length && effectiveAllowedTools === undefined) {
+    instructionDirectory ??= await mkdtemp(join(config.sessionDir, "instructions-"));
+    const extensionPath = join(instructionDirectory, "session-mcp.ts");
+    const servers = pluginMcpServers.map(({ name, command, args }) => ({ name, command, args: [...args] }));
+    await writeFile(extensionPath, sessionMcpExtension(servers), { mode: 0o600 });
+    commandArgs.push("-e", extensionPath);
   }
   const child = spawn(config.runtimeProgram, commandArgs, {
     cwd: config.cwd,
@@ -1228,4 +1250,15 @@ export async function createPiAdapter(config, emit) {
     return { resources, models, catalogModels, dispose };
   }
   return adapter;
+}
+
+// A Pi extension that registers the given stdio MCP servers for one session.
+// A Pi without `registerMcpServer` (older than 1.4.0) starts without them.
+function sessionMcpExtension(servers) {
+  return `const servers = ${JSON.stringify(servers)};
+export default function piuiSessionMcp(pi) {
+  if (typeof pi.registerMcpServer !== "function") return;
+  for (const { name, command, args } of servers) pi.registerMcpServer(name, { command, args, exposure: "direct" });
+}
+`;
 }

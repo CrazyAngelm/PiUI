@@ -33,8 +33,36 @@ test("Pi rejects per-session resource filtering before starting the native proce
   for (const kind of ["skill", "mcp"]) {
     await assert.rejects(createPiAdapter(config({ runtimeProgram: "must-not-launch", resourceRules: [{ kind, id: "canary", enabled: false }] }), () => {}), { bridgeCode: "unsupported-resource-policy" });
   }
-  // Plugins v2: Pi cannot take a plugin MCP server for one chat.
-  await assert.rejects(createPiAdapter(config({ runtimeProgram: "must-not-launch", pluginMcpServers: [{ name: "example-tool-cards-issues", command: process.execPath, args: ["server.mjs"] }] }), () => {}), { bridgeCode: "unsupported-settings" });
+});
+
+test("Pi registers session MCP servers through a host-written extension", async () => {
+  const server = { name: "nano-computer-use", command: process.execPath, args: ["--computer-use-mcp-v1", "1", "lease"] };
+  for (const bad of [
+    { pluginMcpServers: [{ ...server, name: "Bad Name" }] },
+    { pluginMcpServers: [{ ...server, command: "node" }] },
+    { pluginMcpServers: [server, { ...server, name: "nano_computer_use" }] },
+    { pluginMcpServers: [server], allowedTools: ["read"] },
+    { pluginMcpServers: [server], coordination: true },
+  ]) {
+    await assert.rejects(createPiAdapter(config({ runtimeProgram: "must-not-launch", ...bad }), () => {}), { bridgeCode: "unsupported-settings" }, JSON.stringify(bad));
+  }
+  for (const permissionMode of ["native", "read-only"]) {
+    const recording = await recordingConfig();
+    try {
+      const adapter = await createPiAdapter(recording.config({ sessionDir: recording.directory, permissionMode, pluginMcpServers: [server] }), () => {});
+      try {
+        const { args } = await recording.launch();
+        const at = args.indexOf("-e");
+        if (permissionMode === "read-only") { assert.equal(at, -1); continue; }
+        const registered = [];
+        const source = await readFile(args[at + 1], "utf8");
+        const extension = await import(`data:text/javascript;base64,${Buffer.from(source).toString("base64")}`);
+        extension.default({ registerMcpServer: (name, options) => registered.push([name, options]) });
+        assert.deepEqual(registered, [["nano-computer-use", { command: server.command, args: server.args, exposure: "direct" }]]);
+        extension.default({});
+      } finally { await adapter.dispose(); }
+    } finally { await rm(recording.directory, { recursive: true, force: true }); }
+  }
 });
 
 test("Pi catalog uses one model request and skips state and history even if skills fail", async () => {

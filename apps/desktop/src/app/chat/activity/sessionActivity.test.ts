@@ -47,6 +47,12 @@ describe('Computer Use tool activity', () => {
     expect(hasActiveComputerUseRequest(snapshot('stopping', [active]))).toBe(true);
   });
 
+  it('shows an in-flight request from a Pi chat, whose MCP tool names use underscores', () => {
+    const pi = snapshot('running', [tool({ id: 'pi-computer-use', toolName: 'mcp__nano_computer_use__computer_use' })]);
+    expect(hasActiveComputerUseRequest({ ...pi, session: { ...pi.session, harness: 'pi' } })).toBe(true);
+    expect(hasActiveComputerUseRequest({ ...pi, session: { ...pi.session, harness: 'nano' } })).toBe(false);
+  });
+
   it.each(['complete', 'failed', 'interrupted'] as const)('clears an %s request', (status) => {
     expect(hasActiveComputerUseRequest(snapshot('running', [{ ...active, status }]))).toBe(false);
     expect(hasActiveComputerUseRequest(snapshot('stopping', [{ ...active, status }]))).toBe(false);

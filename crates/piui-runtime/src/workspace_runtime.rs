@@ -247,12 +247,17 @@ impl HarnessKind {
     }
 
     /// The harness takes an MCP server for one session without touching the
-    /// user's own configuration: Claude Code (`--mcp-config`), and Hermes and
-    /// ACP agents (`mcpServers` of `session/new` and `session/load`). Codex,
-    /// Pi, Nano and Prime Agent do not, so plugin MCP servers never reach them.
+    /// user's own configuration: Claude Code (`--mcp-config`), Pi (a
+    /// host-written extension calling `registerMcpServer`, Pi 1.4.0), and
+    /// Hermes and ACP agents (`mcpServers` of `session/new` and
+    /// `session/load`). Codex, Nano and Prime Agent do not, so plugin MCP
+    /// servers never reach them.
     #[must_use]
     pub const fn accepts_session_mcp(self) -> bool {
-        matches!(self, Self::ClaudeCode | Self::Hermes | Self::Acp(_))
+        matches!(
+            self,
+            Self::ClaudeCode | Self::Pi | Self::Hermes | Self::Acp(_)
+        )
     }
 
     /// Whether the adapter can take the board host tool. Pi RPC has no custom
@@ -6899,7 +6904,8 @@ mod tests {
         };
         let mut config = test_config();
         config.plugin_mcp_servers = vec![server.clone()];
-        for harness in [HarnessKind::Pi, HarnessKind::Codex, HarnessKind::PrimeAgent] {
+        assert!(!HarnessKind::Nano.accepts_session_mcp());
+        for harness in [HarnessKind::Codex, HarnessKind::PrimeAgent] {
             config.harness = harness;
             assert!(!harness.accepts_session_mcp());
             assert_eq!(
@@ -6908,10 +6914,14 @@ mod tests {
                 "{harness:?}"
             );
         }
-        config.harness = HarnessKind::ClaudeCode;
-        assert_eq!(validate_config(&config), Ok(()));
-        config.harness = HarnessKind::Hermes;
-        assert_eq!(validate_config(&config), Ok(()));
+        for harness in [
+            HarnessKind::ClaudeCode,
+            HarnessKind::Pi,
+            HarnessKind::Hermes,
+        ] {
+            config.harness = harness;
+            assert_eq!(validate_config(&config), Ok(()), "{harness:?}");
+        }
         // Never with the managed-run coordinator or a tool allowlist.
         config.coordination = true;
         assert!(validate_config(&config).is_err());
