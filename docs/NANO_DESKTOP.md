@@ -598,7 +598,7 @@ WebView, мост и Pi их не видят.
 
 ## Computer Use in a local chat
 
-In the actions menu of a trusted, ordinary Claude Code chat, choose **Allow
+In the actions menu of a trusted, ordinary Claude Code or Pi chat, choose **Allow
 Computer Use in this chat**. When the chat is idle, use **Stop agent process**
 in the actions menu and continue the conversation to load its per-session MCP
 server. **Turn off Computer Use** revokes access immediately. Interrupting a
@@ -608,13 +608,20 @@ managed profiles, runs and restricted chats cannot grant this capability.
 **Full access** lets the agent list windows, capture a window and act without
 interactive approvals. **Native permissions** use Claude Code's approval
 settings. Computer Use is unavailable in **Read-only** and **Workspace write**.
+Pi connects the same helper through its built-in MCP support, so the menu item
+appears only for an installed Pi 1.4.0 or newer. A host-written extension
+registers the per-session server with `direct` exposure under a name with a
+fresh random suffix, which no `mcp.json` entry can take over; the chat shows
+its calls as `mcp__nano-computer-use__computer_use`, a name Pi never gives a
+configured server. The tool description asks the model to use it instead of
+its own screen capture or input scripts.
 
 The agent gets one click, scroll, key press or text entry per screenshot. The
 helper requests focus for the selected window and checks that focus before
 sending input. Pointer actions also check which window is under the point.
 Screenshots of individual windows go to the chat and its chosen model.
 
-While Claude Code is handling a Computer Use request, the local chat shows a
+While the agent is handling a Computer Use request, the local chat shows a
 highlighted border and a status message. The status also covers requests
 waiting for native approval and disappears when the call returns, fails or is
 interrupted. On Windows, a short outline highlights the real pointer position

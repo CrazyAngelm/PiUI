@@ -247,12 +247,17 @@ impl HarnessKind {
     }
 
     /// The harness takes an MCP server for one session without touching the
-    /// user's own configuration: Claude Code (`--mcp-config`), and Hermes and
-    /// ACP agents (`mcpServers` of `session/new` and `session/load`). Codex,
-    /// Pi, Nano and Prime Agent do not, so plugin MCP servers never reach them.
+    /// user's own configuration: Claude Code (`--mcp-config`), Pi (a
+    /// host-written extension calling `registerMcpServer`, Pi 1.4.0), and
+    /// Hermes and ACP agents (`mcpServers` of `session/new` and
+    /// `session/load`). Codex, Nano and Prime Agent do not, so plugin MCP
+    /// servers never reach them.
     #[must_use]
     pub const fn accepts_session_mcp(self) -> bool {
-        matches!(self, Self::ClaudeCode | Self::Hermes | Self::Acp(_))
+        matches!(
+            self,
+            Self::ClaudeCode | Self::Pi | Self::Hermes | Self::Acp(_)
+        )
     }
 
     /// Whether the adapter can take the board host tool. Pi RPC has no custom
@@ -4161,6 +4166,25 @@ fn package_node_in(
     resolve_node_in(None, path_env)
 }
 
+/// Whether the installed plain Pi registers session MCP servers
+/// (`pi.registerMcpServer`, Pi 1.4.0 and newer). An older or unidentified
+/// installation does not get them offered.
+#[must_use]
+pub fn installed_pi_takes_session_mcp() -> bool {
+    let version = resolve_pi_launch().ok().and_then(|launch| {
+        launch
+            .leading_args
+            .first()
+            .and_then(|entry| package_version(Path::new(entry)))
+    });
+    pi_version_takes_session_mcp(version.as_deref())
+}
+
+fn pi_version_takes_session_mcp(version: Option<&str>) -> bool {
+    // The same minimum as the Nano lane: both rely on Pi 1.4.0 extension APIs.
+    NANO_PI.check(version).admits()
+}
+
 fn package_version(entry: &Path) -> Option<String> {
     for ancestor in entry.ancestors().skip(1) {
         let manifest = ancestor.join("package.json");
@@ -6891,6 +6915,23 @@ mod tests {
     }
 
     #[test]
+    fn pi_takes_session_mcp_from_1_4_0() {
+        for (version, admitted) in [
+            (Some("1.4.0"), true),
+            (Some("1.5.2"), true),
+            (Some("1.3.9"), false),
+            (Some("0.80.4"), false),
+            (None, false),
+        ] {
+            assert_eq!(
+                super::pi_version_takes_session_mcp(version),
+                admitted,
+                "{version:?}"
+            );
+        }
+    }
+
+    #[test]
     fn plugin_mcp_servers_reach_only_harnesses_that_take_them_per_session() {
         let server = SessionMcpServer {
             name: "example-tool-cards-issues".into(),
@@ -6899,7 +6940,8 @@ mod tests {
         };
         let mut config = test_config();
         config.plugin_mcp_servers = vec![server.clone()];
-        for harness in [HarnessKind::Pi, HarnessKind::Codex, HarnessKind::PrimeAgent] {
+        assert!(!HarnessKind::Nano.accepts_session_mcp());
+        for harness in [HarnessKind::Codex, HarnessKind::PrimeAgent] {
             config.harness = harness;
             assert!(!harness.accepts_session_mcp());
             assert_eq!(
@@ -6908,10 +6950,14 @@ mod tests {
                 "{harness:?}"
             );
         }
-        config.harness = HarnessKind::ClaudeCode;
-        assert_eq!(validate_config(&config), Ok(()));
-        config.harness = HarnessKind::Hermes;
-        assert_eq!(validate_config(&config), Ok(()));
+        for harness in [
+            HarnessKind::ClaudeCode,
+            HarnessKind::Pi,
+            HarnessKind::Hermes,
+        ] {
+            config.harness = harness;
+            assert_eq!(validate_config(&config), Ok(()), "{harness:?}");
+        }
         // Never with the managed-run coordinator or a tool allowlist.
         config.coordination = true;
         assert!(validate_config(&config).is_err());

@@ -974,6 +974,25 @@ Both follow the Version policy above; the exact pins are gone.
   requested tools and settings; optional feature discovery never becomes a version
   allow-list.
 
+## Session MCP servers (`pi.mjs`, harness `pi`)
+
+`pluginMcpServers` (plugin servers, Computer Use) are validated like the Claude
+Code lane; Pi treats `-` and `_` in server names as equal, so names that differ
+only there are refused. With an explicit tool allowlist, coordination or the
+Nano lane they yield `unsupported-settings`. Otherwise the adapter writes
+`session-mcp.ts` into its private `instructions-*` directory and passes
+`-e <path>`; the extension calls `pi.registerMcpServer(<name with "-" as
+"_">_<16 random hex>, {command, args, exposure: "direct"})` for each server,
+and throws on a Pi without that API (older than 1.4.0). The suffix is new for
+every launch, so a `mcp.json` server, which Pi prefers over a registered one
+of the same name, cannot replace it. Pi names the tools
+`mcp__<server>__<tool>` with `-` replaced by `_`; tool blocks show the
+registered servers' calls as `mcp__<host name>__<tool>`, dashes kept, and any
+other tool spelled that way with its dashes replaced, so a dashed host name
+(`nano-computer-use`) identifies only the host's server. `read-only` keeps its
+read-only tool list and registers no servers. The directory is removed when
+the child exits.
+
 ## Nano lane (`pi.mjs`, harness `nano`, ADR-048)
 
 `createPiAdapter` also serves `harness: "nano"`: upstream Pi
