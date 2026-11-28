@@ -4181,6 +4181,8 @@ pub fn workspace_computer_use_v1(
     let available = !state.safe_mode
         && crate::computer_use::available()
         && supports_computer_use(&record)
+        && (record.harness != HarnessKind::Pi
+            || piui_runtime::workspace_runtime::installed_pi_takes_session_mcp())
         && (state.is_personal_workspace(&record.workspace_id)
             || crate::api::verified_project_directory(state.inner(), &record.workspace_id, true)
                 .is_ok());

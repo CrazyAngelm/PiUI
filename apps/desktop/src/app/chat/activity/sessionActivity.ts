@@ -40,8 +40,8 @@ export interface SessionActivityView {
 
 const LIVE_STATUSES: readonly string[] = ['starting', 'idle', 'running', 'stopping'];
 const TURN_STATUSES: readonly string[] = ['starting', 'running', 'stopping'];
-/** Claude Code keeps the server name (`mcp__nano-computer-use__…`); Pi replaces `-` with `_`. */
-const COMPUTER_USE_TOOL = 'mcp__nano_computer_use__computer_use';
+/** Both bridges report the host's server name with its `-`; a Pi MCP tool of another server never has one. */
+const COMPUTER_USE_TOOL = 'mcp__nano-computer-use__computer_use';
 const COMPUTER_USE_HARNESSES: readonly string[] = ['claude-code', 'pi'];
 
 export function hasActiveComputerUseRequest(snapshot: SessionSnapshot | undefined): boolean {
@@ -49,7 +49,7 @@ export function hasActiveComputerUseRequest(snapshot: SessionSnapshot | undefine
     && COMPUTER_USE_HARNESSES.includes(snapshot.session.harness)
     && (snapshot.session.status === 'running' || snapshot.session.status === 'stopping')
     && snapshot.blocks.some((block) =>
-      block.kind === 'tool' && block.status === 'streaming' && block.toolName?.replaceAll('-', '_') === COMPUTER_USE_TOOL);
+      block.kind === 'tool' && block.status === 'streaming' && block.toolName === COMPUTER_USE_TOOL);
 }
 
 const KINDS: readonly SessionTaskKind[] = ['agent', 'command', 'task'];

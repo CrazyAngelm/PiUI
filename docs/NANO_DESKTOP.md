@@ -608,11 +608,13 @@ managed profiles, runs and restricted chats cannot grant this capability.
 **Full access** lets the agent list windows, capture a window and act without
 interactive approvals. **Native permissions** use Claude Code's approval
 settings. Computer Use is unavailable in **Read-only** and **Workspace write**.
-Pi (1.4.0 or newer) connects the same helper through its built-in MCP support:
-a host-written extension registers the per-session server with `direct`
-exposure, so the model sees `mcp__nano_computer_use__computer_use` like a
-built-in tool. The tool description asks the model to use it instead of its
-own screen capture or input scripts.
+Pi connects the same helper through its built-in MCP support, so the menu item
+appears only for an installed Pi 1.4.0 or newer. A host-written extension
+registers the per-session server with `direct` exposure under a name with a
+fresh random suffix, which no `mcp.json` entry can take over; the chat shows
+its calls as `mcp__nano-computer-use__computer_use`, a name Pi never gives a
+configured server. The tool description asks the model to use it instead of
+its own screen capture or input scripts.
 
 The agent gets one click, scroll, key press or text entry per screenshot. The
 helper requests focus for the selected window and checks that focus before

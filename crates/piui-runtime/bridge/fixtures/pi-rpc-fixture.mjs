@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 let pending = Buffer.alloc(0);
 const toolFlag = process.argv.indexOf("--tools");
 const textOnly = process.argv.includes("--text-only-model");
@@ -86,7 +87,22 @@ function retryRuns() {
     { type: "agent_end", willRetry: false },
   ];
 }
+// Tool calls of the session MCP servers the host extension registers, and of
+// tools spelled like the host's names that come from elsewhere.
+const sessionMcp = (() => {
+  const at = process.argv.findIndex((value, index) => process.argv[index - 1] === "-e" && value.endsWith("session-mcp.ts"));
+  if (at < 0) return [];
+  const source = readFileSync(process.argv[at], "utf8");
+  const servers = JSON.parse(source.slice(source.indexOf("["), source.indexOf("];") + 1));
+  return [
+    { type: "agent_start" },
+    ...servers.map((server, index) => tool("tool_execution_start", `call-mcp-${index}`, `mcp__${server.name}__computer_use`, { args: {} })),
+    tool("tool_execution_start", "call-configured", "mcp__nano_computer_use__computer_use", { args: {} }),
+    tool("tool_execution_start", "call-extension", "mcp__nano-computer-use__computer_use", { args: {} }),
+  ];
+})();
 const scenarios = {
+  "session-mcp": sessionMcp,
   tools: [
     { type: "agent_start" },
     tool("tool_execution_start", "call-bash", "bash", { args: { command: "npm test\n  --silent" } }),

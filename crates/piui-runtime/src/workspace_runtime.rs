@@ -4166,6 +4166,25 @@ fn package_node_in(
     resolve_node_in(None, path_env)
 }
 
+/// Whether the installed plain Pi registers session MCP servers
+/// (`pi.registerMcpServer`, Pi 1.4.0 and newer). An older or unidentified
+/// installation does not get them offered.
+#[must_use]
+pub fn installed_pi_takes_session_mcp() -> bool {
+    let version = resolve_pi_launch().ok().and_then(|launch| {
+        launch
+            .leading_args
+            .first()
+            .and_then(|entry| package_version(Path::new(entry)))
+    });
+    pi_version_takes_session_mcp(version.as_deref())
+}
+
+fn pi_version_takes_session_mcp(version: Option<&str>) -> bool {
+    // The same minimum as the Nano lane: both rely on Pi 1.4.0 extension APIs.
+    NANO_PI.check(version).admits()
+}
+
 fn package_version(entry: &Path) -> Option<String> {
     for ancestor in entry.ancestors().skip(1) {
         let manifest = ancestor.join("package.json");
@@ -6893,6 +6912,23 @@ mod tests {
                 .as_deref()
                 .is_some_and(|reason| reason.contains("only deny"))
         );
+    }
+
+    #[test]
+    fn pi_takes_session_mcp_from_1_4_0() {
+        for (version, admitted) in [
+            (Some("1.4.0"), true),
+            (Some("1.5.2"), true),
+            (Some("1.3.9"), false),
+            (Some("0.80.4"), false),
+            (None, false),
+        ] {
+            assert_eq!(
+                super::pi_version_takes_session_mcp(version),
+                admitted,
+                "{version:?}"
+            );
+        }
     }
 
     #[test]

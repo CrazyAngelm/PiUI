@@ -58,8 +58,22 @@ test("Pi registers session MCP servers through a host-written extension", async 
         const source = await readFile(args[at + 1], "utf8");
         const extension = await import(`data:text/javascript;base64,${Buffer.from(source).toString("base64")}`);
         extension.default({ registerMcpServer: (name, options) => registered.push([name, options]) });
-        assert.deepEqual(registered, [["nano-computer-use", { command: server.command, args: server.args, exposure: "direct" }]]);
-        extension.default({});
+        // A random suffix no mcp.json entry can take over.
+        assert.equal(registered.length, 1);
+        assert.match(registered[0][0], /^nano_computer_use_[a-f0-9]{16}$/u);
+        assert.deepEqual(registered[0][1], { command: server.command, args: server.args, exposure: "direct" });
+        assert.throws(() => extension.default({}), /Pi 1\.4\.0/u);
+        // Only the registered server's calls carry the host's dashed name.
+        await adapter.prompt({ text: "session-mcp", mode: "prompt" });
+        const names = await waitFor(async () => {
+          const tools = (await adapter.snapshot()).blocks.filter((block) => block.kind === "tool").map((block) => block.toolName);
+          return tools.length === 3 ? tools : undefined;
+        });
+        assert.deepEqual(names, [
+          "mcp__nano-computer-use__computer_use",
+          "mcp__nano_computer_use__computer_use",
+          "mcp__nano_computer_use__computer_use",
+        ]);
       } finally { await adapter.dispose(); }
     } finally { await rm(recording.directory, { recursive: true, force: true }); }
   }
