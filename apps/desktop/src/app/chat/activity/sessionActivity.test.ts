@@ -47,6 +47,15 @@ describe('Computer Use tool activity', () => {
     expect(hasActiveComputerUseRequest(snapshot('stopping', [active]))).toBe(true);
   });
 
+  it('shows an in-flight request from a Pi chat and ignores a configured server of the same name', () => {
+    const pi = snapshot('running', [active]);
+    expect(hasActiveComputerUseRequest({ ...pi, session: { ...pi.session, harness: 'pi' } })).toBe(true);
+    expect(hasActiveComputerUseRequest({ ...pi, session: { ...pi.session, harness: 'nano' } })).toBe(false);
+    // Pi's own name for a `nano-computer-use` server from mcp.json.
+    const configured = snapshot('running', [tool({ id: 'configured', toolName: 'mcp__nano_computer_use__computer_use' })]);
+    expect(hasActiveComputerUseRequest({ ...configured, session: { ...configured.session, harness: 'pi' } })).toBe(false);
+  });
+
   it.each(['complete', 'failed', 'interrupted'] as const)('clears an %s request', (status) => {
     expect(hasActiveComputerUseRequest(snapshot('running', [{ ...active, status }]))).toBe(false);
     expect(hasActiveComputerUseRequest(snapshot('stopping', [{ ...active, status }]))).toBe(false);

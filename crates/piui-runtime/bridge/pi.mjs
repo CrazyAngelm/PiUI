@@ -52,7 +52,20 @@ export async function createPiAdapter(config, emit, _coordinatorRequest, _boardR
     }
   }
   if (config.resourceRules?.length) throw fail("unsupported-resource-policy", "Pi RPC does not expose per-session skill or MCP filtering.");
-  if (config.pluginMcpServers?.length) throw fail("unsupported-settings", "Pi cannot take a plugin's MCP server for one chat.");
+  // Session MCP servers (plugin servers, Computer Use): stdio servers the host
+  // resolved for an ordinary Pi chat. Pi 1.4.0 connects them itself after a
+  // host-written extension registers them for this session only.
+  const pluginMcpServers = config.pluginMcpServers ?? [];
+  if (!Array.isArray(pluginMcpServers) || pluginMcpServers.length > 16 || pluginMcpServers.some((server) => server === null || typeof server !== "object"
+    || typeof server.name !== "string" || !/^[a-z0-9_-]{1,64}$/.test(server.name) || server.name === "piui-workspace"
+    || typeof server.command !== "string" || !isAbsolutePath(server.command)
+    || !Array.isArray(server.args) || server.args.some((arg) => typeof arg !== "string"))
+    || new Set(pluginMcpServers.map((server) => server.name.replaceAll("-", "_"))).size !== pluginMcpServers.length) {
+    throw fail("unsupported-settings", "The plugin MCP servers for this chat are invalid.");
+  }
+  if (pluginMcpServers.length && (nano || config.coordination === true || config.allowedTools !== undefined)) {
+    throw fail("unsupported-settings", "Plugin MCP servers are only for ordinary Pi chats.");
+  }
   if (typeof config.runtimeProgram !== "string" || !Array.isArray(config.runtimeArgs)) {
     throw fail("runtime-unavailable", "The Pi runtime is not installed.");
   }
@@ -260,6 +273,26 @@ export async function createPiAdapter(config, emit, _coordinatorRequest, _boardR
     await writeFile(instructionPath, config.instructions, { mode: 0o600 });
     commandArgs.push("--append-system-prompt", instructionPath);
   }
+  // Read-only keeps to the read-only tool list, so it gets no session servers.
+  // Their tools are declared directly, like built-in tools. Each server is
+  // registered under its name plus a fresh random suffix: Pi lets a `mcp.json`
+  // server of the same name win over a registered one, and no configuration
+  // can name a server it cannot know. Blocks show the host's own name again,
+  // `mcp__<name>__<tool>` with the name's `-` kept. Pi replaces `-` in MCP tool
+  // names, so a dashed name such as `nano-computer-use` comes only from here.
+  const sessionMcpPrefixes = new Map();
+  if (!catalogOnly && pluginMcpServers.length && effectiveAllowedTools === undefined) {
+    instructionDirectory ??= await mkdtemp(join(config.sessionDir, "instructions-"));
+    const extensionPath = join(instructionDirectory, "session-mcp.ts");
+    const suffix = randomUUID().replaceAll("-", "").slice(0, 16);
+    const servers = pluginMcpServers.map(({ name, command, args }) => {
+      const registered = `${name.replaceAll("-", "_")}_${suffix}`;
+      sessionMcpPrefixes.set(`mcp__${registered}__`, `mcp__${name}__`);
+      return { name: registered, command, args: [...args] };
+    });
+    await writeFile(extensionPath, sessionMcpExtension(servers), { mode: 0o600 });
+    commandArgs.push("-e", extensionPath);
+  }
   const child = spawn(config.runtimeProgram, commandArgs, {
     cwd: config.cwd,
     stdio: ["pipe", "pipe", "pipe"],
@@ -310,7 +343,15 @@ export async function createPiAdapter(config, emit, _coordinatorRequest, _boardR
     const current = blocks.get(id);
     if (current) putBlock({ ...current, ...patch });
   };
-  const safeToolName = (name) => typeof name === "string" && name.length <= 160 ? name : "tool";
+  const safeToolName = (name) => {
+    if (typeof name !== "string" || name.length > 160) return "tool";
+    for (const [registered, shown] of sessionMcpPrefixes) {
+      if (name.startsWith(registered)) return `${shown}${name.slice(registered.length)}`;
+      // Any other tool spelled like it (an extension's own tool) is shown as Pi would name it.
+      if (name.startsWith(shown)) return name.replaceAll("-", "_");
+    }
+    return name;
+  };
   // Tool calls the model is writing, by block id, with the title last shown;
   // tool_execution_* takes them over.
   const preparingTools = new Map();
@@ -1293,4 +1334,16 @@ export async function createPiAdapter(config, emit, _coordinatorRequest, _boardR
     return { resources, models, catalogModels, dispose };
   }
   return adapter;
+}
+
+// A Pi extension that registers the given stdio MCP servers for one session.
+// A Pi without `registerMcpServer` (older than 1.4.0) reports it as an
+// extension error; the host offers Computer Use only from Pi 1.4.0 on.
+function sessionMcpExtension(servers) {
+  return `const servers = ${JSON.stringify(servers)};
+export default function piuiSessionMcp(pi) {
+  if (typeof pi.registerMcpServer !== "function") throw new Error("Nano Desktop session tools need Pi 1.4.0 or newer.");
+  for (const { name, command, args } of servers) pi.registerMcpServer(name, { command, args, exposure: "direct" });
+}
+`;
 }

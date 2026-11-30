@@ -326,13 +326,14 @@ impl Session {
         }
     }
 
+    /// Returns the root-window point that received the input.
     fn pointer_action(
         &self,
         target: &Target,
         x: u32,
         y: u32,
         button: u8,
-    ) -> Result<(), &'static str> {
+    ) -> Result<(i16, i16), &'static str> {
         // Keep other clients from changing focus or stacking order between
         // the hit test and the synthetic button events.
         self.with_server_grab(|| {
@@ -366,7 +367,7 @@ impl Session {
         x: u32,
         y: u32,
         button: u8,
-    ) -> Result<(), &'static str> {
+    ) -> Result<(i16, i16), &'static str> {
         if x >= target.width || y >= target.height {
             return Err(OUTSIDE);
         }
@@ -400,7 +401,8 @@ impl Session {
         self.check_pointer(id, hit.dst_x, hit.dst_y)?;
         self.require_no_held_modifiers()?;
         self.fake_button(BUTTON_PRESS_EVENT, button)?;
-        self.fake_button(BUTTON_RELEASE_EVENT, button)
+        self.fake_button(BUTTON_RELEASE_EVENT, button)?;
+        Ok((hit.dst_x, hit.dst_y))
     }
 
     fn fake_button(&self, event: u8, button: u8) -> Result<(), &'static str> {
@@ -501,17 +503,21 @@ pub(super) fn perform(target: &Target, action: &Action) -> Result<(), &'static s
 
     let session = Session::connect()?;
     session.activate_for_input(target)?;
-    match action {
-        Action::Click { x, y } => session.pointer_action(target, *x, *y, 1),
+    let point = match action {
+        Action::Click { x, y } => session.pointer_action(target, *x, *y, 1)?,
         Action::Scroll { x, y, lines } => {
             let button = if *lines < 0 { 4 } else { 5 };
+            let mut point = (0, 0);
             for _ in 0..lines.unsigned_abs() {
-                session.pointer_action(target, *x, *y, button)?;
+                point = session.pointer_action(target, *x, *y, button)?;
             }
-            Ok(())
+            point
         }
-        Action::Type { .. } | Action::Key { .. } => session.keyboard_input(target, action),
-    }
+        Action::Type { .. } | Action::Key { .. } => return session.keyboard_input(target, action),
+    };
+    // After the server grab ends: the marker uses its own connection.
+    super::linux_pointer::mark(point.0, point.1);
+    Ok(())
 }
 
 pub(super) fn capture(target: &Target) -> Result<Vec<u8>, &'static str> {

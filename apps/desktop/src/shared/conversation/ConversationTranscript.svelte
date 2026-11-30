@@ -307,6 +307,25 @@
   const NEAR_BOTTOM = 32;
   const viewReady = $derived(blocks.length > 0 || !loading);
   let selectionHold = false;
+
+  // A message the reader sends is the new end of the conversation, wherever the view was: in a chat longer than
+  // the screen the reader is often above the end, and the message and the agent's work under it would stay out of
+  // sight. Following content never starts by itself, so sending is what starts it again. The user messages are
+  // counted rather than compared by id: a snapshot that renames the same messages is not a send.
+  let sentWatch: { users: number; last: string | undefined } | undefined;
+  $effect(() => {
+    const list = blocks;
+    const ready = viewReady;
+    untrack(() => {
+      if (!ready || printMode) return;
+      let users = 0;
+      for (const block of list) if (block.kind === 'user') users += 1;
+      const last = list[list.length - 1];
+      const known = sentWatch;
+      sentWatch = { users, last: last?.id };
+      if (known && users > known.users && last?.kind === 'user' && last.id !== known.last) void scrollToEnd();
+    });
+  });
   const rowKey = (item: TimelineViewItem): string => (item.type === 'block' ? item.block.id : item.id);
 
   function follow(node: HTMLDivElement, params: { key: string; ready: boolean }) {
@@ -338,12 +357,19 @@
     };
     let saved = '';
     let persistTimer: ReturnType<typeof setTimeout> | undefined;
+    // Where the reader was the last time the box was on screen: a box that is already out of the page (the chat
+    // was closed) reads scroll 0 and no layout, and must not overwrite it.
+    let onScreen: Pick<ReadingView, 'top' | 'anchor'> | undefined;
     const persist = () => {
       if (persistTimer !== undefined) clearTimeout(persistTimer);
       persistTimer = undefined;
       if (!positionStore || pendingView || searchOpen) return;
-      const anchor = following ? undefined : anchorOf();
-      const value: ReadingView = { top: Math.round(node.scrollTop), following, ...(anchor ? { anchor } : {}) };
+      if (node.isConnected) {
+        const anchor = following ? undefined : anchorOf();
+        onScreen = { top: Math.round(node.scrollTop), ...(anchor ? { anchor } : {}) };
+      } else if (!onScreen && !following) return;
+      const view = onScreen ?? { top: 0 };
+      const value: ReadingView = { top: view.top, following, ...(!following && view.anchor ? { anchor: view.anchor } : {}) };
       const fingerprint = `${current}:${JSON.stringify(value)}`;
       if (saved === fingerprint) return;
       try {
@@ -480,6 +506,7 @@
         if (next.key !== current) {
           persist();
           current = next.key;
+          onScreen = undefined;
           load();
         }
         void apply(next.ready);
@@ -546,10 +573,6 @@
   function time(value: string | undefined): string {
     return value ? new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
   }
-
-  function isPlainChatFile(attachment: ConversationAttachment): boolean {
-    return attachment.saveAs === true && attachment.presentation === 'file';
-  }
 </script>
 
 {#snippet attachmentList(files: readonly ConversationAttachment[])}
@@ -562,13 +585,23 @@
   {/if}
 {/snippet}
 
-{#snippet messageAttachments(files: readonly ConversationAttachment[])}
-  {@const folded = printMode ? [] : files.filter(isPlainChatFile)}
-  {@render attachmentList(folded.length ? files.filter(attachment => !isPlainChatFile(attachment)) : files)}
-  {#if folded.length}
-    <details class="chat-files">
-      <summary>{$t('Files · {0}', [folded.length])}</summary>
-      {@render attachmentList(folded)}
+{#snippet answerAttachments(blockId: string, files: readonly ConversationAttachment[])}
+  {@const standalone = files.filter((file) => file.group !== 'changed-files')}
+  {@const changed = files.filter((file) => file.group === 'changed-files')}
+  {@render attachmentList(standalone)}
+  {#if changed.length}
+    {@const disclosureId = JSON.stringify([sessionKey, blockId, 'changed-files'])}
+    <details class="changed-files" open={printMode || openState[disclosureId] === true}
+      ontoggle={(event) => {
+        if (!printMode) setOpen(disclosureId, event.currentTarget.open);
+      }}>
+      <summary>
+        <ChevronRight size={14} aria-hidden="true" />
+        {$t('Changed files ({0})', [changed.length])}
+      </summary>
+      {#if printMode || openState[disclosureId]}
+        {@render attachmentList(changed)}
+      {/if}
     </details>
   {/if}
 {/snippet}
@@ -644,7 +677,6 @@
         {:else}
           {@const block = item.block}
           {@const appearance = appearanceByBlock.get(block.id)}
-          {@const files = attachmentsByBlock.get(block.id)}
           <div class="item" class:item--controls={controlsByBlock.has(block.id)} data-timeline-block={block.id} data-row-id={block.id}>
             {#if headerDecorator}<div class="message-header-host" use:decorateHeader={block}></div>{/if}
             {#if appearance?.author}<div class="message-author">{appearance.author}</div>{/if}
@@ -728,7 +760,7 @@
                 {#if block.text}<MarkdownContent source={block.text} compact={true} {printMode} />{:else if block.safeSummary}<p class="muted">{block.safeSummary}</p>{/if}
               </details>
             {/if}
-            {#if files}{@render messageAttachments(files)}{/if}
+            {@render answerAttachments(block.id, attachmentsByBlock.get(block.id) ?? [])}
             {@render messageFooter(block)}
             {#if printMode && block.createdAt}<time datetime={block.createdAt}>{time(block.createdAt)}</time>{/if}
           </div>
@@ -784,17 +816,17 @@
   @media (hover: none) { .message-footer :global(.message-controls) { opacity: 1; } }
   .item--controls > .user, .item--controls > .assistant { margin-bottom: 2px; }
   .attachments { display: flex; flex-wrap: wrap; gap: var(--piui-space-2); padding: 0; margin: 0 0 var(--piui-space-2); list-style: none; }
-  .chat-files { margin-bottom: var(--piui-space-2); }
-  .chat-files summary {
-    width: fit-content;
-    padding: var(--piui-space-1);
-    border-radius: var(--piui-radius-sm);
-    color: var(--piui-text-muted);
-    cursor: pointer;
+  .changed-files { margin-bottom: var(--piui-space-2); }
+  .changed-files summary {
+    display: inline-flex; align-items: center; gap: var(--piui-space-1);
+    padding: var(--piui-space-1) var(--piui-space-2);
+    border: 1px solid var(--piui-border); border-radius: var(--piui-radius-sm);
+    color: var(--piui-text-muted); cursor: pointer;
   }
-  .chat-files summary:hover { color: var(--piui-text); }
-  .chat-files summary:focus-visible { outline: 2px solid var(--piui-focus); }
-  .chat-files[open] summary { margin-bottom: var(--piui-space-1); }
+  .changed-files summary:hover { background: var(--piui-hover); color: var(--piui-text); }
+  .changed-files summary:focus-visible { outline: 2px solid var(--piui-focus); outline-offset: 2px; }
+  .changed-files[open] summary { margin-bottom: var(--piui-space-2); }
+  .changed-files[open] summary :global(svg) { transform: rotate(90deg); }
   .transcript {
     position: relative;
     display: flex;

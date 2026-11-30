@@ -25,7 +25,7 @@ function calls(page: Page): Promise<{ type: string; fileId?: string }[]> {
 }
 
 test.describe('chat files', () => {
-  test('shows media previews and keeps plain files in one closed row beside the answer', async ({ lab, page }) => {
+  test('shows artifacts with the answer and expands ordinary writes from one count', async ({ lab, page }) => {
     await openChat(lab);
 
     const image = card(page, 'transport-diagram.png');
@@ -39,42 +39,34 @@ test.describe('chat files', () => {
     await expect(sound.getByRole('button', { name: 'Save as…' })).toBeVisible();
 
     const source = card(page, 'transport-notes.md');
-    const program = card(page, 'install-helper.exe');
-    const files = page.locator('details').filter({ has: page.getByText('Files · 2', { exact: true }) });
-    const summary = files.locator('summary');
-    await expect(summary).toBeVisible();
-    await expect(files).toHaveJSProperty('open', false);
-    await expect(source).toBeHidden();
-    await expect(program).toBeHidden();
-
-    await summary.focus();
+    const changed = page.getByText('Changed files (2)', { exact: true });
+    await expect(changed).toBeVisible();
+    await expect(source).toHaveCount(0);
+    await changed.focus();
+    await expect(changed).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(files).toHaveJSProperty('open', true);
     await expect(source).toBeVisible();
     await expect(source.locator('img, audio, video')).toHaveCount(0);
     await expect(source).toContainText('Written');
 
     // A file the app will not open still offers a copy and its folder.
+    const program = card(page, 'install-helper.exe');
     await expect(program.getByRole('button', { name: 'install-helper.exe' })).toHaveCount(0);
     await expect(program.getByRole('button', { name: 'Save as…' })).toBeVisible();
     await expect(program.getByRole('button', { name: 'Open containing folder' })).toBeVisible();
 
-    await expect(summary).toBeFocused();
-    await page.keyboard.press('Space');
-    await expect(files).toHaveJSProperty('open', false);
-    await expect(source).toBeHidden();
-    await expect(image).toBeVisible();
-
     // Nothing but ids went to the host.
     expect((await calls(page)).filter((call) => call.type === 'preview').length).toBeGreaterThanOrEqual(2);
+    await changed.click();
+    await expect(source).toHaveCount(0);
+    await expect(image).toBeVisible();
   });
 
   test('saves a copy and shows the folder from the keyboard', async ({ lab, page }) => {
     await openChat(lab);
-    await page.getByText('Files · 2', { exact: true }).click();
-    const source = card(page, 'transport-notes.md');
-    const save = source.getByRole('button', { name: 'Save as…' });
-    const reveal = source.getByRole('button', { name: 'Open containing folder' });
+    const sound = card(page, 'narration.wav');
+    const save = sound.getByRole('button', { name: 'Save as…' });
+    const reveal = sound.getByRole('button', { name: 'Open containing folder' });
 
     await save.focus();
     await expect(save).toBeFocused();
@@ -98,7 +90,7 @@ test.describe('chat files', () => {
 
   test('opens a file through the host', async ({ lab, page }) => {
     await openChat(lab);
-    await page.getByText('Files · 2', { exact: true }).click();
+    await page.getByText('Changed files (2)', { exact: true }).click();
     await card(page, 'transport-notes.md').getByRole('button', { name: 'transport-notes.md' }).click();
     await expect.poll(async () => (await calls(page)).filter((call) => call.type === 'open').length).toBe(1);
   });

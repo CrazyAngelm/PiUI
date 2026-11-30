@@ -4229,7 +4229,7 @@ pub struct SessionTaskStopResultV1 {
 }
 
 fn supports_computer_use(record: &PersistedSession) -> bool {
-    record.harness == HarnessKind::ClaudeCode
+    matches!(record.harness, HarnessKind::ClaudeCode | HarnessKind::Pi)
         && matches!(
             record.permission_mode,
             PermissionMode::Native | PermissionMode::FullAccess
@@ -4260,6 +4260,8 @@ pub fn workspace_computer_use_v1(
     let available = !state.safe_mode
         && crate::computer_use::available()
         && supports_computer_use(&record)
+        && (record.harness != HarnessKind::Pi
+            || piui_runtime::workspace_runtime::installed_pi_takes_session_mcp())
         && (state.is_personal_workspace(&record.workspace_id)
             || crate::api::verified_project_directory(state.inner(), &record.workspace_id, true)
                 .is_ok());
@@ -7909,13 +7911,19 @@ Board."
             host.plugin_mcp_servers(&ordinary, cwd, false).await,
             vec![server.clone()]
         );
-        assert_eq!(
-            host.plugin_mcp_servers(&record(HarnessKind::Hermes, None), cwd, false)
-                .await,
-            vec![server]
-        );
+        for harness in [HarnessKind::Pi, HarnessKind::Hermes] {
+            assert_eq!(
+                host.plugin_mcp_servers(&record(harness, None), cwd, false)
+                    .await,
+                vec![server.clone()]
+            );
+        }
         // Harnesses without per-session MCP, managed runs and restricted starts get none.
-        for harness in [HarnessKind::Pi, HarnessKind::Codex, HarnessKind::PrimeAgent] {
+        for harness in [
+            HarnessKind::Nano,
+            HarnessKind::Codex,
+            HarnessKind::PrimeAgent,
+        ] {
             assert!(
                 host.plugin_mcp_servers(&record(harness, None), cwd, false)
                     .await
@@ -7933,6 +7941,7 @@ Board."
                 .is_empty()
         );
 
+        let mut pi = record(HarnessKind::Pi, None);
         for (mode, allowed) in [
             (PermissionMode::Native, true),
             (PermissionMode::FullAccess, true),
@@ -7940,12 +7949,16 @@ Board."
             (PermissionMode::WorkspaceWrite, false),
         ] {
             ordinary.permission_mode = mode;
+            pi.permission_mode = mode;
             assert_eq!(super::supports_computer_use(&ordinary), allowed, "{mode:?}");
+            assert_eq!(super::supports_computer_use(&pi), allowed, "Pi {mode:?}");
         }
-        assert!(!super::supports_computer_use(&record(
-            HarnessKind::Hermes,
-            None
-        )));
+        for harness in [HarnessKind::Hermes, HarnessKind::Nano, HarnessKind::Codex] {
+            assert!(
+                !super::supports_computer_use(&record(harness, None)),
+                "{harness:?}"
+            );
+        }
         assert!(!super::supports_computer_use(&record(
             HarnessKind::ClaudeCode,
             Some("run-1")

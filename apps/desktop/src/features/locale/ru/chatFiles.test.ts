@@ -8,7 +8,7 @@ const STRINGS = [
   'Save as…',
   'Open containing folder',
   'File saved',
-  'Files · {0}',
+  'Changed files ({0})',
   ...Object.values(ORIGIN_LABELS),
   '{0} B',
   '{0} KB',
@@ -25,7 +25,7 @@ describe('Russian copy for chat files', () => {
     for (const text of STRINGS) expect(lookupRussian(text), text).toBeDefined();
   });
 
-  it('keeps the placeholders of the file count and size units', () => {
+  it('keeps the placeholders of the size units', () => {
     for (const [key, value] of Object.entries(chatFilesRu)) {
       expect(value.includes('{0}'), key).toBe(key.includes('{0}'));
     }
