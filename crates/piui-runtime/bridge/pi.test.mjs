@@ -944,22 +944,21 @@ test("a Nano session reopened without a model keeps its recorded Nano model and 
   } finally { await rm(recording.directory, { recursive: true, force: true }); }
 });
 
-test("the Nano lane refuses what the Pi lane refuses, and starts without the board tool", async () => {
+test("the Nano lane refuses unsupported settings and any extra host tool", async () => {
   const refused = [
     [{ permissionMode: "workspace-write" }, "unsupported-policy"],
     [{ coordination: true }, "unsupported-policy"],
     [{ nativeSubagents: true }, "unsupported-policy"],
     [{ allowedTools: ["workspace"] }, "unsupported-policy"],
+    [{ hostTools: ["board"] }, "unsupported-policy"],
+    [{ hostTools: ["sidekick", "sessions"] }, "unsupported-policy"],
+    [{ hostTools: ["sidekick"] }, "unsupported-policy"], // no authenticated broker callback
     [{ resourceRules: [{ kind: "skill", id: "canary", enabled: false }] }, "unsupported-resource-policy"],
     [{ pluginMcpServers: [{ name: "example", command: process.execPath, args: ["server.mjs"] }] }, "unsupported-settings"],
   ];
   for (const [overrides, code] of refused) {
     await assert.rejects(createPiAdapter(nanoConfig({ runtimeProgram: "must-not-launch", ...overrides }), () => {}), { bridgeCode: code }, JSON.stringify(overrides));
   }
-  const events = [];
-  const adapter = await createPiAdapter(nanoConfig({ hostTools: ["board"] }), (event) => events.push(event));
-  try { assert.deepEqual(events.filter((event) => event.type === "notice"), [{ type: "notice", code: "unsupported-board-tool" }]); }
-  finally { await adapter.dispose(); }
 });
 
 test("a Nano session needs Pi 1.4.0 or newer when the version is known", async () => {

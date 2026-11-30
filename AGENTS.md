@@ -281,9 +281,11 @@ Design and behaviour: `docs/NANO_DESKTOP.md`; server contract:
   write the user's `~/.pi`, `auth.json` or global Pi configuration. Permission
   modes are `native` (approval guard), `read-only` and `full-access`;
   `workspace-write`, thinking levels, speed tiers, per-agent tools, skills, MCP,
-  native subagents, the board tool, the coordinator role and a Fusion lead are
-  refused before launch. Fusion allows Nano only as the sidekick. Never describe
-  the Nano agent as sandboxed.
+  native subagents, the board tool and the coordinator role are refused before
+  launch. For a registered Fusion lead, the host grants exactly `HostTool::Sidekick`
+  and loads the bundled extension via the private RPC bridge. Ordinary chats and
+  Fusion sidekicks receive none of these host tools. Never describe the Nano agent
+  as sandboxed.
 - Nano models are the server's modes (`auto`, `free`, `fast`, `smart`) from the
   account's entitlements; never name, promise or hard-code a provider model, and
   never treat a mode as available unless entitlements say so. Money is not

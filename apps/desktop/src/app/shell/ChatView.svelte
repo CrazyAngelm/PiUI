@@ -56,6 +56,7 @@
   import SidekickOfBadge from '../fusion/SidekickOfBadge.svelte';
   import { fusionMembership } from '../fusion/fusionMembership.svelte';
   import NanoPetStatus from '../nano/NanoPetStatus.svelte';
+  import { NANO_WORK_STATUS_COPY, nanoWorkRecovery } from '../nano/nanoWorkRecovery.svelte';
   import { remoteMode } from '../nano/remoteMode';
   import type { InteractiveAppTarget, InteractiveReplyBlock } from '../interactive/decorate';
   import Mark from '../marks/Mark.svelte';
@@ -79,6 +80,11 @@
   const store = useWorkspace();
 
   const session = $derived(store.catalog.sessions.find((item) => item.id === sessionId));
+  const canReadWorkRecovery = $derived(!remoteMode && !store.safeMode && session?.harness === 'nano');
+  const workRecovery = $derived(canReadWorkRecovery ? nanoWorkRecovery.get(sessionId) : undefined);
+  $effect(() => {
+    if (active && canReadWorkRecovery) void nanoWorkRecovery.load(sessionId).catch(() => {});
+  });
   let computerUseGrant = $state<{ sessionId: string; settings: ComputerUseSettings } | undefined>();
   const computerUse = $derived(computerUseGrant?.sessionId === sessionId ? computerUseGrant.settings : undefined);
   let computerUseBusy = $state(false);
@@ -272,7 +278,7 @@
   // promptable session outside safe mode. While it shows its own "Stop turn" the header
   // stays quiet, so a running turn has exactly one stop control.
   const composerShown = $derived(
-    snapshot !== undefined && !store.safeMode && !isSidekick && !snapshot.session.runId && snapshot.session.status !== 'closed' && snapshot.capabilities.prompt.supported,
+    snapshot !== undefined && !workRecovery && !store.safeMode && !isSidekick && !snapshot.session.runId && snapshot.session.status !== 'closed' && snapshot.capabilities.prompt.supported,
   );
   const composerStops = $derived(composerShown && (session?.status === 'running' || session?.status === 'stopping'));
 
@@ -290,7 +296,7 @@
   const replyBlock = $derived<InteractiveReplyBlock | undefined>(
     store.safeMode ? 'safe-mode'
     : session?.status === 'closed' ? 'closed'
-    : isSidekick || session?.runId ? 'read-only'
+    : workRecovery || isSidekick || session?.runId ? 'read-only'
     : snapshot !== undefined && !snapshot.capabilities.prompt.supported ? 'no-prompt'
     : running ? 'busy'
     : undefined,
@@ -309,7 +315,7 @@
   const copied = new CopyFeedback();
   onDestroy(() => copied.dispose());
   let branching = $state(false);
-  const branchable = $derived(!remoteMode && !isSidekick && !session?.runId);
+  const branchable = $derived(!remoteMode && !workRecovery && !isSidekick && !session?.runId);
   const messageControls = $derived(
     snapshot ? buildMessageControls(snapshot.blocks, { readOnly: !branchable, running, locked: store.safeMode || branching, copiedId: copied.id }) : [],
   );
@@ -431,7 +437,7 @@
                 ? [{ label: computerUse.enabled ? $t('Turn off Computer Use') : $t('Allow Computer Use in this chat'), icon: Monitor, disabled: computerUseBusy, onSelect: () => void toggleComputerUse() }]
                 : []),
               { label: $t('Refresh from history'), icon: RefreshCw, onSelect: () => void store.reconcileSession(session.id) },
-              ...(snapshot && !session.runId && !remoteMode
+              ...(snapshot && !workRecovery && !session.runId && !remoteMode
                 ? [{ label: $t('Continue in another harness…'), icon: ArrowRightLeft, disabled: store.safeMode, onSelect: () => void startHandoff(store, snapshot, $t) }]
                 : []),
               ...(!session.runId && !isSidekick && !remoteMode
@@ -472,6 +478,10 @@
           {/if}
         </div>
       </header>
+
+      {#if workRecovery}
+        <p role="status" class="chat__transfer-status">{$t(NANO_WORK_STATUS_COPY[workRecovery.state])}</p>
+      {/if}
 
       <div class="chat__computer-use-status" role="status">
         {#if computerUseActive}
@@ -522,6 +532,7 @@
               {/if}
             {/snippet}
           </Transcript>
+          {#if !workRecovery}
           <div class="composer-zone">
             {#each snapshot.approvals as approval (approval.id)}
               <ApprovalCard {approval} session={snapshot.session} />
@@ -591,6 +602,7 @@
             {/if}
             <ExtensionSurface sessionId={snapshot.session.id} status={snapshot.session.status} placement="below" agentLabel={harnessMeta(snapshot.session.harness).label} />
           </div>
+          {/if}
         {:else if loadingNow}
           <div class="loading"><Skeleton lines={6} /></div>
         {:else}
@@ -624,6 +636,13 @@
 {/if}
 
 <style>
+  .chat__transfer-status {
+    flex: none;
+    margin: 0;
+    padding: var(--piui-space-2) var(--piui-space-4);
+    border-block-end: 1px solid var(--piui-border);
+    color: var(--piui-text-muted);
+  }
   .chat {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

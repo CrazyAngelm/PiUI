@@ -131,6 +131,78 @@ fn alert(description: AlertDescription) -> ChannelError {
     ChannelError::PeerAlert(description)
 }
 
+#[test]
+fn work_handover_uses_pinned_tls_and_survives_a_channel_replacement() {
+    use crate::work_transfer::{Activation, OwnershipStore};
+    use ring::digest;
+
+    let fixture = tempfile::tempdir().expect("fixture");
+    let (source_key, target_key) = (key(), key());
+    let mut source_owner =
+        OwnershipStore::open(&fixture.path().join("source"), &source_key).expect("source store");
+    let mut target_owner =
+        OwnershipStore::open(&fixture.path().join("target"), &target_key).expect("target store");
+    let work = &source_owner.create_work().expect("work identity");
+    let (mut source, mut target) = pinned(&source_key, &target_key);
+    let target_pin = endpoints(&source).peer_spki;
+    let source_pin = endpoints(&target).peer_spki;
+
+    let manifest = b"synthetic Nano checkpoint manifest";
+    let hash = |bytes: &[u8]| -> [u8; 32] {
+        digest::digest(&digest::SHA256, bytes)
+            .as_ref()
+            .try_into()
+            .expect("SHA-256")
+    };
+    let offer = source_owner
+        .offer(work, &target_pin, hash(manifest))
+        .expect("offer");
+    let received = deliver(
+        &mut source,
+        &mut target,
+        &serde_json::to_vec(&offer).expect("encode"),
+    );
+    let received_offer = serde_json::from_slice(&received).expect("offer");
+    let staged = deliver(&mut source, &mut target, manifest);
+    let ready = target_owner
+        .prepare(&received_offer, &source_pin, hash(&staged), &[])
+        .expect("prepared");
+    let received = deliver(
+        &mut target,
+        &mut source,
+        &serde_json::to_vec(&ready).expect("encode"),
+    );
+    let ready = serde_json::from_slice(&received).expect("ready");
+    let release = source_owner
+        .release_after_stop(&offer, &ready)
+        .expect("source fenced");
+    drop((source, target));
+
+    let (mut source, mut target) = pinned(&source_key, &target_key);
+    let received = deliver(
+        &mut source,
+        &mut target,
+        &serde_json::to_vec(&release).expect("encode"),
+    );
+    let release = serde_json::from_slice(&received).expect("release");
+    assert_eq!(
+        target_owner
+            .accept(&release, &endpoints(&target).peer_spki)
+            .expect("activate"),
+        Activation::Accepted
+    );
+    assert!(
+        !source_owner
+            .can_execute(work)
+            .expect("source remains fenced")
+    );
+    assert!(
+        target_owner
+            .can_execute(work)
+            .expect("target owns checkpoint")
+    );
+}
+
 // ---------------------------------------------------------------- channel
 
 #[test]

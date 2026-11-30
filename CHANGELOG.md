@@ -4,6 +4,13 @@ All notable changes to Nano Desktop (formerly PiUI) are documented here.
 
 Nano Desktop is currently a developer preview. Versions before 1.0 may change without a stable migration promise; changes to typed host contracts remain versioned under `contracts/`.
 
+## [0.3.18] - 2026-11-29
+
+### Added
+
+- Continue a Nano Harness CLI session in Nano Web with selected attachments.
+- Move the lead and sidekick of a Nano Fusion pair to a connected device.
+
 ## [0.3.16] - 2026-11-27
 
 ### Added

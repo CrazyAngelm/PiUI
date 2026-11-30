@@ -455,7 +455,7 @@ impl NanoHost {
         Ok((lease, modes))
     }
 
-    fn connector_home(&self, harness: &str) -> std::path::PathBuf {
+    pub(super) fn connector_home(&self, harness: &str) -> std::path::PathBuf {
         self.agent_dir
             .parent()
             .unwrap_or(&self.agent_dir)

@@ -25,14 +25,15 @@ the sidekick (later).
 
 | Role | Harnesses | Permission rule |
 |---|---|---|
-| Lead | Claude Code; Codex (a thread started as a Fusion lead) | not read-only |
+| Lead | Nano, Claude Code, Codex | the lead's supported permission modes |
 | Sidekick | Claude Code | full access, or native when the lead is Claude Code native |
 | Sidekick | Codex | workspace-write needs `[windows] sandbox = "unelevated"\|"elevated"` in the person's Codex `config.toml` (read-only check; PiUI never writes it) |
 | Sidekick | Pi | lead and sidekick both full access |
+| Sidekick | Nano | read-only or full access, or native with a Nano native lead |
 
 Authority never grows (ADR-076). Each adapter preset has an effective
 capability snapshot derived from what its bridge launches
-(`fusion/capability.rs`): writes, reads, shell, network and MCP. Claude Code
+(`crates/piui-runtime/src/fusion/capability.rs`): writes, reads, shell, network and MCP. Claude Code
 read-only (`plan`) and workspace-write (`acceptEdits`) run no command, MCP
 tool or outside read, because PiUI lets their approvals only be denied; Codex
 read-only / workspace-write run any command inside the sandbox and read the
@@ -114,6 +115,11 @@ runtime starts (`FusionSessionHooks::setup`):
 - **Lead:** host tool `sidekick` (plus the board tool if the project board is
   on), fixed lead instructions, native subagents off unless the option allows
   them.
+- **Nano lead:** the only host tool is `sidekick`. The host loads the trusted
+  extension into Nano's private agent directory. The bridge matches its internal
+  RPC input to the current native tool execution and waits for its exact tool-end
+  receipt before acknowledging delivery. Nano's approval, account and safe-mode
+  rules also apply in Fusion.
 - **Sidekick:** fixed sidekick instructions (pushback rule fixed at start),
   no board, no plugin MCP servers, native subagents off (Claude Code, Codex).
   Its turns belong to the broker: the WebView cannot message it, change its
@@ -455,7 +461,7 @@ it. A failed launch leaves the previous pair in place.
 
 ## Tests
 
-Host: `src-tauri/src/fusion/tests.rs` (pair matrix, sandbox check, report
+Portable core: `crates/piui-runtime/src/fusion/tests.rs` (the broker, rules and shared operations run without Tauri; the headless CLI wiring is in the module docs of `crates/piui-runtime/src/fusion/mod.rs`). Desktop adapter: `src-tauri/src/fusion/tests.rs` (session hooks, error and storage shapes). Core tests cover: pair matrix, sandbox check, report
 parsing and envelope escaping, brief checks, pages; broker with a fake
 workspace: tool delivery once, idle follow-up once, one writer, identity
 replay and conflict, no-answer, stop proof and uncertain, restart without

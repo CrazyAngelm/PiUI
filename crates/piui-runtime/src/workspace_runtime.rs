@@ -292,11 +292,11 @@ impl HarnessKind {
     /// Whether the adapter can take the Fusion `sidekick` host tool (ADR-043):
     /// Claude Code through its session MCP server, and Codex through a dynamic
     /// tool registered on `thread/start` (a resumed thread keeps it only when
-    /// it was started with it). Other adapters, Nano included, cannot lead a
-    /// Fusion chat in v1; Nano may still be a sidekick.
+    /// it was started with it). Nano loads its bundled tool on the private RPC
+    /// pipe when the local Fusion membership grants it.
     #[must_use]
     pub const fn supports_sidekick_tool(self) -> bool {
-        matches!(self, Self::ClaudeCode | Self::Codex)
+        matches!(self, Self::ClaudeCode | Self::Codex | Self::Nano)
     }
 
     /// The ACP descriptor id of an ACP identity.
@@ -1926,6 +1926,33 @@ impl NativeRuntime {
         spawned
     }
 
+    /// Starts the same contained Nano bridge against the locally selected
+    /// standalone Nano Harness installation. No global harness is resolved.
+    pub async fn spawn_installed_nano(
+        config: NativeRuntimeConfig,
+        node: &Path,
+        cli: &Path,
+    ) -> Result<(Self, NativeEventReceiver), NativeRuntimeError> {
+        if config.harness != HarnessKind::Nano || config.native_path.is_none() {
+            return Err(NativeRuntimeError::InvalidConfiguration);
+        }
+        validate_config(&config)?;
+        let (node, cli) = crate::work_checkpoint::installed_nano_paths(node, cli)
+            .map_err(|_| NativeRuntimeError::NanoRuntimeUnavailable)?;
+        let node = process_directory(&node);
+        let cli = process_directory(&cli)
+            .into_os_string()
+            .into_string()
+            .map_err(|_| NativeRuntimeError::NanoRuntimeUnavailable)?;
+        let launch = ResolvedHarnessLaunch {
+            program: node.clone(),
+            args: vec![cli, "embedded".into()],
+            version: None,
+        };
+        let source = bridge_source(HarnessKind::Nano)?;
+        Self::spawn_resolved(config, node, launch, source, false, false, None).await
+    }
+
     /// Starts verified Prime on the host's isolated Nano provider. The lease
     /// travels only in this bridge process's environment, then in its registry.
     pub async fn spawn_prime_nano(
@@ -3147,6 +3174,7 @@ fn validate_nano_config(config: &NativeRuntimeConfig) -> Result<(), NativeRuntim
     if config.permission_mode == PermissionMode::WorkspaceWrite
         || config.coordination
         || config.native_subagents == Some(true)
+        || !matches!(config.host_tools.as_slice(), [] | [HostTool::Sidekick])
         // No speed setting exists for Nano; it is never silently ignored.
         || config.service_tier.is_some()
         || !nano.agent_dir.is_absolute()
@@ -3532,7 +3560,7 @@ async fn resolve_session_launch(
     settle_search_path().await?;
     #[cfg(bundled_nano_runtime)]
     if config.harness == HarnessKind::Nano {
-        use crate::bundled_nano::{NODE, PI_CLI, PI_VERSION};
+        use crate::bundled_nano::{NANO_CLI, NODE, PI_VERSION};
 
         if !harness_version_supported(HarnessKind::Nano, Some(PI_VERSION)) {
             return Err(NativeRuntimeError::NanoRuntimeUnavailable);
@@ -3547,12 +3575,12 @@ async fn resolve_session_launch(
             .map_err(|_| NativeRuntimeError::Spawn)?
             .map_err(|_| NativeRuntimeError::NanoRuntimeUnavailable)?;
         let node = root.join(NODE);
-        let entry = root.join(PI_CLI);
+        let entry = root.join(NANO_CLI);
         return Ok((
             node.clone(),
             ResolvedHarnessLaunch {
                 program: node,
-                args: vec![entry.to_string_lossy().into_owned()],
+                args: vec![entry.to_string_lossy().into_owned(), "embedded".into()],
                 version: Some(PI_VERSION.to_owned()),
             },
         ));
@@ -7557,8 +7585,8 @@ mod tests {
     }
 
     #[test]
-    fn nano_is_pi_without_host_tools_mcp_subagents_and_the_lead_role() {
-        assert!(!HarnessKind::Nano.supports_sidekick_tool());
+    fn nano_supports_fusion_lead_without_mcp_or_native_subagents() {
+        assert!(HarnessKind::Nano.supports_sidekick_tool());
         assert!(!HarnessKind::Nano.accepts_session_mcp());
         let verified = verified_harness_capabilities(HarnessKind::Nano);
         assert!(verified.prompt.supported && verified.resume.supported);
@@ -7646,6 +7674,26 @@ mod tests {
             args: Vec::new(),
         }];
         assert!(validate_config(&config).is_err());
+    }
+
+    #[test]
+    fn nano_accepts_only_the_single_fusion_tool_as_a_host_grant() {
+        let mut config = nano_config();
+        config.host_tools = vec![HostTool::Sidekick];
+        assert_eq!(validate_config(&config), Ok(()));
+        for rejected in [
+            vec![HostTool::Board],
+            vec![HostTool::Sessions],
+            vec![HostTool::BrowserForm],
+            vec![HostTool::Sidekick, HostTool::Sidekick],
+            vec![HostTool::Sidekick, HostTool::Board],
+        ] {
+            config.host_tools = rejected;
+            assert_eq!(
+                validate_config(&config),
+                Err(NativeRuntimeError::InvalidConfiguration)
+            );
+        }
     }
 
     #[test]

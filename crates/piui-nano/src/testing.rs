@@ -28,6 +28,11 @@ use crate::wire::tests::server_fixture;
 
 type Body = UnsyncBoxBody<Bytes, Infallible>;
 
+pub(crate) const EXECUTION_CONTROLLER_ID: &str = "dev_EBESExQVFhcYGRobHB0eHw";
+pub(crate) const EXECUTION_TARGET_DEVICE_ID: &str = "dev_AAECAwQFBgcICQoLDA0ODw";
+pub(crate) const EXECUTION_HOST_ID: &str = "hst_AAECAwQFBgcICQoLDA0ODw";
+type RegistrationObserver = Box<dyn Fn(&str) + Send + Sync>;
+
 /// How the fake gateway answers chat completions.
 pub(crate) enum Gateway {
     /// A small JSON completion.
@@ -71,6 +76,14 @@ pub(crate) struct FakeState {
     pub(crate) clients: Vec<String>,
     pub(crate) avatar: Option<FakeAvatar>,
     pub(crate) avatar_calls: Vec<(String, String)>,
+    pub(crate) execution_hosts: bool,
+    pub(crate) execution_host_stream: Option<mpsc::UnboundedReceiver<Bytes>>,
+    pub(crate) execution_host_posts: Vec<Value>,
+    execution_host_device: Option<&'static str>,
+    execution_host_peer: Option<mpsc::UnboundedSender<Bytes>>,
+    pub(crate) execution_host_registration_observer: Option<RegistrationObserver>,
+    pub(crate) execution_host_registration_gate: Option<Arc<Notify>>,
+    pub(crate) execution_host_revocations: Vec<String>,
 }
 
 /// Synthetic avatar responses; tests control a held body without real assets.
@@ -114,6 +127,14 @@ impl FakeNano {
             clients: Vec::new(),
             avatar: None,
             avatar_calls: Vec::new(),
+            execution_hosts: false,
+            execution_host_stream: None,
+            execution_host_posts: Vec::new(),
+            execution_host_device: None,
+            execution_host_peer: None,
+            execution_host_registration_observer: None,
+            execution_host_registration_gate: None,
+            execution_host_revocations: Vec::new(),
         }));
         let (tx, mut rx) = oneshot::channel::<()>();
         let served = state.clone();
@@ -149,6 +170,30 @@ impl FakeNano {
 
     pub(crate) fn state(&self) -> MutexGuard<'_, FakeState> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Connect two authenticated fake clients through their actual HTTP/SSE
+    /// endpoints. The fixture copies outer frames without inspecting TLS.
+    pub(crate) fn connect_execution_hosts(&self, target: &Self) {
+        let (controller_sse, controller_events) = mpsc::unbounded_channel();
+        let (target_sse, target_events) = mpsc::unbounded_channel();
+        send_host_event(&controller_sse, json!({ "type": "ready", "grants": [] }));
+        send_host_event(&target_sse, json!({ "type": "ready", "grants": [] }));
+        for (server, device, events, peer) in [
+            (self, EXECUTION_CONTROLLER_ID, controller_events, target_sse),
+            (
+                target,
+                EXECUTION_TARGET_DEVICE_ID,
+                target_events,
+                controller_sse,
+            ),
+        ] {
+            let mut state = server.state();
+            state.execution_hosts = true;
+            state.execution_host_device = Some(device);
+            state.execution_host_stream = Some(events);
+            state.execution_host_peer = Some(peer);
+        }
     }
 
     pub(crate) fn config(&self) -> NanoConfig {
@@ -260,21 +305,27 @@ fn gateway_answer(s: &mut FakeState) -> GatewayAnswer {
             s.gateway = Gateway::Hang;
             return GatewayAnswer::Hang;
         }
-        Gateway::Stream(receiver) => {
-            let stream = futures_util::stream::unfold(receiver, |mut receiver| async move {
-                receiver
-                    .recv()
-                    .await
-                    .map(|chunk| (Ok::<_, Infallible>(Frame::data(chunk)), receiver))
-            });
-            let mut response = Response::new(StreamBody::new(stream).boxed_unsync());
-            response.headers_mut().insert(
-                http::header::CONTENT_TYPE,
-                http::HeaderValue::from_static("text/event-stream"),
-            );
-            response
-        }
+        Gateway::Stream(receiver) => sse_response(receiver),
     })
+}
+
+fn sse_response(receiver: mpsc::UnboundedReceiver<Bytes>) -> Response<Body> {
+    let stream = futures_util::stream::unfold(receiver, |mut receiver| async move {
+        receiver
+            .recv()
+            .await
+            .map(|chunk| (Ok::<_, Infallible>(Frame::data(chunk)), receiver))
+    });
+    let mut response = Response::new(StreamBody::new(stream).boxed_unsync());
+    response.headers_mut().insert(
+        http::header::CONTENT_TYPE,
+        http::HeaderValue::from_static("text/event-stream"),
+    );
+    response
+}
+
+fn send_host_event(stream: &mpsc::UnboundedSender<Bytes>, event: Value) {
+    let _ = stream.send(Bytes::from(format!("data: {event}\n\n")));
 }
 
 async fn route(
@@ -321,7 +372,75 @@ async fn route(
             for key in ["billing", "devices", "signup", "cloud"] {
                 meta["links"][key] = Value::from(format!("{origin}/{key}"));
             }
+            meta["capabilities"]["executionHosts"] = Value::Bool(lock().execution_hosts);
             json_response(200, &meta)
+        }
+        (Method::GET, "/api/desktop/v1/hosts/stream") if authorized() => {
+            match lock().execution_host_stream.take() {
+                Some(stream) => sse_response(stream),
+                None => error(404, "host_not_found"),
+            }
+        }
+        (Method::POST, "/api/desktop/v1/hosts/channels/test-channel/frames") if authorized() => {
+            let value: Value = serde_json::from_slice(&body).expect("synthetic relay POST");
+            let mut state = lock();
+            if let Some(peer) = &state.execution_host_peer {
+                send_host_event(
+                    peer,
+                    json!({
+                        "type": "frames", "channelId": "test-channel", "frames": value["frames"],
+                    }),
+                );
+            }
+            state.execution_host_posts.push(value);
+            json_response(200, &json!({ "status": "delivered" }))
+        }
+        (Method::POST, "/api/desktop/v1/hosts/channels") if authorized() => {
+            let value: Value = serde_json::from_slice(&body).expect("synthetic channel open");
+            let Some(peer) = lock().execution_host_peer.clone() else {
+                return error(404, "host_not_found");
+            };
+            let mut event = json!({
+                "type": "channel-open", "channelId": "test-channel", "hostId": value["hostId"],
+                "controllerDeviceId": EXECUTION_CONTROLLER_ID, "purpose": value["purpose"],
+            });
+            if let Some(grant) = value.get("grantId") {
+                event["grantId"] = grant.clone();
+            }
+            send_host_event(&peer, event);
+            json_response(200, &json!({ "channelId": "test-channel" }))
+        }
+        (Method::PUT, path)
+            if path.starts_with("/api/desktop/v1/hosts/self/grants/") && authorized() =>
+        {
+            let gate = {
+                let state = lock();
+                if let Some(observer) = &state.execution_host_registration_observer {
+                    observer(path.trim_start_matches("/api/desktop/v1/hosts/self/grants/"));
+                }
+                state.execution_host_registration_gate.clone()
+            };
+            if let Some(gate) = gate {
+                gate.notified().await;
+            }
+            json_response(204, &Value::Null)
+        }
+        (Method::DELETE, path)
+            if path.starts_with("/api/desktop/v1/hosts/self/grants/") && authorized() =>
+        {
+            lock()
+                .execution_host_revocations
+                .push(path.rsplit('/').next().unwrap_or_default().to_owned());
+            json_response(204, &Value::Null)
+        }
+        (Method::DELETE, "/api/desktop/v1/hosts/channels/test-channel") if authorized() => {
+            if let Some(peer) = &lock().execution_host_peer {
+                send_host_event(
+                    peer,
+                    json!({ "type": "channel-closed", "channelId": "test-channel" }),
+                );
+            }
+            json_response(204, &Value::Null)
         }
         (Method::POST, "/connect/token") => {
             let gate = {
@@ -376,7 +495,11 @@ async fn route(
             json_response(200, &json!({}))
         }
         (Method::GET, "/api/desktop/v1/me") if authorized() => {
-            json_response(200, &server_fixture("me"))
+            let mut me = server_fixture("me");
+            if let Some(device) = lock().execution_host_device {
+                me["device"]["id"] = Value::from(device);
+            }
+            json_response(200, &me)
         }
         (Method::GET, path) if path.contains("/avatars") => {
             let mut s = lock();

@@ -1,4 +1,5 @@
 import { forgetHarnessCatalogs } from '../../host-api/harnessModels';
+import { nanoExecution } from '../../host-api/nanoExecutionClient';
 import {
   NANO_ACCOUNT_ERROR_COPY,
   NANO_HARNESS,
@@ -190,6 +191,10 @@ export class NanoAccount {
 
   signIn(): Promise<boolean> {
     return this.run('sign-in', () => this.client.signIn());
+  }
+
+  signInForConnectedWork(): Promise<boolean> {
+    return this.run('sign-in', nanoExecution.signIn);
   }
 
   cancelSignIn(): Promise<boolean> {

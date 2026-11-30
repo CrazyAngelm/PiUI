@@ -88,10 +88,10 @@ describe('default Fusion pair', () => {
     expect(pair?.sidekick.permissionMode).toBe('full-access');
   });
 
-  it('puts both roles at full access for a Nano sidekick too', () => {
+  it('prefers an available Nano lead, and uses native approvals for a Nano-only pair', () => {
     const pair = defaultPair(['codex', 'nano']);
-    expect(pair).toMatchObject({ lead: { harness: 'codex', permissionMode: 'full-access' }, sidekick: { harness: 'nano', permissionMode: 'full-access' } });
-    expect(defaultPair(['nano'])).toBeUndefined();
+    expect(pair).toMatchObject({ lead: { harness: 'nano', permissionMode: 'full-access' }, sidekick: { harness: 'codex', permissionMode: 'workspace-write' } });
+    expect(defaultPair(['nano'])).toMatchObject({ lead: { harness: 'nano', permissionMode: 'native' }, sidekick: { harness: 'nano', permissionMode: 'native' } });
   });
 
   it('never proposes a mode the host refuses (ADR-076)', () => {
@@ -121,9 +121,8 @@ describe('default Fusion pair', () => {
     expect(isFusionLead('claude-code') && isFusionLead('codex')).toBe(true);
     expect(isFusionLead('pi')).toBe(false);
     expect(isFusionSidekick('pi')).toBe(true);
-    // Nano follows Pi: a sidekick, never a lead.
     expect(isFusionSidekick('nano')).toBe(true);
-    expect(isFusionLead('nano')).toBe(false);
+    expect(isFusionLead('nano')).toBe(true);
     expect(isFusionSidekick('hermes')).toBe(false);
   });
 });
@@ -165,6 +164,13 @@ describe('role edits', () => {
     expect(pairKey(withRole(pair, 'lead', { ...pair.lead }))).toBe(pairKey(pair));
     const fastLead = withServiceTier(withModel(pair.lead, { id: 'm', name: 'Model' }, true), true);
     expect(pairKey(withRole(pair, 'lead', fastLead))).not.toBe(pairKey(pair));
+  });
+
+  it('does not carry native subagent permission to a Nano lead', () => {
+    const pair = withOptions(defaultPair(['codex', 'pi'])!, { leadNativeSubagents: true });
+    const updated = withRole(pair, 'lead', withHarness(pair.lead, 'nano'));
+    expect(updated.options.leadNativeSubagents).toBe(false);
+    expect(pair.options.leadNativeSubagents).toBe(true);
   });
 });
 

@@ -58,6 +58,9 @@ pub struct NanoCapabilitiesV1 {
     /// The remote link of ADR-062. Absent on older servers: read as `false`.
     #[serde(default)]
     pub remote_access: bool,
+    /// Opaque execution-host relay (ADR-080). Presence grants no authority.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub execution_hosts: bool,
 }
 
 /// Absolute https URLs on the issuer's site.

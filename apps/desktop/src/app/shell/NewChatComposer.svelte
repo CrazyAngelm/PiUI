@@ -50,6 +50,9 @@
   import FusionModeBar from '../fusion/FusionModeBar.svelte';
   import { fusionErrorText, refusalCopy, roleLabel } from '../fusion/fusionPair';
   import type { FusionPairV1 } from '../../host-api/fusionClient';
+  import type { NanoWebDialogOfferV1, NanoWebDialogV1 } from '../../../../../contracts/nano-web-dialog-v1';
+  import WebDialogRow from './WebDialogRow.svelte';
+  import { WEB_DIALOG_SELECTION, acceptWebDialogOffer, firstWebDialogRequest, loadWebDialogOffers, openWebDialog, webDialogApplies, webDialogOffered, type WebDialogSource } from './webDialogStart';
 
   const CATALOG_RETRY_DELAY_MS = 1500;
 
@@ -86,6 +89,13 @@
   let fusionMode = $state(false);
   let fusionPair = $state.raw<FusionPairV1 | undefined>();
   let fusionReady = $state(false);
+  // A saved personal Web dialog this chat continues (see webDialogStart.ts). It belongs to its own project and a direct Nano chat.
+  let webDialog = $state.raw<NanoWebDialogV1 | undefined>();
+  let webDialogOpening = $state(false);
+  let webDialogSource = $state<WebDialogSource>('archive');
+  // The Web dialogs waiting for this computer, asked for only when the person opens the list.
+  let webOffers = $state.raw<readonly NanoWebDialogOfferV1[] | undefined>();
+  let webOffersLoading = $state(false);
   let pipelineDetail = $state.raw<ChatPipelineDetail | undefined>();
   let pipelineLoading = $state(false);
   let pipelineError = $state('');
@@ -242,16 +252,19 @@
   });
 
   // Restore a project's remembered choice when the project changes. A catalog
-  // refresh (any session event replaces it) only replaces a harness that is
-  // no longer available; it never undoes the user's picks.
+  // refresh can also make Nano ready after account restore. Explicit picks
+  // are still remembered per project.
   let restoredFor: string | undefined;
   $effect(() => {
     const id = workspaceId;
     const kinds = available.map((item) => item.kind);
+    const preferNano = remoteMode ? undefined : !store.safeMode && nanoAccount.availableModes.length > 0;
     untrack(() => {
       const current: NewChatSelection = { harness, modelKey, thinkingLevel, fast, permissionMode };
       const choice = choiceFor(choices, id);
-      const next = restoredFor === id ? reconcileSelection(current, kinds, choice) : restoredSelection(choice, kinds);
+      const next = restoredFor === id
+        ? reconcileSelection(current, kinds, choice, preferNano)
+        : restoredSelection(choice, kinds, preferNano);
       restoredFor = id;
       if (next === current) return;
       harness = next.harness;
@@ -674,6 +687,139 @@
     remember(executorMemory(workspaceId, ''));
   }
 
+  /** The entry is offered only where a signed-in Nano chat can really start on this computer. */
+  const webDialogEntry = $derived(
+    webDialogOffered({ remote: remoteMode, safeMode: store.safeMode, signedIn: nanoAccount.signedIn && nanoAccount.availableModes.length > 0, nanoAvailable: available.some((item) => item.kind === 'nano') }),
+  );
+  // Another project, agent, pipeline or Fusion pair means this chat no longer continues the dialog: its context is never sent elsewhere.
+  $effect(() => {
+    const current = webDialog;
+    if (current && !webDialogApplies(current, { workspaceId, harness, indirect: usesPipeline || fusionMode })) untrack(() => (webDialog = undefined));
+  });
+
+  $effect(() => {
+    if (!webDialogEntry) untrack(() => (webOffers = undefined));
+  });
+
+  /**
+   * Adopts a dialog the host has already verified and registered as a restricted project. The project's own trust
+   * review still runs at Send. Returns whether the dialog was adopted; a failure changes nothing.
+   */
+  async function adoptWebDialog(dialog: NanoWebDialogV1, source: WebDialogSource): Promise<boolean> {
+    await Promise.all([store.loadCatalog(dialog.workspaceId), store.loadProjects()]);
+    if (!store.catalog.workspaces.some((item) => item.id === dialog.workspaceId)) {
+      toasts.error($t('Could not open the saved Web dialog'), $t('The saved Web dialog could not be opened. Nothing was changed.'));
+      return false;
+    }
+    workspaceId = dialog.workspaceId;
+    // The project's remembered picks apply first; then the dialog's own: a plain read-only Nano chat, model left to the picker.
+    await tick();
+    fusionMode = false;
+    templateChoice = undefined;
+    pipelineId = '';
+    harness = WEB_DIALOG_SELECTION.harness;
+    modelKey = '';
+    thinkingLevel = '';
+    fast = false;
+    permissionMode = WEB_DIALOG_SELECTION.permissionMode;
+    webDialogSource = source;
+    webDialog = dialog;
+    webOffers = undefined;
+    textarea?.focus();
+    return true;
+  }
+
+  /**
+   * The fallback: the host shows the native chooser and verifies the archive; this only adopts the result. A failure
+   * or a cancelled chooser changes nothing: not the draft, the picks or the project list.
+   */
+  async function chooseWebDialog(): Promise<void> {
+    if (webDialogOpening || busy) return;
+    webDialogOpening = true;
+    try {
+      const outcome = await openWebDialog();
+      if (outcome.kind === 'cancelled') return;
+      if (outcome.kind === 'failed') {
+        toasts.error($t('Could not open the saved Web dialog'), $t(outcome.message));
+        return;
+      }
+      await adoptWebDialog(outcome.dialog, 'archive');
+    } finally {
+      webDialogOpening = false;
+    }
+  }
+
+  /** Asks the host which Web dialogs wait for this computer. Nothing is downloaded or changed. */
+  async function showWebOffers(): Promise<void> {
+    if (webOffersLoading || webDialogOpening || busy) return;
+    webOffersLoading = true;
+    try {
+      const outcome = await loadWebDialogOffers();
+      if (outcome.kind === 'failed') {
+        toasts.error($t('Could not load the Web dialogs'), $t(outcome.message));
+        return;
+      }
+      webOffers = outcome.offers;
+    } finally {
+      webOffersLoading = false;
+    }
+  }
+
+  /** The person's explicit choice of one offer: the host downloads, verifies and opens exactly that one. */
+  async function acceptWebOffer(offer: NanoWebDialogOfferV1): Promise<void> {
+    if (webDialogOpening || busy) return;
+    webDialogOpening = true;
+    try {
+      const outcome = await acceptWebDialogOffer(offer);
+      if (outcome.kind === 'failed') {
+        toasts.error($t('Could not open the saved Web dialog'), $t(outcome.message));
+        // An offer that is gone or no longer waits must not stay in the list.
+        if (outcome.code === 'not-found') void showWebOffers();
+        return;
+      }
+      if (!(await adoptWebDialog(outcome.dialog, 'web'))) return;
+      if (!outcome.acknowledged) {
+        toasts.show({
+          tone: 'warning',
+          title: $t('The context is saved on this computer'),
+          description: $t('Nano Web has not been told yet. Choose it again later to confirm; nothing is imported twice.'),
+        });
+      }
+    } finally {
+      webDialogOpening = false;
+    }
+  }
+
+  /** The first request: the host's verified reference block, then the person's own message. Nothing is remembered as a pick. */
+  async function sendWebDialog(): Promise<void> {
+    const dialog = webDialog;
+    if (!dialog || harness !== WEB_DIALOG_SELECTION.harness) return;
+    busy = true;
+    const message = expanded(imageOnly ? imageOnlyText : text, macros.list, skillSyntax);
+    const title = chatTitle(text);
+    const images = attachments.images;
+    const acknowledgeDraft = captureDraftAcknowledgement();
+    try {
+      await store.startChat({
+        workspaceId: dialog.workspaceId,
+        harness: WEB_DIALOG_SELECTION.harness,
+        model,
+        permissionMode,
+        thinkingLevel: thinkingLevel || undefined,
+        serviceTier: model?.supportsFast ? (fast ? 'fast' : undefined) : undefined,
+        text: firstWebDialogRequest(dialog, await message),
+        ...(title ? { title } : {}),
+        ...(images.length ? { attachments: images } : {}),
+      });
+      webDialog = undefined;
+      acknowledgeDraft();
+    } catch (error) {
+      toasts.error($t('Could not start the chat'), $t(errorMessage(error)));
+    } finally {
+      busy = false;
+    }
+  }
+
   /** The model a template step runs on: this composer's model for its own harness, else the harness's default,
    * which its catalog lists first (the editor's rule). The catalog is asked, not a remembered copy: an older one
    * may list another order and put a model the person's account cannot use first. */
@@ -710,7 +856,7 @@
     return offered;
   });
   // No row, not even "More…", until at least one pipeline can really be chosen: a lone link to an empty tab is noise.
-  const showPipelineRow = $derived(pipelinesAllowed && !usesPipeline && !fusionMode && Boolean(workspaceId) && rowPipelines.length > 0);
+  const showPipelineRow = $derived(pipelinesAllowed && !usesPipeline && !fusionMode && !webDialog && Boolean(workspaceId) && rowPipelines.length > 0);
 
   function managePipelines(): void {
     if (!workspaceId) return;
@@ -748,7 +894,10 @@
       !store.safeMode &&
       // An explicit model must be present in this project's own catalog. In a restricted
       // project Send only opens the trust review (`send()` returns after `onTrust`).
-      (fusionMode
+      !webDialogOpening &&
+      (webDialog
+        ? Boolean(harness) && (modelKey ? explicitModelReady || catalogBlocked : canUseDefaultModel)
+        : fusionMode
         ? fusionReady
         : executorPending
           ? false
@@ -959,6 +1108,10 @@
     if (!canSend) return;
     if (workspace && !workspace.personal && workspace.trust !== 'trusted') {
       onTrust(workspace);
+      return;
+    }
+    if (webDialog) {
+      await sendWebDialog();
       return;
     }
     if (fusionMode) {
@@ -1305,6 +1458,21 @@
     <div class="composer__drop" aria-hidden="true">{$t('Drop images or files to attach')}</div>
   {/if}
 </div>
+{#if webDialogEntry}
+  <WebDialogRow
+    dialog={webDialog}
+    source={webDialogSource}
+    opening={webDialogOpening}
+    offers={webOffers}
+    loadingOffers={webOffersLoading}
+    disabled={busy}
+    onChoose={() => void chooseWebDialog()}
+    onShowOffers={() => void showWebOffers()}
+    onHideOffers={() => (webOffers = undefined)}
+    onAccept={(offer) => void acceptWebOffer(offer)}
+    onRemove={() => (webDialog = undefined)}
+  />
+{/if}
 {#if showPipelineRow}
   <div class="pipeline-row" role="group" aria-label={$t('Start with a pipeline')}>
     <Route size={13} aria-hidden="true" />

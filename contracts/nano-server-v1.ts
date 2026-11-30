@@ -67,6 +67,8 @@ export interface NanoCapabilitiesV1 {
    * always reports a boolean.
    */
   readonly remoteAccess: boolean;
+  /** Opaque execution-host relay (ADR-080). Absent on older servers. */
+  readonly executionHosts?: boolean;
 }
 
 /** Absolute https URLs; the host opens only those on the issuer's site. */

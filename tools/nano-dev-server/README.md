@@ -29,6 +29,7 @@ Then start a debug build (or an `e2e-webview-automation` build) with
 | `--scenario NAME` | `default` | `client-too-old`: `meta.minClientVersion` is `99.0.0`, so every authenticated API call answers 426. `upstream-down`: the gateway and the remote link answer 503. `remote-off`: `meta.capabilities.remoteAccess` is `false` and the remote endpoints answer 403 `feature_not_in_plan`. |
 | `--stream-delay MS` | `0` | Delay between streamed chunks (for cancellation and concurrency tests). |
 | `--remote-ui DIR` | none | Serve `DIR` read-only under `/remote/` (see Remote access). |
+| `--execution-hosts` | off | Switch on the opaque execution-host relay (see Execution hosts). Off, as in the contract: `meta.capabilities.executionHosts` is `false`, the role scopes are refused and `hosts*` answers 403. |
 
 From code:
 
@@ -37,7 +38,7 @@ import { startNanoDevServer } from './tools/nano-dev-server/server.mjs';
 const server = await startNanoDevServer({ port: 0, plan: 'paid', credits: 100 });
 // server.origin, server.port, server.getCredits(), server.setCredits(n), server.setPlan(p),
 // server.removeWorkspace(id), server.close()
-// more options: remoteUiDir, pingIntervalMs (25000), pongTimeoutMs (20000)
+// more options: remoteUiDir, pingIntervalMs (25000), pongTimeoutMs (20000), executionHosts (false)
 ```
 
 ## What it implements
@@ -110,6 +111,59 @@ Not emulated: per-user connection limits beyond the four above, a cookie
 session, `Origin` allowlists beyond the server's own, and the 30 s device
 re-check (revocation is immediate here).
 
+## Execution hosts (ADR-080)
+
+With `--execution-hosts` (`executionHosts: true`) the server implements
+`contracts/nano-hosts-v1.ts`: discovery, enrollment, one SSE stream per device
+and the frames POST, so two Desktops, or a headless Linux host and a Desktop,
+can find each other through a debug loopback issuer
+(`PIUI_NANO_ISSUER=http://127.0.0.1:<port>`). The routes and rules are a port
+of `NanoDesktopHostsController` and `NanoDesktopHostRelay` of the Nano server;
+`hosts.mjs` holds the wire checks and the relay, `server.mjs` the HTTP.
+
+- `meta.capabilities.executionHosts` is `true`; `scopes_supported` and the
+  authorize page add `nano.desktop.host` and `nano.desktop.control`, grantable
+  only together with `nano.desktop`. An empty scope request still means the four
+  default scopes.
+- Host role (`nano.desktop` + `nano.desktop.host`): `PUT|DELETE hosts/self`,
+  `PUT|DELETE hosts/self/grants/{grantId}`. A new identity key deletes the host's
+  grants. A grant needs an active controller of the same account whose token
+  holds the control scope (else 404 `grant_not_found`); the same grant for the
+  same controller is idempotent, anything else clashing is 409.
+- Controller role (`nano.desktop` + `nano.desktop.control`): `GET hosts`,
+  `DELETE hosts/{hostId}/grants/{grantId}`, `POST hosts/channels`. A `pairing`
+  channel takes no grant; a `grant` channel needs this host's grant for exactly
+  this controller. Both sides must hold a live stream of the right role, else
+  409 `peer_offline`; a host that is not in the caller's account, or is the
+  caller itself, is 404 `host_not_found`.
+- Either role: `GET hosts/stream` (SSE, `ready` first, `: keepalive` every
+  `pingIntervalMs`), `POST hosts/channels/{id}/frames`,
+  `DELETE hosts/channels/{id}`. Frames must be the exact next numbers of the
+  sender's direction from 1, canonical unpadded base64url, one POST in flight per
+  direction. A refused frame, a malformed body from a party, a replaced or lost
+  stream, a revoked device or grant, or a host key change closes the channel and
+  both streams get `channel-closed`. A non-party never closes it. The answer to
+  a frames POST comes after the peer's stream took the bytes (no queue).
+- One stream per device: a newer one replaces the older. A stream also ends with
+  its access token, and with a signed-out device (`DELETE devices/{id}`, a
+  revoked or reused refresh token).
+- Bodies are JSON objects of at most 2 MiB (413 `payload_too_large`, and the
+  HTTP/1 connection closes). `data` is never parsed or logged.
+- Device ids are now the canonical `dev_<22 base64url characters>` (16 random
+  bytes), so `hst_` host ids derive from them and pass the Desktop's id parsers.
+
+Boundaries. Synthetic evidence for the dev relay only; a transfer between two
+real Desktops needs its own end-to-end run. Bearer tokens only: there is no
+DPoP and no sender-constrained token, because neither the contract nor the Nano
+server defines one. One process, no persistence, no relay rate limit (the
+contract leaves it to a measured value). The dev server has one account:
+`synthetic_account=usr_<id>` on the authorize URL (development only, never sent
+by the Desktop) signs a device in to another one, which is how the tests prove
+the relay never crosses accounts; `GET me` still answers the fixture user. A
+wrong method on a known path is 404, not 405. Not emulated: the 30 s device
+re-check (revocation is immediate), the database transaction of directory
+changes, and cross-backend coordination.
+
 State lives in memory and resets on restart. The server is not a security
 reference: it has no rate limits per IP, no consent hardening beyond a random
 transaction id and no persistence.
@@ -118,4 +172,8 @@ transaction id and no persistence.
 
 ```bash
 pnpm nano:dev-server:test    # node --test tools/nano-dev-server/server.test.mjs
+node --test tools/nano-dev-server/hosts.test.mjs    # the execution-host relay
 ```
+
+`pnpm nano:dev-server:test` runs only `server.test.mjs`; run the relay file
+alongside it.

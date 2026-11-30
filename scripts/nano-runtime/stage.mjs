@@ -13,10 +13,11 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { harnessEngine, harnessFiles } from './harness-files.mjs';
 
 const SOURCES = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(SOURCES, '../..');
@@ -26,8 +27,12 @@ const NODE_BINARY_SHA256 = '247e9693d316da9857e44990e5e11709f596f18112251b8026ec
 const NODE_LICENSE_SHA256 = 'c738ae413cf561f174e34f6961f8ca458aae2369a73640dda6234c629b98bcc4';
 const PI_PACKAGE = '@earendil-works/pi-coding-agent';
 const PI_ROOT = `node_modules/${PI_PACKAGE}`;
-const PI_ENTRY = `${PI_ROOT}/dist/bundle/cli.js`;
+const HARNESS_DIRECTORY = 'nano-harness';
+const HARNESS_ENTRY = `${HARNESS_DIRECTORY}/cli.js`;
 const REGISTRY = 'https://registry.npmjs.org/';
+// The manifest.json that scripts/pack-packages.mjs wrote in the Nano Harness
+// checkout, for the commit named in nano-harness/source.json.
+const FORK_ARTIFACTS = 'PIUI_NANO_FORK_ARTIFACTS';
 // AGENTS.md requires checking with the user before writing a file over 100 MB.
 const MAX_RELEASE_FILE_BYTES = 100_000_000;
 // SHA-256 digests published with the upstream x64 Windows release assets.
@@ -55,7 +60,7 @@ const WINDOWS_TOOLS = [
   },
 ];
 const ARCHIVE_ENTRIES = [
-  'node.exe', 'node-license.txt', 'node_modules',
+  'node.exe', 'node-license.txt', 'node_modules', HARNESS_DIRECTORY,
   ...WINDOWS_TOOLS.flatMap(({ entries }) => Object.values(entries)),
 ];
 
@@ -166,8 +171,8 @@ async function stageWindowsTools(stage, payload) {
   }
 }
 
-function verifyPiVersion(stage, payload, version) {
-  const output = spawnSync(join(payload, 'node.exe'), [join(payload, PI_ENTRY), '--version'], {
+function verifyCliVersion(stage, payload, args, version) {
+  const output = spawnSync(join(payload, 'node.exe'), [join(payload, HARNESS_ENTRY), ...args, '--version'], {
     cwd: stage,
     env: {
       SYSTEMROOT: process.env.SystemRoot,
@@ -182,8 +187,48 @@ function verifyPiVersion(stage, payload, version) {
   });
   if (output.error) throw output.error;
   if (output.status !== 0 || output.stdout.trim() !== version) {
-    throw new Error(`The staged Nano Pi CLI failed its version check: ${output.stderr.trim()}`);
+    throw new Error(`The staged Nano Harness failed its version check: ${output.stderr.trim()}`);
   }
+}
+
+export function readNanoHarnessPin(directory, engineVersion) {
+  const pin = JSON.parse(readFileSync(join(directory, 'source.json'), 'utf8'));
+  const packageJson = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'));
+  if (!/^[0-9a-f]{40}$/.test(pin.commit) || packageJson.name !== '@nanoagents/nano-harness'
+      || !/^\d+\.\d+\.\d+$/.test(packageJson.version) || packageJson.version !== pin.version
+      || packageJson.dependencies?.[PI_PACKAGE] !== engineVersion) {
+    throw new Error('The pinned Nano Harness package does not match the bundled engine.');
+  }
+  const files = harnessFiles(packageJson);
+  if (Object.keys(pin.sha256 ?? {}).length !== files.length) {
+    throw new Error('The pinned Nano Harness file list is incomplete.');
+  }
+  for (const name of files) {
+    const file = join(directory, name);
+    if (!lstatSync(file).isFile() || hashFile(file) !== pin.sha256?.[name]) {
+      throw new Error(`Pinned Nano Harness file has changed: ${name}`);
+    }
+  }
+  return pin;
+}
+
+// A pinned Nano Harness that declares the fork engine installs the Pi packages
+// from the artifact set built from its own commit; one that does not declare it
+// keeps the published engine. Supplying artifacts to the second, or omitting
+// them for the first, stops the release rather than shipping the other engine.
+// Call only after readNanoHarnessPin has verified the pinned files: this
+// imports the pinned fork-engine.mjs.
+export async function readForkRelease(directory, packageJson, pin, version, env = process.env) {
+  const manifest = env[FORK_ARTIFACTS];
+  if (harnessEngine(packageJson) === 'stock') {
+    if (manifest) throw new Error(`${FORK_ARTIFACTS} is set, but the pinned Nano Harness does not declare the fork engine.`);
+    return null;
+  }
+  if (!manifest || !isAbsolute(manifest)) {
+    throw new Error(`The pinned Nano Harness needs its fork engine. Set ${FORK_ARTIFACTS} to the absolute path of the manifest.json that scripts/pack-packages.mjs wrote for commit ${pin.commit}.`);
+  }
+  const fork = await import(pathToFileURL(join(directory, 'fork-engine.mjs')).href);
+  return { fork, engine: fork.readForkEngine(manifest, { commit: pin.commit, version }) };
 }
 
 export function pinnedPiVersion(lock, requestedVersion) {
@@ -232,17 +277,23 @@ export async function stageWindowsNanoRuntime() {
   if (!lstatSync(npm, { throwIfNoEntry: false })?.isFile()) {
     throw new Error(`Build with a Windows Node.js installation that includes npm. Expected npm CLI at ${npm}.`);
   }
-  const packageJson = JSON.parse(readFileSync(join(SOURCES, 'package.json'), 'utf8'));
-  const lock = JSON.parse(readFileSync(join(SOURCES, 'package-lock.json'), 'utf8'));
+  const harnessSource = join(SOURCES, HARNESS_DIRECTORY);
+  const packageJson = JSON.parse(readFileSync(join(harnessSource, 'package.json'), 'utf8'));
+  const lock = JSON.parse(readFileSync(join(harnessSource, 'npm-shrinkwrap.json'), 'utf8'));
   const version = pinnedPiVersion(lock, packageJson.dependencies[PI_PACKAGE]);
+  const harness = readNanoHarnessPin(harnessSource, version);
+  const release = await readForkRelease(harnessSource, packageJson, harness, version);
+  if (release) console.log(`Nano engine: fork build of commit ${release.engine.commit}.`);
   const target = join(realpathSync(ROOT), 'target');
   mkdirSync(target, { recursive: true });
   if (lstatSync(target).isSymbolicLink() || realpathSync(target) !== target) {
     throw new Error('Nano runtime staging requires a plain repository target directory.');
   }
   const recipe = createHash('sha256');
-  for (const path of [fileURLToPath(import.meta.url), join(SOURCES, 'package.json'),
-    join(SOURCES, 'package-lock.json'), join(dirname(npm), '../package.json')]) {
+  recipe.update(hashFile(join(harnessSource, 'source.json')));
+  if (release) recipe.update(release.engine.fingerprint);
+  for (const path of [fileURLToPath(import.meta.url), join(SOURCES, 'harness-files.mjs'),
+    join(dirname(npm), '../package.json')]) {
     recipe.update(hashFile(path));
   }
   const entry = join(target, 'nano-runtime-win32-x64-' + recipe.digest('hex'));
@@ -284,8 +335,16 @@ export async function stageWindowsNanoRuntime() {
       NODE_LICENSE_SHA256,
     );
     await stageWindowsTools(stage, payload);
-    for (const name of ['package.json', 'package-lock.json']) {
-      copyFileSync(join(SOURCES, name), join(payload, name));
+    // The fork install writes its own shrinkwrap, which names the artifact tarballs.
+    for (const name of release ? ['package.json'] : ['package.json', 'npm-shrinkwrap.json']) {
+      copyFileSync(join(harnessSource, name), join(payload, name));
+    }
+    const stagedHarness = join(payload, HARNESS_DIRECTORY);
+    mkdirSync(stagedHarness);
+    for (const name of Object.keys(harness.sha256)) {
+      // The source lockfile names the published engine; a fork release does not carry it.
+      if (release && name === 'npm-shrinkwrap.json') continue;
+      copyFileSync(join(harnessSource, name), join(stagedHarness, name));
     }
     const userConfig = join(stage, 'user.npmrc');
     const globalConfig = join(stage, 'global.npmrc');
@@ -295,17 +354,26 @@ export async function stageWindowsNanoRuntime() {
       const upper = name.toUpperCase();
       return upper !== 'NODE_OPTIONS' && upper !== 'NODE_PATH' && !upper.startsWith('NPM_CONFIG_');
     }));
-    run(node, [
+    const install = () => run(node, [
       npm, 'ci', '--omit=dev', '--ignore-scripts', '--no-bin-links', '--no-audit', '--no-fund',
       '--prefer-offline', '--no-update-notifier',
       '--registry', REGISTRY, '--cache', cache,
       '--userconfig', userConfig, '--globalconfig', globalConfig,
     ], { cwd: payload, env });
+    if (release) {
+      release.fork.installForkEngine({
+        directory: payload, engine: release.engine, lock, install,
+        receiptPath: join(stagedHarness, 'fork-engine.json'),
+      });
+    } else {
+      install();
+    }
     const installed = JSON.parse(readFileSync(join(payload, PI_ROOT, 'package.json'), 'utf8'));
     if (installed.version !== version) {
       throw new Error('The staged Nano runtime is missing the pinned Pi CLI.');
     }
-    verifyPiVersion(stage, payload, version);
+    verifyCliVersion(stage, payload, [], harness.version);
+    verifyCliVersion(stage, payload, ['embedded'], version);
     const manifest = fileManifest(payload, ARCHIVE_ENTRIES);
     const archive = join(stage, 'nano-runtime.tar.zst');
     const manifestPath = join(stage, 'nano-runtime-files.json');

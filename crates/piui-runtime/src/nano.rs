@@ -40,6 +40,10 @@ pub const NANO_BUNDLED_ASSETS: &[(&str, &str)] = &[
         include_str!("../bridge/bundled/windows-powershell.ts"),
     ),
     (
+        "nano-sidekick.ts",
+        include_str!("../../../scripts/nano-runtime/nano-harness/nano-sidekick.ts"),
+    ),
+    (
         "bes-deep-mode/SKILL.md",
         include_str!("../bridge/bundled/bes-deep-mode/SKILL.md"),
     ),

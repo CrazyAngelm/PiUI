@@ -46,6 +46,11 @@ Secrets stay encrypted; variables are plain text and must not hold secrets.
 Never commit keys, certificates or passwords; `.gitignore` already excludes
 `*.key`, `*.pem`, `*.pfx` and `*.p12`, and `pnpm repo:check` rejects private keys.
 
+The Windows Release job uses `NANO_HARNESS_READ_TOKEN` to check out the pinned
+commit of `NanoAgents/NanoHarness`. Give that token read access to the contents
+of this repository only. The checkout discards its credentials before the
+engine build runs.
+
 ### Signed automatic updates
 
 Do this **before** tagging the first release that should update itself: a build
@@ -189,6 +194,15 @@ notarization are not wired into the workflow yet.
 
 ## Building a release locally
 
+For Windows, first build the engine from a clean Nano Harness checkout at the
+commit in `scripts/nano-runtime/nano-harness/source.json`. In that checkout run
+`npm ci --ignore-scripts`, then `npm run pack:packages -- --out <absolute-artifact-directory>`.
+This command rebuilds the engine before packaging it. For an already hydrated
+checkout, `--offline-model-data` selects the checked local model data. Set
+`PIUI_NANO_FORK_ARTIFACTS` to the absolute path of the resulting `manifest.json`
+before invoking either Windows build below. The build verifies the commit and
+the digest of every engine archive.
+
 ```bash
 pnpm release:windows   # on Windows: NSIS installer + portable executable
 pnpm release:linux     # on Linux: .deb + AppImage (needs the Tauri system packages)
@@ -268,8 +282,9 @@ updater variables set.
 
 Both Windows x64 release commands build an executable with a private Nano
 runtime. The build host uses a Node.js distribution that includes npm.
-The build verifies the pinned Windows utilities and installs the
-locked Pi dependencies with npm lifecycle scripts disabled. At first Nano
+The build verifies the pinned Windows utilities and installs the engine from
+the fork artifact set. Third-party dependencies come from the lock with npm
+lifecycle scripts disabled. At first Nano
 launch, the host extracts the embedded package under the application data
 directory and verifies it against the embedded manifest. Nano sessions use
 that Node.js and Pi. The ordinary Pi harness still uses the user's installation.
@@ -277,8 +292,9 @@ that Node.js and Pi. The ordinary Pi harness still uses the user's installation.
 Local release commands check the declared versions before staging. Windows
 builds reuse the archive and file manifest from a completed staging run under
 `target/nano-runtime-win32-x64-<digest>/`. The key covers the staging script
-(including pinned binary hashes), package manifest, lockfile and npm package
-metadata. Each reuse checks both file digests. The release smoke tests still
+(including pinned binary hashes), package manifest, lockfile, npm package
+metadata and the verified engine artifact digests. Each reuse checks both file
+digests. The release smoke tests still
 exercise the embedded runtime before Tauri builds the application.
 
 The same environment variables as in CI turn on signing locally:

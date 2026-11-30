@@ -5,7 +5,8 @@ import { linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { releasePlan } from './release-build.mjs';
-import { fileManifest, pinnedPiVersion, readCachedRuntime } from './nano-runtime/stage.mjs';
+import { fileManifest, pinnedPiVersion, readCachedRuntime, readNanoHarnessPin } from './nano-runtime/stage.mjs';
+import { fileURLToPath } from 'node:url';
 import { DEFAULT_UPDATER_ENDPOINT, ReleaseConfigError, isTauriPublicKey, localUpdaterKey, releaseConfig, writeReleaseConfig } from './release-config.mjs';
 
 // minisign's published test public key (from minisign-verify's tests), in the
@@ -180,14 +181,33 @@ test('the release build plan adds the fragment and the signature check only when
 });
 
 test('the Nano bundle lock pins Pi and each npm registry package', () => {
-  const lock = JSON.parse(readFileSync(new URL('./nano-runtime/package-lock.json', import.meta.url)));
-  const packageJson = JSON.parse(readFileSync(new URL('./nano-runtime/package.json', import.meta.url)));
+  const lock = JSON.parse(readFileSync(new URL('./nano-runtime/nano-harness/npm-shrinkwrap.json', import.meta.url)));
+  const packageJson = JSON.parse(readFileSync(new URL('./nano-runtime/nano-harness/package.json', import.meta.url)));
   const pi = '@earendil-works/pi-coding-agent';
   const version = packageJson.dependencies[pi];
   assert.equal(pinnedPiVersion(lock, version), version);
   assert.throws(() => pinnedPiVersion(lock, '^1.5.2'), /must pin/);
   delete lock.packages[`node_modules/${pi}`].integrity;
   assert.throws(() => pinnedPiVersion(lock, version), /must pin/);
+});
+
+test('the Windows payload uses a verified Nano Harness from a fixed source commit', () => {
+  const source = fileURLToPath(new URL('./nano-runtime/nano-harness/', import.meta.url));
+  const pi = JSON.parse(readFileSync(new URL('./nano-runtime/nano-harness/package.json', import.meta.url)));
+  const pin = readNanoHarnessPin(source, pi.dependencies['@earendil-works/pi-coding-agent']);
+  assert.match(pin.commit, /^[0-9a-f]{40}$/);
+  assert.throws(() => readNanoHarnessPin(source, '0.0.0'), /does not match/);
+
+  const folder = mkdtempSync(join(tmpdir(), 'piui-harness-pin-'));
+  try {
+    for (const name of ['source.json', ...Object.keys(pin.sha256)]) {
+      writeFileSync(join(folder, name), readFileSync(join(source, name)));
+    }
+    writeFileSync(join(folder, 'cli.js'), 'changed');
+    assert.throws(() => readNanoHarnessPin(folder, pi.dependencies['@earendil-works/pi-coding-agent']), /has changed/);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });
 
 test('a Nano release reuses stable inputs and refuses a changed cache file', () => {

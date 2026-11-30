@@ -7,6 +7,9 @@ import { acpHandlers } from './acpFake';
 import { appUpdateHandlers, updateScenarioFromSearch, type LabUpdateScenario } from './appUpdateFake';
 import { classicHandlers } from './classicFake';
 import { createLabNanoAccount, nanoScenarioFromSearch, type LabNanoScenario } from './nanoAccountFake';
+import { createLabNanoExecution } from './nanoExecutionFake';
+import { createLabNanoWebDialog, webContextScenarioFromSearch, webDialogScenarioFromSearch, type LabWebContextScenario, type LabWebDialogScenario } from './nanoWebDialogFake';
+import { createLabNanoWebSend, webSendScenarioFromSearch, type LabWebSendScenario } from './nanoWebSendFake';
 import { createLabNanoRemote, remoteScenarioFromSearch, type LabRemoteScenario } from './nanoRemoteFake';
 import { nanoChatGptHandler, nanoProvidersHandler } from './nanoProvidersFake';
 import { composerHandlers } from './composerFake';
@@ -65,6 +68,12 @@ export interface LabHostOptions {
   readonly remote?: LabRemoteScenario;
   /** Native catalog probe behavior. Defaults to `?catalog=`, then `normal`. */
   readonly catalog?: LabCatalogBehavior;
+  /** Saved Web dialog choice (see `nanoWebDialogFake.ts`). Defaults to `?web-dialog=`, then `ready`. */
+  readonly webDialog?: LabWebDialogScenario;
+  /** Incoming Web context offers (see `nanoWebDialogFake.ts`). Defaults to `?web-context=`, then `ready`. */
+  readonly webContext?: LabWebContextScenario;
+  /** Continue in Nano Web (see `nanoWebSendFake.ts`). Defaults to `?web-send=`, then `ready`. */
+  readonly webSend?: LabWebSendScenario;
   /** Seeds one linked child under the first demo chat (see `sessionLinksFake.ts`). Defaults to `?links=seed`. */
   readonly links?: 'seed';
 }
@@ -150,6 +159,15 @@ export function createLabHost(options: LabHostOptions = {}): LabHost {
   const signedOut = options.claudeSignedOut
     ?? (typeof window !== 'undefined' && claudeSignedOutFromSearch(window.location.search));
   const seed = signedOut ? withSignedOutClaude(buildSeed(scenario)) : buildSeed(scenario);
+  const executionFixture = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('execution');
+  const executionHosts = executionFixture === 'on';
+  if (executionHosts || executionFixture === 'disabled') {
+    const sample = seed.sessions.find((record) => record.id === demoSessionId('transport'));
+    if (sample) {
+      sample.harness = 'nano';
+      sample.model = { id: 'auto', provider: 'nano', name: 'Auto' };
+    }
+  }
   // The fixture projects a native request without granting access to a desktop.
   const computerUseFixture = !seed.safeMode && typeof window !== 'undefined'
     && new URLSearchParams(window.location.search).get('computer-use') === 'active'
@@ -201,6 +219,7 @@ export function createLabHost(options: LabHostOptions = {}): LabHost {
     bus,
     clock,
     state.safeMode,
+    executionHosts,
   );
   state.nanoAccount = nanoAccount;
   // Remote access (ADR-062) follows the account and safe mode, as the host's supervisor does.
@@ -211,11 +230,12 @@ export function createLabHost(options: LabHostOptions = {}): LabHost {
     nanoAccount.status,
     state.safeMode,
   );
+  const chatFiles = chatFilesHandlers(runtime);
   const handlers: LabHandlers = {
     ...workspaceHandlers(runtime),
     ...composerHandlers(runtime),
     ...composerInputsHandlers(runtime),
-    ...chatFilesHandlers(runtime),
+    ...chatFiles,
     ...chatLinkHandlers(state),
     ...classicHandlers(runtime),
     ...orchestrationHandlers(runtime, scheduler, bus),
@@ -240,6 +260,22 @@ export function createLabHost(options: LabHostOptions = {}): LabHost {
       clock,
     ),
     ...nanoAccount.handlers,
+    ...createLabNanoExecution(state, nanoAccount, bus, clock, executionHosts),
+    ...createLabNanoWebDialog(
+      state,
+      nanoAccount,
+      options.webDialog ?? (typeof window === 'undefined' ? 'ready' : webDialogScenarioFromSearch(window.location.search)),
+      options.webContext ?? (typeof window === 'undefined' ? 'ready' : webContextScenarioFromSearch(window.location.search)),
+    ),
+    ...createLabNanoWebSend(
+      state,
+      nanoAccount,
+      options.webSend ?? (typeof window === 'undefined' ? 'ready' : webSendScenarioFromSearch(window.location.search)),
+      async (sessionId) => {
+        const listed = await chatFiles.workspace_chat_files_v1(wire({ command: { type: 'list', sessionId } })) as { files?: readonly { id?: unknown }[] };
+        return (listed.files ?? []).flatMap((file) => (typeof file.id === 'string' ? [file.id] : []));
+      },
+    ),
     ...nanoRemote.handlers,
     nano_providers_v1: (args) => nanoProvidersHandler(state, args),
     nano_chatgpt_v1: (args) => nanoChatGptHandler(state, args),

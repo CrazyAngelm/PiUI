@@ -1,4 +1,4 @@
-export async function createPiAdapter(config, emit) {
+export async function createPiAdapter(config, emit, _coordinatorRequest, _boardRequest, sidekickRequest) {
   const { spawn } = await import("node:child_process");
   const { createHash, randomUUID } = await import("node:crypto");
   const { stat, mkdtemp, writeFile, rm } = await import("node:fs/promises");
@@ -14,6 +14,8 @@ export async function createPiAdapter(config, emit) {
   // host-owned agent directory and a local relay. Everything it adds is gated
   // on `nano`; the Pi lane below is unchanged.
   const nano = config.harness === "nano";
+  const nanoSidekick = nano && Array.isArray(config.hostTools)
+    && config.hostTools.length === 1 && config.hostTools[0] === "sidekick" && typeof sidekickRequest === "function";
   const nanoProvider = nano && config.model ? config.model.provider : "nano";
   if (config.harness !== "pi" && !nano) throw fail("wrong-harness", "The Pi adapter received an invalid harness configuration.");
   // The per-session relay key reaches this bridge only through its own
@@ -39,6 +41,10 @@ export async function createPiAdapter(config, emit) {
       throw fail("unsupported-settings", "The Nano session model source is invalid.");
     }
     if (config.thinkingLevel) throw fail("unsupported-settings", "Nano models have no thinking levels.");
+    if (config.hostTools !== undefined && (!Array.isArray(config.hostTools)
+      || (config.hostTools.length !== 0 && !nanoSidekick))) {
+      throw fail("unsupported-policy", "Nano can load only the declared Fusion sidekick tool.");
+    }
     // Without the guard the native permission mode would run bash, write and
     // edit unasked; refuse instead of starting open.
     if (lane.guardExtension === null && config.permissionMode === "native") {
@@ -120,7 +126,7 @@ export async function createPiAdapter(config, emit) {
   }
   if (config.nativeSubagents === true) throw fail("unsupported-policy", "This Pi adapter cannot enforce native subagent policy.");
   if (config.coordination === true) throw fail("unsupported-policy", "This Pi RPC adapter cannot register the coordinator tool.");
-  // Pi RPC has no custom host tools. The board is optional, so the chat
+  // The board is optional for ordinary Pi, so the chat
   // starts without it and the host shows that board tools are unavailable.
   if (Array.isArray(config.hostTools) && config.hostTools.includes("board")) emit({ type: "notice", code: "unsupported-board-tool" });
   if (config.permissionMode === "workspace-write") {
@@ -195,13 +201,15 @@ export async function createPiAdapter(config, emit) {
       : effectiveAllowedTools;
     // Disable discovery and explicitly load only the host's bundled assets.
     if (Array.isArray(nativeTools)) {
-      if (nativeTools.length === 0) commandArgs.push("--no-tools");
-      else commandArgs.push("--tools", nativeTools.join(","));
+      const selected = nanoSidekick ? [...nativeTools, "sidekick"] : nativeTools;
+      if (selected.length === 0) commandArgs.push("--no-tools");
+      else commandArgs.push("--tools", selected.join(","));
     }
     commandArgs.push("--no-skills", "--skill", join(bundledDir, "bes-deep-mode", "SKILL.md"));
     commandArgs.push("--no-extensions", "-e", join(bundledDir, "skill-paths.ts"));
     if (config.nano.guardExtension) commandArgs.push("-e", config.nano.guardExtension);
     if (nativeTools?.includes(windowsShell)) commandArgs.push("-e", join(bundledDir, "windows-powershell.ts"));
+    if (nanoSidekick) commandArgs.push("-e", join(bundledDir, "nano-sidekick.ts"));
   } else if (Array.isArray(effectiveAllowedTools)) {
     if (effectiveAllowedTools.length === 0) commandArgs.push("--no-tools", "--no-extensions");
     else commandArgs.push("--tools", effectiveAllowedTools.join(","), "--no-extensions");
@@ -444,9 +452,9 @@ export async function createPiAdapter(config, emit) {
     return { status: "failed", summary: "Context compaction failed." };
   };
 
-  const writeNative = (value) => {
+  const writeNative = (value, callback) => {
     if (closed || !child.stdin.writable) throw fail("not-running", "The Pi runtime is not running.");
-    child.stdin.write(`${JSON.stringify(value)}\n`);
+    child.stdin.write(`${JSON.stringify(value)}\n`, callback);
   };
   const request = (type, extra = {}) => new Promise((resolve, reject) => {
     const id = `piui-native-${++requestSequence}`;
@@ -624,7 +632,47 @@ export async function createPiAdapter(config, emit) {
     emit({ type: "approvalResolved", requestId: id });
   };
 
+  // This input namespace belongs to the explicitly loaded extension. Native
+  // tool-start supplies the validated operation; the dialog title carries only
+  // the tool call ID. No person-facing approval or assistant text enters here.
+  const sidekickInput = "piui-nano-sidekick.v1:";
+  const nanoSidekickCalls = new Map();
+  const clearNanoSidekickCalls = () => {
+    for (const call of nanoSidekickCalls.values()) call.controller.abort();
+    nanoSidekickCalls.clear();
+  };
+  const handleSidekickInput = (frame) => {
+    if (typeof frame.title !== "string" || !frame.title.startsWith(sidekickInput)) return false;
+    if (typeof frame.id !== "string") return true;
+    const toolCallId = frame.title.slice(sidekickInput.length);
+    const call = nanoSidekickCalls.get(toolCallId);
+    const respond = (reply, callback) => writeNative({ type: "extension_ui_response", id: frame.id, ...reply }, callback);
+    if (frame.method !== "input" || !call || call.used) {
+      respond({ cancelled: true });
+      return true;
+    }
+    call.used = true;
+    const { signal } = call.controller;
+    const unknownDelivery = () => fail("native-outcome-unknown", "Nano may have received the sidekick result. Check the lead conversation before retrying.");
+    const deliver = (result) => new Promise((resolve, reject) => {
+      if (signal.aborted) return reject(signal.reason);
+      const receipt = randomUUID();
+      call.delivery = { receipt, resolve };
+      respond({ value: JSON.stringify({ receipt, result }) }, (error) => { if (error) reject(unknownDelivery()); });
+      // Once the input is on the pipe, only a matching tool result proves what
+      // happened. Even an interrupt can race a result Pi has already accepted.
+      signal.addEventListener("abort", () => reject(unknownDelivery()), { once: true });
+    });
+    void sidekickRequest(call.operation, { toolCallId, signal, deliver, unknownOnDeliveryTimeout: true }).catch((error) => {
+      if (signal.aborted || call.delivery) return;
+      try { respond({ value: JSON.stringify({ result: { ok: false, error: error.safeMessage ?? "The sidekick call failed." } }) }); }
+      catch { /* The native process closed while handling this call. */ }
+    });
+    return true;
+  };
+
   const handleExtensionRequest = (frame) => {
+    if (nano && handleSidekickInput(frame)) return;
     if (!["select", "confirm", "input", "editor"].includes(frame.method) || typeof frame.id !== "string") {
       const known = SURFACE_METHODS.has(frame.method);
       // Unknown methods may wait for an answer; cancel them so the extension continues.
@@ -766,6 +814,7 @@ export async function createPiAdapter(config, emit) {
   };
   const completeSettled = () => {
     clearSettleTimer();
+    clearNanoSidekickCalls();
     // A call that was written but never ran does not stay "running" after the turn.
     for (const id of preparingTools.keys()) updateBlock(id, { status: "interrupted" });
     preparingTools.clear();
@@ -924,6 +973,20 @@ export async function createPiAdapter(config, emit) {
         // The execution names the tool; a streamed call may have shown a partial name.
         const toolName = typeof frame.toolName === "string" && frame.toolName ? safeToolName(frame.toolName) : existing?.toolName ?? "tool";
         const ended = frame.type === "tool_execution_end";
+        if (nanoSidekick && frame.toolName === "sidekick") {
+          const call = nanoSidekickCalls.get(frame.toolCallId);
+          if (frame.type === "tool_execution_start" && !call && admittedTurns > 0
+            && frame.toolCallId.length > 0 && frame.toolCallId.length <= 128) {
+            nanoSidekickCalls.set(frame.toolCallId, { operation: frame.args, controller: new AbortController(), used: false });
+          }
+          if (ended && call) {
+            if (call.delivery && frame.isError === false && frame.result?.details?.nanoSidekickReceipt === call.delivery.receipt) {
+              call.delivery.resolve();
+            }
+            call.controller.abort();
+            nanoSidekickCalls.delete(frame.toolCallId);
+          }
+        }
         preparingTools.delete(id);
         // Updates carry the accumulated partial result, so each replaces the text.
         const result = ended ? frame.result : frame.partialResult;
@@ -976,6 +1039,7 @@ export async function createPiAdapter(config, emit) {
     if (closed) return;
     closed = true;
     clearSettleTimer();
+    clearNanoSidekickCalls();
     for (const slot of pending.values()) slot.reject(fail("runtime-exited", "The Pi runtime exited before responding."));
     pending.clear();
     // A call that was being written when the runtime exited never runs.
@@ -1169,7 +1233,7 @@ export async function createPiAdapter(config, emit) {
       }
       return { accepted: true };
     },
-    async interrupt() { cancelApprovals(); await request("abort"); },
+    async interrupt() { clearNanoSidekickCalls(); cancelApprovals(); await request("abort"); },
     async catalogModels() {
       const models = (await this.models()).map(model => ({ ...model, supportsFast: false }));
       // Pi's registry order is arbitrary, and a new agent or template takes the
@@ -1214,6 +1278,7 @@ export async function createPiAdapter(config, emit) {
       if (disposing) return;
       disposing = true;
       clearSettleTimer();
+      clearNanoSidekickCalls();
       setStatus("stopping");
       cancelApprovals();
       if (!closed && state.isStreaming) await request("abort").catch(() => undefined);

@@ -4,11 +4,11 @@
 //! approvals and history; PiUI only brokers the sidekick's turns and hands
 //! each report to the lead exactly once.
 
-pub(crate) mod broker;
-pub(crate) mod capability;
-pub(crate) mod logic;
-pub(crate) mod model;
-pub(crate) mod store;
+// The broker, model, rules, capability gate and store are the portable core
+// (`piui_runtime::fusion`), shared with the headless CLI. This module is the
+// Tauri adapter: the `FusionHost` over the workspace host, the command and
+// the event, and the session hooks.
+pub(crate) use piui_runtime::fusion::{capability, logic, model, store};
 #[cfg(test)]
 mod tests;
 
@@ -16,15 +16,19 @@ use crate::api::verified_project_directory;
 use crate::review_api::{self, ReviewArea, ReviewContentV1, ReviewFileV1};
 use crate::state::HostState;
 use crate::workspace_api::{
-    FusionAnswerFuture, FusionSessionHooks, FusionSessionSetup, SendFailure, TurnState,
+    FusionAnswerFuture, FusionSessionHooks, FusionSessionSetup, FusionTransferFreeze,
+    FusionTransferFuture, FusionTransferImported, FusionTransferInfo, SendFailure, TurnState,
     WorkspaceError, WorkspaceLaunchRequest, authorize_live_session, event_publisher,
     fusion_catalog_role,
 };
-use broker::{FusionBroker, FusionHost, HostFailure, HostFuture, SessionActivity, SidekickLaunch};
-use model::{
+use piui_runtime::fusion::broker::{
+    FusionBroker, FusionHost, HostFailure, HostFuture, SessionActivity, SidekickLaunch,
+};
+use piui_runtime::fusion::model::{
     FUSION_CHANGED_EVENT_V1, FUSION_PROTOCOL, FactCommand, FusionChangedEventV1, FusionCommandV1,
     FusionResultV1, FusionRole, FusionRoleName,
 };
+use piui_runtime::fusion::{FusionError, ops};
 use piui_runtime::workspace_runtime::{
     BlockKind, HarnessKind, HostTool, PromptMode, SidekickCallIdentity, WorkspaceModel,
 };
@@ -34,6 +38,26 @@ use std::pin::Pin;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::watch;
+
+impl From<FusionError> for WorkspaceError {
+    fn from(error: FusionError) -> Self {
+        Self {
+            code: error.code,
+            message: error.message,
+            recoverable: error.recoverable,
+        }
+    }
+}
+
+impl From<WorkspaceError> for FusionError {
+    fn from(error: WorkspaceError) -> Self {
+        Self {
+            code: error.code,
+            message: error.message,
+            recoverable: error.recoverable,
+        }
+    }
+}
 
 /// The Fusion broker of this process (managed Tauri state).
 #[derive(Clone)]
@@ -219,6 +243,46 @@ impl FusionSessionHooks for FusionSessions {
         let broker = self.broker.clone();
         Box::pin(async move { broker.session_deleted(&session_id).await })
     }
+
+    fn transfer_info(&self, lead_session_id: String) -> FusionTransferFuture<FusionTransferInfo> {
+        let broker = self.broker.clone();
+        Box::pin(async move { broker.transfer_eligibility(&lead_session_id).await })
+    }
+
+    fn freeze_for_transfer(
+        &self,
+        lead_session_id: String,
+    ) -> FusionTransferFuture<FusionTransferFreeze> {
+        let broker = self.broker.clone();
+        Box::pin(async move { broker.freeze_for_transfer(&lead_session_id).await })
+    }
+
+    fn import_transferred(
+        &self,
+        document: model::FusionDocument,
+    ) -> FusionTransferFuture<FusionTransferImported> {
+        let broker = self.broker.clone();
+        Box::pin(async move { broker.import_transferred(document).await })
+    }
+
+    fn mark_transferred(
+        &self,
+        lead_session_id: String,
+        work: String,
+        generation: u64,
+    ) -> FusionTransferFuture<()> {
+        let broker = self.broker.clone();
+        Box::pin(async move {
+            broker
+                .mark_transferred(&lead_session_id, &work, generation)
+                .await
+        })
+    }
+
+    fn recover_cancelled_transfer(&self, lead_session_id: String) -> FusionTransferFuture<()> {
+        let broker = self.broker.clone();
+        Box::pin(async move { broker.recover_cancelled_transfer(&lead_session_id).await })
+    }
 }
 
 /// The workspace host behind the broker. Every action goes through the
@@ -355,10 +419,12 @@ impl FusionHost for TauriFusionHost {
         &self,
         workspace_id: String,
         role: FusionRole,
-    ) -> HostFuture<Result<FusionRole, WorkspaceError>> {
+    ) -> HostFuture<Result<FusionRole, FusionError>> {
         let app = self.app.clone();
         Box::pin(async move {
-            fusion_catalog_role(app.state::<HostState>().inner(), workspace_id, role).await
+            fusion_catalog_role(app.state::<HostState>().inner(), workspace_id, role)
+                .await
+                .map_err(FusionError::from)
         })
     }
 
@@ -366,14 +432,17 @@ impl FusionHost for TauriFusionHost {
         &self,
         session_id: String,
         role: FusionRole,
-    ) -> HostFuture<Result<FusionRole, WorkspaceError>> {
+    ) -> HostFuture<Result<FusionRole, FusionError>> {
         let app = self.app.clone();
         Box::pin(async move {
             let host = app.state::<HostState>();
-            let _operation = authorize_live_session(host.inner(), &session_id).await?;
+            let _operation = authorize_live_session(host.inner(), &session_id)
+                .await
+                .map_err(FusionError::from)?;
             host.workspace
                 .set_fusion_sidekick_model(&session_id, role)
                 .await
+                .map_err(FusionError::from)
         })
     }
 
@@ -590,37 +659,6 @@ pub(crate) async fn fusion_command_v1(
     dispatch(state.inner(), fusion.inner(), command, &app).await
 }
 
-fn pair_check(admission: Result<capability::Admitted, capability::Refused>) -> FusionResultV1 {
-    match admission {
-        Ok(admitted) => FusionResultV1::PairCheck {
-            ok: true,
-            refusal: None,
-            role: None,
-            dimension: None,
-            sidekick_mode: Some(admitted.sidekick_mode),
-            capabilities: admitted.capabilities,
-        },
-        Err((refusal, role, dimension)) => FusionResultV1::PairCheck {
-            ok: false,
-            refusal: Some(refusal),
-            role: Some(role),
-            dimension,
-            sidekick_mode: None,
-            capabilities: None,
-        },
-    }
-}
-
-fn validate_id(id: &str) -> Result<(), WorkspaceError> {
-    (!id.is_empty()
-        && id.len() <= 128
-        && id
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_'))
-    .then_some(())
-    .ok_or_else(WorkspaceError::invalid)
-}
-
 async fn dispatch(
     host: &HostState,
     fusion: &FusionService,
@@ -628,250 +666,79 @@ async fn dispatch(
     app: &AppHandle,
 ) -> Result<FusionResultV1, WorkspaceError> {
     let broker = &fusion.broker;
-    let state_of = async |lead: &str| {
-        broker
-            .state(lead)
-            .await
-            .map(|state| FusionResultV1::State {
-                state: Box::new(state),
-            })
-            .ok_or_else(WorkspaceError::not_found)
-    };
-    let refused = |code| -> WorkspaceError {
-        match code {
-            model::SidekickErrorCode::UnknownRound | model::SidekickErrorCode::UnknownBrief => {
-                WorkspaceError::not_found()
-            }
-            model::SidekickErrorCode::Uncertain | model::SidekickErrorCode::RoundFinished => {
-                WorkspaceError::conflict()
-            }
-            _ => WorkspaceError::not_supported(),
-        }
-    };
-    // Reads work in safe mode; every change is refused there.
-    let changes = !matches!(
-        command,
-        FusionCommandV1::CheckPair { .. }
-            | FusionCommandV1::State { .. }
-            | FusionCommandV1::Find { .. }
-    );
-    if changes && host.safe_mode {
-        return Err(WorkspaceError::safe_mode());
-    }
+    // Reads work in safe mode; every change is refused there. A Nano lead
+    // never takes the native-subagents option.
+    ops::guard(&command, host.safe_mode)?;
     match command {
-        FusionCommandV1::CheckPair { workspace_id, pair } => {
-            validate_id(&workspace_id)?;
-            Ok(pair_check(capability::admit(&pair, broker.codex_sandbox())))
-        }
         FusionCommandV1::CreateChat {
             workspace_id,
             pair,
             title,
         } => {
-            validate_id(&workspace_id)?;
-            let mut pair = pair;
-            match capability::admit(&pair, broker.codex_sandbox()) {
-                // The narrowed preset is the one the sidekick launches with
-                // and the frozen pair records.
-                Ok(admitted) => pair.sidekick.permission_mode = admitted.sidekick_mode,
-                refused @ Err(_) => return Ok(pair_check(refused)),
-            }
-            let lead = host.workspace.allocate_orchestration_session_id();
-            broker
-                .register_lead(&lead, &workspace_id, pair.clone())
-                .map_err(|()| WorkspaceError::io())?;
-            let authorize = |workspace_id: &str| {
-                verified_project_directory(host, workspace_id, true).map_err(WorkspaceError::from)
-            };
-            let created = host
-                .workspace
-                .create_session(
-                    &host.live_runtime_operation_gate,
-                    &authorize,
-                    WorkspaceLaunchRequest {
-                        session_id: Some(lead.clone()),
-                        workspace_id,
-                        harness: pair.lead.harness,
-                        title,
-                        profile_id: None,
-                        run_id: None,
-                        member_id: None,
-                        task_id: None,
-                        model: pair.lead.model,
-                        thinking_level: pair.lead.thinking_level,
-                        instructions: None,
-                        base_instructions: None,
-                        service_tier: pair.lead.service_tier.map(|_| "fast".to_owned()),
-                        resource_rules: None,
-                        permission_mode: pair.lead.permission_mode,
-                        network_access: false,
-                        allowed_tools: None,
-                        native_subagents: None,
-                        dependency_history_references: Vec::new(),
-                        dependency_outputs: Vec::new(),
-                        coordinator: None,
-                    },
-                    event_publisher(app.clone()),
-                )
-                .await;
-            if let Err(error) = created {
-                broker.forget_lead(&lead);
-                return Err(error);
-            }
-            let state = broker.state(&lead).await.ok_or_else(WorkspaceError::io)?;
-            Ok(FusionResultV1::Created {
-                lead_session_id: lead,
-                state: Box::new(state),
-            })
+            let launch_workspace = workspace_id.clone();
+            Ok(ops::create_chat(
+                broker,
+                workspace_id,
+                pair,
+                || host.workspace.allocate_orchestration_session_id(),
+                async move |lead, pair| {
+                    let authorize = |workspace_id: &str| {
+                        verified_project_directory(host, workspace_id, true)
+                            .map_err(WorkspaceError::from)
+                    };
+                    host.workspace
+                        .create_session(
+                            &host.live_runtime_operation_gate,
+                            &authorize,
+                            WorkspaceLaunchRequest {
+                                session_id: Some(lead),
+                                workspace_id: launch_workspace,
+                                harness: pair.lead.harness,
+                                title,
+                                profile_id: None,
+                                run_id: None,
+                                member_id: None,
+                                task_id: None,
+                                model: pair.lead.model,
+                                thinking_level: pair.lead.thinking_level,
+                                instructions: None,
+                                base_instructions: None,
+                                service_tier: pair.lead.service_tier.map(|_| "fast".to_owned()),
+                                resource_rules: None,
+                                permission_mode: pair.lead.permission_mode,
+                                network_access: false,
+                                allowed_tools: None,
+                                native_subagents: None,
+                                dependency_history_references: Vec::new(),
+                                dependency_outputs: Vec::new(),
+                                coordinator: None,
+                            },
+                            event_publisher(app.clone()),
+                        )
+                        .await
+                        .map(|_| ())
+                        .map_err(FusionError::from)
+                },
+            )
+            .await?)
         }
-        FusionCommandV1::State { lead_session_id } => state_of(&lead_session_id).await,
-        FusionCommandV1::Find { session_id } => Ok(match broker.membership(&session_id) {
-            Some((role, lead, ..)) => FusionResultV1::Membership {
-                role: Some(role),
-                lead_session_id: Some(lead),
-            },
-            None => FusionResultV1::Membership {
-                role: None,
-                lead_session_id: None,
-            },
-        }),
         FusionCommandV1::StopPair { lead_session_id } => {
-            // The lead is interrupted first and whatever the sidekick's stop
-            // barrier proves, so it cannot brief again meanwhile; each failure
-            // is reported, never acknowledged as a stop.
-            // Only a Fusion lead is stopped: any other session id is refused
-            // before the first side effect (a sidekick is never interrupted
-            // behind the broker's stop barrier).
-            validate_id(&lead_session_id)?;
-            if !matches!(
-                broker.membership(&lead_session_id),
-                Some((FusionRoleName::Lead, ..))
-            ) {
-                return Err(WorkspaceError::not_found());
-            }
-            // The pair is paused before anything is interrupted (ADR-076):
-            // no follow-up can wake the lead and no brief is admitted while
-            // the stop runs, and both stay off until the person resumes the
-            // pair or a message the person wrote is admitted in the lead chat.
-            // A failed journal write keeps the pause in this process; the stop
-            // still runs and the failure is returned after it.
-            let saved = broker.pause_pair(&lead_session_id).await.map_err(refused)?;
-            // The lead's start and any prompt still being admitted finish
-            // first (operation gate); queued input is paused and the composer
-            // gate is held before the status decides whether to interrupt. The
-            // gates are released before the broker's own stop, which takes the
-            // operation gate again.
-            let lead = async {
-                let _operation = authorize_live_session(host, &lead_session_id).await?;
-                host.workspace.interrupt_lead_turn(&lead_session_id).await
-            }
-            .await;
-            let sidekick = broker.stop_sidekick(&lead_session_id).await;
-            sidekick.map_err(refused)?;
-            lead?;
-            if !saved {
-                return Err(WorkspaceError::io());
-            }
-            Ok(FusionResultV1::Accepted {})
+            Ok(ops::stop_pair(broker, &lead_session_id, async || {
+                // The lead's start and any prompt still being admitted finish
+                // first (operation gate); queued input is paused and the
+                // composer gate is held before the status decides whether to
+                // interrupt. The gates are released before the broker's own
+                // stop, which takes the operation gate again.
+                let _operation = authorize_live_session(host, &lead_session_id)
+                    .await
+                    .map_err(FusionError::from)?;
+                host.workspace
+                    .interrupt_lead_turn(&lead_session_id)
+                    .await
+                    .map_err(FusionError::from)
+            })
+            .await?)
         }
-        FusionCommandV1::StopSidekick { lead_session_id } => {
-            broker
-                .person_stop_sidekick(&lead_session_id)
-                .await
-                .map_err(refused)?;
-            Ok(FusionResultV1::Accepted {})
-        }
-        FusionCommandV1::ChangeSidekick {
-            lead_session_id,
-            change,
-        } => {
-            validate_id(&lead_session_id)?;
-            let broker = broker.clone();
-            let lead = lead_session_id.clone();
-            // Complete the journal transaction and any cleanup even if the panel closes.
-            tokio::spawn(async move { broker.change_sidekick(&lead, change, false).await })
-                .await
-                .map_err(|_| WorkspaceError::io())??;
-            state_of(&lead_session_id).await
-        }
-        FusionCommandV1::ResetSidekick { lead_session_id } => {
-            broker
-                .reset_sidekick(&lead_session_id)
-                .await
-                .map_err(refused)?;
-            Ok(FusionResultV1::Accepted {})
-        }
-        FusionCommandV1::ReconcileRound {
-            lead_session_id,
-            round_id,
-        } => {
-            broker
-                .reconcile(&lead_session_id, &round_id)
-                .await
-                .map_err(refused)?;
-            state_of(&lead_session_id).await
-        }
-        FusionCommandV1::AbandonRound {
-            lead_session_id,
-            round_id,
-        } => {
-            broker
-                .abandon(&lead_session_id, &round_id)
-                .await
-                .map_err(refused)?;
-            state_of(&lead_session_id).await
-        }
-        FusionCommandV1::ResumePair { lead_session_id } => {
-            validate_id(&lead_session_id)?;
-            broker
-                .resume_pair(&lead_session_id)
-                .await
-                .map_err(refused)?;
-            state_of(&lead_session_id).await
-        }
-        FusionCommandV1::CheckDelivery {
-            lead_session_id,
-            round_id,
-        } => {
-            validate_id(&lead_session_id)?;
-            broker
-                .check_delivery(&lead_session_id, &round_id)
-                .await
-                .map_err(refused)?;
-            state_of(&lead_session_id).await
-        }
-        FusionCommandV1::DeliverAgain {
-            lead_session_id,
-            round_id,
-        } => {
-            validate_id(&lead_session_id)?;
-            broker
-                .deliver_again(&lead_session_id, &round_id)
-                .await
-                .map_err(refused)?;
-            state_of(&lead_session_id).await
-        }
-        FusionCommandV1::DismissReport {
-            lead_session_id,
-            round_id,
-        } => {
-            validate_id(&lead_session_id)?;
-            broker
-                .dismiss_report(&lead_session_id, &round_id)
-                .await
-                .map_err(refused)?;
-            state_of(&lead_session_id).await
-        }
-        FusionCommandV1::SteerSidekick {
-            lead_session_id,
-            text,
-        } => {
-            validate_id(&lead_session_id)?;
-            broker
-                .person_steer(&lead_session_id, &text)
-                .await
-                .map_err(refused)?;
-            Ok(FusionResultV1::Accepted {})
-        }
+        command => Ok(ops::broker_command(broker, command).await?),
     }
 }

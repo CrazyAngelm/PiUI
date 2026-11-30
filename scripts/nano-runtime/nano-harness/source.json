@@ -1,0 +1,22 @@
+{
+  "commit": "f15f8bdf86ae460619c28d5ed3ed16311f52f2b8",
+  "version": "0.1.7",
+  "sha256": {
+    "package.json": "ee0b04845c0e166d791d761d18e87806a8e324a6fdc0f5944bd572d94573ac90",
+    "cli.js": "1cd96aad06cf747ebe865628a4bbdb9a20f8db30420e89c5578504ac588a4e5d",
+    "launch.js": "1cf77eeed0837078d54b3d5965755d96efbb3e39150c3e910c2195d0b92795f2",
+    "host-launch.js": "b0b6e39281c420fb274954d032f573381a05d5d7ef6d385036dbcb34023395f5",
+    "engine-guard.js": "222958139310a1cffe3b54c7db1fc21b3d1be29c2a1e770ae031cb24f0a44443",
+    "fork-engine.mjs": "156c9dc2f84eb50067e84ef15eee52dbbf0f97a19c3226d700a32719842d89db",
+    "nano-sidekick.ts": "80e9ffe269927f0ea4af02e13163f8db2dbccda244e41a442243fa439b57ec6e",
+    "local-path.js": "72368a29cc3e22ef6d3cc66f31472af3e99a666fdcc4af0e142e63d7521f2c72",
+    "transfer-cli.js": "b86adda9024cf824800d9cbef3d26214e1131172c9765cd4c5be0537c9451310",
+    "transfer.js": "6bf6a2fc3a81b7888369f884a2911acefb3873f403c6b89803db01bf06218a6f",
+    "transfer-git.js": "11c780197755b009bff678dd155cd7dc06bd06a0cb2415e5cd95a805140d1ab4",
+    "import-web-dialog.js": "773af1ba3c687775e12a18a054d08f54045cabf910f55e2a91d8fc14ac9dd266",
+    "web-dialog-context.js": "8bfde625d6427c8ae01ff3dac2b3c83a18164a72e37c38c0eaf0b83b61482857",
+    "LICENSE": "0457f5bcec3b3b211605dfb5d1a49042fd638f3686a410fe099c24a25af13c48",
+    "README.md": "c5322f021917ab79e18f62942bfc51747de54c494908929758ce6bd56e21eb87",
+    "npm-shrinkwrap.json": "8768bbebaf0f3bfba703b6bab6f047cda3b977d8f79b82dfc8169e3393dafd61"
+  }
+}

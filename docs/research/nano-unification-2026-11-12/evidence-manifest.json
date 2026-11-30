@@ -1,0 +1,168 @@
+{
+  "capturedAt": "2026-11-12T09:32:07.493Z",
+  "sources": [
+    {
+      "path": "D:/Projects/PIUI/apps/desktop/package.json",
+      "start": 1,
+      "end": 56,
+      "sourceSha256": "e636757315e1feeb0d5645b231fb1d36f66afa122b5df135b048676445edc95a"
+    },
+    {
+      "path": "D:/Projects/PIUI/Cargo.toml",
+      "start": 1,
+      "end": 52,
+      "sourceSha256": "e0b6a48afba648a71b34c5ee0134f4d5954cff5df74abae51a98e0ffd18d1c4d"
+    },
+    {
+      "path": "D:/Projects/PIUI/apps/desktop/src/host-api/transport.ts",
+      "start": 1,
+      "end": 37,
+      "sourceSha256": "24b9fad3f7a75286782a38d4d4810c181a96e81f9a3b7962ff209cba5a12eb90"
+    },
+    {
+      "path": "D:/Projects/PIUI/docs/NANO_DESKTOP.md",
+      "start": 1,
+      "end": 75,
+      "sourceSha256": "307a872064e20229c64ba351ddf72d1632cfe52adaea2f873cc9c1d1d51c9253"
+    },
+    {
+      "path": "D:/Projects/PIUI/docs/NANO_DESKTOP.md",
+      "start": 155,
+      "end": 239,
+      "sourceSha256": "307a872064e20229c64ba351ddf72d1632cfe52adaea2f873cc9c1d1d51c9253"
+    },
+    {
+      "path": "D:/Projects/PIUI/docs/NANO_DESKTOP.md",
+      "start": 259,
+      "end": 409,
+      "sourceSha256": "307a872064e20229c64ba351ddf72d1632cfe52adaea2f873cc9c1d1d51c9253"
+    },
+    {
+      "path": "D:/Projects/PIUI/docs/10_ADR.md",
+      "start": 1596,
+      "end": 1715,
+      "sourceSha256": "265e684bde407bf2ceb5e224d86c839f7efc11a4ffe7ac2940f972727c61c0ca"
+    },
+    {
+      "path": "D:/Projects/PIUI/docs/PLUGINS.md",
+      "start": 1,
+      "end": 30,
+      "sourceSha256": "cc344461052bfb9b9367622ca208f1341894216a2838a79127ee936a00b1f80b"
+    },
+    {
+      "path": "D:/Projects/PIUI/docs/PLUGINS.md",
+      "start": 94,
+      "end": 137,
+      "sourceSha256": "cc344461052bfb9b9367622ca208f1341894216a2838a79127ee936a00b1f80b"
+    },
+    {
+      "path": "D:/Projects/PIUI/docs/PLUGINS.md",
+      "start": 256,
+      "end": 271,
+      "sourceSha256": "cc344461052bfb9b9367622ca208f1341894216a2838a79127ee936a00b1f80b"
+    },
+    {
+      "path": "D:/Projects/PIUI/apps/desktop/src/app/plugins/pluginTheme.svelte.ts",
+      "start": 1,
+      "end": 52,
+      "sourceSha256": "a587ecd22dde203d7a12202a9a20ba08b93c698d6ab5e347e3aa77bfd445f1ae"
+    },
+    {
+      "path": "D:/Projects/PIUI/apps/desktop/src/app/nano/NanoPet.svelte",
+      "start": 1,
+      "end": 66,
+      "sourceSha256": "4fe6bad0ee159dbbe65106ce7e0ef8dfa58cbac2e14a5b2173752198de497f6d"
+    },
+    {
+      "path": "D:/Projects/PIUI/apps/desktop/src/app/nano/nanoPet.ts",
+      "start": 1,
+      "end": 55,
+      "sourceSha256": "8a2717c0721277038dc3c5a8ba68c129d613162791bbcff4dff2c149482b319e"
+    },
+    {
+      "path": "D:/Projects/PIUI/apps/desktop/src/app/shell/ChatView.svelte",
+      "start": 170,
+      "end": 184,
+      "sourceSha256": "fe621193d7ce3404ff09b7e034f11a49a6832b5f4adcd509fc145108c8f64834"
+    },
+    {
+      "path": "D:/Projects/PIUI/apps/desktop/src/app/nano/nanoView.ts",
+      "start": 1,
+      "end": 13,
+      "sourceSha256": "61ec191d666c9bb761474cffb112925441e3508a5d59b06c2ba555e3b058649f"
+    },
+    {
+      "path": "D:/Projects/PIUI/docs/UI_STYLE.md",
+      "start": 1,
+      "end": 52,
+      "sourceSha256": "bf7d01a231f5101722d6a7864c761b9c1a3280facd7b3c166c6ef6e965f462f6"
+    },
+    {
+      "path": "D:/Projects/PIUI/crates/piui-orchestration/Cargo.toml",
+      "start": 1,
+      "end": 18,
+      "sourceSha256": "9939ffc654893f0fd0e360deae053f9be87474902b4bfc8ba7dc9292841bb75d"
+    },
+    {
+      "path": "D:/Projects/NanoAgentProject/NanoAgentProject.HermesWebApp/NanoAgentProject.HermesWebApp.csproj",
+      "start": 1,
+      "end": 41,
+      "sourceSha256": "5db3be25f4d37924b310c2ae47876ec3517249d545e1d13289acf613a550c596"
+    },
+    {
+      "path": "D:/Projects/NanoAgentProject/NanoAgentProject.HermesWebApp/Program.cs",
+      "start": 1,
+      "end": 22,
+      "sourceSha256": "bd9878220c5c7b0f8ffea70e5bf3a69e80c5f18d3522b551bba28bc1e38df4c4"
+    },
+    {
+      "path": "D:/Projects/NanoAgentProject/NanoAgentProject.HermesWebApp/Services/HermesWorkspaceApiClient.cs",
+      "start": 14,
+      "end": 75,
+      "sourceSha256": "0f38ff988e272d14c549692dc1bbe2c749a3b275b14972db5b7af98bbbf4f250"
+    },
+    {
+      "path": "D:/Projects/NanoAgentProject/NanoAgentProject.HermesWebApp/Pages/Home.razor",
+      "start": 1,
+      "end": 145,
+      "sourceSha256": "e8f223c9383df744477953a2560356d94402d744e09153eee0c5477ca3b6f4a0"
+    },
+    {
+      "path": "D:/Projects/NanoAgentProject/NanoAgentProject.HermesWebApp/wwwroot/css/app.css",
+      "start": 1,
+      "end": 62,
+      "sourceSha256": "3fdba924c0522b6aa1faebd03fba81b85516eb296b053864f4da56d7946b901a"
+    },
+    {
+      "path": "D:/Projects/NanoAgentProject/NanoAgentProject.HermesWebApp/wwwroot/css/app.css",
+      "start": 132,
+      "end": 173,
+      "sourceSha256": "3fdba924c0522b6aa1faebd03fba81b85516eb296b053864f4da56d7946b901a"
+    },
+    {
+      "path": "D:/Projects/NanoAgentProject/NanoAgentProject/Services/NanoDesktop/NanoDesktopAccountService.cs",
+      "start": 269,
+      "end": 318,
+      "sourceSha256": "cb1a451efc2669e38ba9254f889bf4ecc5a98407a83da24ad7497cb79b485b5e"
+    },
+    {
+      "path": "D:/Projects/NanoAgentProject/docs/nano-desktop/NANO_DESKTOP_SERVER.md",
+      "start": 1,
+      "end": 40,
+      "sourceSha256": "d613886bcc8896b3e8bda371dbf9c2d15e81253f9572d552c1f67a8501893122"
+    },
+    {
+      "path": "D:/Projects/NanoAgentProject/CONTEXT.md",
+      "start": 1,
+      "end": 108,
+      "sourceSha256": "8bdd192e03fbd9c71cfa088d2b0b2ae2d2c4026dc29b05a4c5e73a67012eb382"
+    },
+    {
+      "path": "D:/Projects/NanoAgentProject/ops/hermes/runtime/pipeline-engine/AGENT.md",
+      "start": 1,
+      "end": 69,
+      "sourceSha256": "129d03acde83b87e0c22d61767c3dea2f28848c9fa05443d0216f781c4fa62e9"
+    }
+  ],
+  "evidenceSha256": "eb837c4a8daa3e52461b471a8039c226079e624d7f0d2fe76a8289c95af03608"
+}

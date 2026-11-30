@@ -23,6 +23,7 @@
   import UserRound from '@lucide/svelte/icons/user-round';
   import SmilePlus from '@lucide/svelte/icons/smile-plus';
   import Trash from '@lucide/svelte/icons/trash-2';
+  import MonitorSmartphone from '@lucide/svelte/icons/monitor-smartphone';
   import type { BoardRegistry } from '../board/boardStore.svelte';
   import { t, language } from '../../features/locale/language';
   import { placements } from '../worktrees/placements.svelte';
@@ -35,6 +36,7 @@
   import { chatTree } from './chatTree';
   import { dictationSource } from '../nano/dictationSource.svelte';
   import { nanoAccount } from '../nano/nanoAccount.svelte';
+  import { nanoWorkRecovery } from '../nano/nanoWorkRecovery.svelte';
   import { remoteMode, hostSupports, pipelineSectionAvailable } from '../nano/remoteMode';
   import { remoteShell } from '../nano/remoteShell.svelte';
   import { chipFor, creditsText } from '../nano/nanoView';
@@ -45,6 +47,7 @@
     onTrust: (workspace: WorkspaceSummary) => void;
     onNavigate?: () => void;
     onDeleteSession: (sessionId: string) => void;
+    onMoveWork: (sessionId: string) => void;
     /** Hides the sidebar; absent in a narrow window, where it is a drawer. */
     onCollapse?: () => void;
     /** Shows a chat in a new pane beside the current one (split panes). */
@@ -56,7 +59,7 @@
     /** Asks the host for a chat's linked chats once (cached). */
     linkLoad?: (sessionId: string) => void;
   }
-  let { onTrust, onNavigate = () => {}, onDeleteSession, onCollapse = undefined, onOpenBeside = undefined, attentionKind = undefined, linkParentOf = undefined, linkLoad = undefined }: Props = $props();
+  let { onTrust, onNavigate = () => {}, onDeleteSession, onMoveWork, onCollapse = undefined, onOpenBeside = undefined, attentionKind = undefined, linkParentOf = undefined, linkLoad = undefined }: Props = $props();
   const store = useWorkspace();
 
   const projects = $derived(store.catalog.workspaces.filter((workspace) => !workspace.personal));
@@ -183,10 +186,20 @@
   function chatItems(session: WorkspaceSession): MenuEntry[] {
     const running = ['starting', 'running', 'stopping'].includes(session.status);
     const deletable = !session.runId && !fusionMembership.isCurrentSidekick(session.id) && !remoteMode;
+    const project = projects.find((row) => row.id === session.workspaceId);
+    const canMove = !remoteMode && !store.safeMode && nanoAccount.signedIn
+      && nanoAccount.status?.capabilities?.executionHosts === true && session.harness === 'nano' && !session.runId
+      && (session.model?.provider === undefined || session.model.provider === 'nano')
+      && (fusionMembership.peek(session.id)?.role === null || fusionMembership.isMovableLead(session.id)) && !linkParentOf?.(session.id)
+      && project?.trust === 'trusted' && !project.missing;
     return [
       { label: $t('Rename…'), icon: Pencil, onSelect: () => (renaming = session) },
       { label: $t('Mark…'), icon: SmilePlus, onSelect: () => (markTarget = { kind: 'session', id: session.id }) },
       ...(onOpenBeside ? [{ label: $t('Open to the side'), icon: Columns2, onSelect: () => onOpenBeside?.(session.id) }] : []),
+      ...(canMove ? [{ label: $t('Move work to another device…'), icon: MonitorSmartphone,
+        disabled: session.status !== 'idle' && session.status !== 'running' &&
+          (session.status !== 'closed' || !nanoWorkRecovery.get(session.id)),
+        onSelect: () => go(() => onMoveWork(session.id)) }] : []),
       ...(deletable
         ? [
             { type: 'separator' as const },

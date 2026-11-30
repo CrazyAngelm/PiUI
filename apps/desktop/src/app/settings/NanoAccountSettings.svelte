@@ -13,6 +13,7 @@
   import { Badge, Button, Skeleton, Spinner, Switch } from '../../lib/ui';
   import { nanoAccount as sharedAccount, type NanoAccount } from '../nano/nanoAccount.svelte';
   import { nanoPetPreference } from '../nano/nanoPetPreference.svelte';
+  import { remoteMode } from '../nano/remoteMode';
   import type { NanoRemote } from '../nano/nanoRemote.svelte';
   import { NANO_TIER_COPY, creditsFraction, creditsLevel, creditsText, lockCopy, retryAction } from '../nano/nanoView';
   import RemoteAccessSettings from './RemoteAccessSettings.svelte';
@@ -26,8 +27,9 @@
     remote?: NanoRemote;
     /** Opens Settings → About, where updates live (a too-old client is told to update). */
     onOpenUpdates?: () => void;
+    onReceiveWork?: () => void;
   }
-  let { safeMode, account = sharedAccount, remote = undefined, onOpenUpdates = () => {} }: Props = $props();
+  let { safeMode, account = sharedAccount, remote = undefined, onOpenUpdates = () => {}, onReceiveWork = undefined }: Props = $props();
 
   const status = $derived(account.status);
   const accountState = $derived(account.state);
@@ -102,6 +104,12 @@
       {#snippet leading()}<LogIn />{/snippet}
       {$t('Sign in')}
     </Button>
+    {#if !remoteMode}
+      <Button onclick={() => void account.signInForConnectedWork()} disabled={busy}>
+        {#snippet leading()}<MonitorSmartphone />{/snippet}
+        {$t('Sign in for connected work')}
+      </Button>
+    {/if}
     <Button variant="ghost" onclick={() => void account.openLink('signup')} disabled={busy}>
       {#snippet trailing()}<ExternalLink />{/snippet}
       {$t('Create account')}
@@ -151,6 +159,15 @@
         <Button size="sm" onclick={() => void account.refresh()} loading={account.action === 'refresh'} disabled={busy}>
           {#snippet leading()}<RefreshCw />{/snippet}
           {$t('Try again')}
+        </Button>
+      </div>
+    {/if}
+
+    {#if !remoteMode && accountState === 'signed-in' && status.capabilities?.executionHosts === true && onReceiveWork}
+      <div class="actions">
+        <Button onclick={onReceiveWork} disabled={busy}>
+          {#snippet leading()}<MonitorSmartphone />{/snippet}
+          {$t('Receive work…')}
         </Button>
       </div>
     {/if}

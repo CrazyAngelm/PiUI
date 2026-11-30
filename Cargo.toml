@@ -10,13 +10,14 @@ members = [
   "crates/piui-graph-kernel",
   "crates/piui-plugins",
   "crates/piui-nano",
+  "crates/piui-nano-headless",
   "crates/piui-remote-host",
 ]
 exclude = ["spikes/webview-baseline/src-tauri"]
 resolver = "2"
 
 [workspace.package]
-version = "0.3.16"
+version = "0.3.18"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT"

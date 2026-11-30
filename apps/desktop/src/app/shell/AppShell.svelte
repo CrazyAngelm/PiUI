@@ -21,6 +21,7 @@
   import { fusionMembership } from '../fusion/fusionMembership.svelte';
   import { remoteMode } from '../nano/remoteMode';
   import { remoteShell } from '../nano/remoteShell.svelte';
+  import { scheduleBackgroundReceiveNotice } from '../nano/backgroundReceiveNotice';
 
   const store = provideWorkspace(new WorkspaceStore());
   // The tray menu (background mode) speaks the interface language.
@@ -43,6 +44,7 @@
   let trustError = $state('');
   let deleteTarget = $state<string | undefined>();
   let deleteBusy = $state(false);
+  let moveWorkTarget = $state<string | undefined>();
   // Plugin status items and keybindings: their own chunk, after first paint.
   let PluginShell = $state<typeof import('../plugins/PluginShellContributions.svelte').default | undefined>();
   // Sounds and the taskbar badge (ADR-065): their own chunk, after first paint.
@@ -182,6 +184,11 @@
     // the sidebar: a narrow window has no sidebar until the drawer opens, and a waiting
     // browser must still be able to ask for permission.
     const stopRemote = remoteShell.loadLater();
+    // Work the host received in the background (opt-in; a local event, no host request).
+    const stopBackgroundReceive = remoteMode ? () => undefined : scheduleBackgroundReceiveNotice(() => {
+      toasts.success($t('Received work from another device'));
+      void store.loadCatalog();
+    });
     // An active plugin theme applies after first paint; plugin code is its own chunk.
     if (!remoteMode) setTimeout(() => {
       void import('../plugins/pluginTheme.svelte').then((module) => module.startPluginTheme()).catch(() => undefined);
@@ -201,6 +208,7 @@
       query.removeEventListener('change', update);
       stopUpdateNotices();
       stopRemote();
+      stopBackgroundReceive();
       store.dispose();
     };
   });
@@ -305,6 +313,7 @@
             onTrust={openTrust}
             onNavigate={() => (drawerOpen = false)}
             onDeleteSession={(id) => (deleteTarget = id)}
+            onMoveWork={(id) => (moveWorkTarget = id)}
             onCollapse={narrow ? undefined : toggleSidebar}
             onOpenBeside={narrow ? undefined : openBeside}
             {attentionKind}
@@ -398,6 +407,14 @@
   <!-- Remote access: starts its state and asks permission for a waiting browser; its own chunk. -->
   {#if remoteShell.Controller}
     <remoteShell.Controller />
+  {/if}
+
+  {#if moveWorkTarget}
+    {#await import('./MoveNanoWorkDialog.svelte') then dialog}
+      {#key moveWorkTarget}
+        <dialog.default sessionId={moveWorkTarget} onClose={() => (moveWorkTarget = undefined)} onMoved={() => void store.loadCatalog()} />
+      {/key}
+    {/await}
   {/if}
 
   {#if Confirmations}

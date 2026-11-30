@@ -665,6 +665,28 @@ pub(crate) struct ChatFileRegistry {
     sessions: Mutex<HashMap<String, SessionFiles>>,
 }
 
+pub(super) struct ApprovedTransferFile {
+    entry: Entry,
+    opened: OpenedFile,
+}
+
+pub(super) struct StagedTransferFile {
+    pub(super) id: String,
+    pub(super) portable_path: String,
+    pub(super) source: PathBuf,
+}
+
+pub(super) const TRANSFERRED_FILES_CATALOG: &str = "nano-desktop-chat-files-v1";
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct TransferredFile {
+    id: String,
+    name: String,
+    path: PathBuf,
+    blocks: Vec<(String, ChatFileOrigin)>,
+}
+
 fn valid_file_id(id: &str) -> bool {
     Uuid::parse_str(id).is_ok_and(|uuid| uuid.hyphenated().to_string() == id)
 }
@@ -775,6 +797,67 @@ fn inline_title(sniffed: Sniffed) -> &'static str {
 }
 
 impl ChatFileRegistry {
+    /// The local operator chose these exact file ids from this session.
+    /// Hold the inspected handles so staging cannot follow a replacement.
+    pub(super) fn transfer_files(
+        &self,
+        session_id: &str,
+        cwd: &Path,
+        transferred_roots: &[PathBuf],
+        approved: &[String],
+    ) -> Result<Vec<ApprovedTransferFile>, WorkspaceError> {
+        let scope = self.scope(session_id, Some(cwd), transferred_roots);
+        let mut seen = std::collections::HashSet::new();
+        approved
+            .iter()
+            .map(|id| {
+                if !seen.insert(id) {
+                    return Err(WorkspaceError::invalid());
+                }
+                let entry = known_entry(self, session_id, id)?;
+                let opened = open_entry(&entry, &scope)?;
+                Ok(ApprovedTransferFile { entry, opened })
+            })
+            .collect()
+    }
+
+    pub(super) fn restore_transferred(
+        &self,
+        session_id: &str,
+        transferred: &[TransferredFile],
+    ) -> Result<Vec<PathBuf>, WorkspaceError> {
+        if transferred.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut sessions = lock(&self.sessions)?;
+        let current = sessions.entry(session_id.to_owned()).or_default();
+        let mut roots = Vec::new();
+        for item in transferred {
+            if !valid_file_id(&item.id)
+                || !item.path.is_absolute()
+                || item.blocks.iter().any(|(block, _)| !valid_block_id(block))
+            {
+                return Err(ChatFilesError::Invalid.into());
+            }
+            let parent = item.path.parent().ok_or(ChatFilesError::Invalid)?;
+            roots.push(parent.to_path_buf());
+            if current.entries.iter().any(|entry| entry.id == item.id) {
+                continue;
+            }
+            current.entries.push(Entry {
+                id: item.id.clone(),
+                name: item.name.clone(),
+                path: item.path.clone(),
+                pinned: Some(item.path.clone()),
+                owned: false,
+                blocks: item.blocks.clone(),
+                inline_bytes: 0,
+                digest: None,
+            });
+        }
+        Ok(roots)
+    }
+
     /// Opens the registry and clears the inline files of an earlier run.
     pub(crate) fn open(app_data_dir: &Path) -> io::Result<Self> {
         let root = app_data_dir.join(CHAT_FILES_DIRECTORY);
@@ -1056,6 +1139,109 @@ impl ChatFileRegistry {
             let _ = fs::remove_dir_all(self.root.join(session_id));
         }
     }
+}
+
+pub(super) fn copy_transfer_files(
+    files: Vec<ApprovedTransferFile>,
+    staging: &Path,
+) -> Result<Vec<StagedTransferFile>, WorkspaceError> {
+    let mut result = Vec::new();
+    let mut transferred = Vec::new();
+    for ApprovedTransferFile { entry, opened } in files {
+        let name: String = entry
+            .name
+            .chars()
+            .map(|ch| {
+                if ch.is_control() || "<>:\"/\\|?*".contains(ch) {
+                    '_'
+                } else {
+                    ch
+                }
+            })
+            .collect();
+        let name = name.trim_end_matches(['.', ' ']);
+        let portable_path = format!("{}/attachment-{name}", entry.id);
+        let source = staging.join(&entry.id);
+        let mut output = fs::File::create_new(&source).map_err(|_| WorkspaceError::io())?;
+        let mut input = opened.file;
+        let before = input.metadata().map_err(|_| ChatFilesError::Unavailable)?;
+        let copied = io::copy(&mut input, &mut output).map_err(|_| ChatFilesError::Unavailable)?;
+        let after = input.metadata().map_err(|_| ChatFilesError::Unavailable)?;
+        if copied != opened.len
+            || before.len() != after.len()
+            || before.modified().ok() != after.modified().ok()
+        {
+            return Err(ChatFilesError::Unavailable.into());
+        }
+        transferred.push(TransferredFile {
+            id: entry.id.clone(),
+            name: entry.name,
+            path: PathBuf::from(&portable_path),
+            blocks: entry.blocks,
+        });
+        result.push(StagedTransferFile {
+            id: entry.id,
+            portable_path,
+            source,
+        });
+    }
+    if !transferred.is_empty() {
+        let source = staging.join(TRANSFERRED_FILES_CATALOG);
+        let json = serde_json::to_vec(&transferred).map_err(|_| WorkspaceError::io())?;
+        fs::write(&source, json).map_err(|_| WorkspaceError::io())?;
+        result.push(StagedTransferFile {
+            id: TRANSFERRED_FILES_CATALOG.to_owned(),
+            portable_path: "chat-files.json".to_owned(),
+            source,
+        });
+    }
+    Ok(result)
+}
+
+pub(super) fn verified_transferred_files(
+    receipt: &piui_runtime::work_checkpoint::PreparedCheckpoint,
+    attachments_root: &Path,
+) -> Result<Vec<TransferredFile>, WorkspaceError> {
+    // Harness-only sources can include detached artifacts, but only a
+    // catalog bound to native blocks may project them into Desktop.
+    let Some(catalog) = receipt
+        .attachments
+        .iter()
+        .find(|item| item.id == TRANSFERRED_FILES_CATALOG)
+    else {
+        return Ok(Vec::new());
+    };
+    let path = fs::canonicalize(&catalog.path).map_err(|_| ChatFilesError::Unavailable)?;
+    if path != attachments_root.join("chat-files.json") {
+        return Err(ChatFilesError::Invalid.into());
+    }
+    let bytes = fs::read(&path).map_err(|_| ChatFilesError::Unavailable)?;
+    let mut files: Vec<TransferredFile> =
+        serde_json::from_slice(&bytes).map_err(|_| ChatFilesError::Invalid)?;
+    let mut seen = std::collections::HashSet::new();
+    for file in &mut files {
+        if !seen.insert(file.id.clone())
+            || !valid_file_id(&file.id)
+            || file.name.trim().is_empty()
+            || file.name.contains(['/', '\\', ':'])
+            || file.name.chars().any(char::is_control)
+            || file.blocks.iter().any(|(block, _)| !valid_block_id(block))
+        {
+            return Err(ChatFilesError::Invalid.into());
+        }
+        let Some(item) = receipt.attachments.iter().find(|item| item.id == file.id) else {
+            return Err(ChatFilesError::Unavailable.into());
+        };
+        let actual_path = fs::canonicalize(&item.path).map_err(|_| ChatFilesError::Unavailable)?;
+        if !actual_path.is_file()
+            || !actual_path.starts_with(attachments_root.join(&file.id))
+            || actual_path != attachments_root.join(&file.path)
+        {
+            return Err(ChatFilesError::Invalid.into());
+        }
+        file.path = actual_path;
+    }
+    Ok(files)
 }
 
 /// Adds an entry, keeping the session within its file cap; returns the stored
@@ -1664,11 +1850,13 @@ fn files_scope(host: &HostState, session_id: &str) -> Result<FileScope, Workspac
     let working = host
         .workspace
         .session_cwd(session_id, project.canonical_path());
-    Ok(host.workspace.inner.chat_files.scope(
-        session_id,
-        working.as_deref(),
-        &output_roots(record.harness),
-    ))
+    let mut outputs = output_roots(record.harness);
+    outputs.extend(host.workspace.transferred_file_roots(&record)?);
+    Ok(host
+        .workspace
+        .inner
+        .chat_files
+        .scope(session_id, working.as_deref(), &outputs))
 }
 
 fn known_entry(

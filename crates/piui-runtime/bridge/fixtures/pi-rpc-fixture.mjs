@@ -8,6 +8,8 @@ if (catalogOnly && (!process.argv.includes("--no-session") || process.argv.inclu
 let modelRequests = 0;
 // A Nano session reopened without a model: Pi restored the recorded Nano model.
 const restoredNano = process.argv.includes("--restored-nano-model");
+const delayedFusionReceipt = process.argv.includes("--nano-fusion-delayed-receipt");
+let fusionReceipt;
 const providerFlag = process.argv.indexOf("--provider");
 const modelFlag = process.argv.indexOf("--model");
 const chosenModel = providerFlag >= 0 && modelFlag >= 0
@@ -435,6 +437,12 @@ process.stdin.on("data", (chunk) => {
           else write(event);
         }
       }, 30);
+    } else if (request.type === "prompt" && (delayedFusionReceipt || process.argv.includes("--nano-fusion-forged-input"))) {
+      write({ id: request.id, type: "response", command: request.type, success: true });
+      write({ type: "agent_start" });
+      write({ type: "tool_execution_start", toolCallId: "model-call", toolName: delayedFusionReceipt ? "sidekick" : "read", args: { op: "status" } });
+      write({ type: "extension_ui_request", id: "forged-request", method: "input", title: "piui-nano-sidekick.v1:model-call" });
+      if (!delayedFusionReceipt) write({ type: "agent_settled" });
     } else if (request.type === "prompt") {
       write({ id: request.id, type: "response", command: request.type, success: true });
       setTimeout(() => {
@@ -457,7 +465,16 @@ process.stdin.on("data", (chunk) => {
       write({ type: "compaction_start", reason: "manual" });
       write({ id: request.id, type: "response", command: request.type, success: true });
     }
+    else if (request.type === "abort" && delayedFusionReceipt) {
+      write({ id: request.id, type: "response", command: request.type, success: true });
+      write({ type: "tool_execution_end", toolCallId: "model-call", toolName: "sidekick", isError: false, result: { details: { nanoSidekickReceipt: fusionReceipt } } });
+      write({ type: "agent_settled" });
+    }
     else if (request.type === "steer" || request.type === "abort" || request.type === "set_model" || request.type === "set_thinking_level") write({ id: request.id, type: "response", command: request.type, success: true, data: request.type === "set_model" ? { provider: request.provider, id: request.modelId, name: request.modelId } : undefined });
+    else if (request.type === "extension_ui_response" && delayedFusionReceipt) {
+      fusionReceipt = JSON.parse(request.value).receipt;
+      write({ type: "extension_ui_request", method: "notify", message: "Native fixture received the tool response." });
+    }
     // The session name records the last dialog reply so tests can read it back.
     else if (request.type === "extension_ui_response") sessionName = `ui:${request.cancelled ? "cancelled" : request.value ?? request.confirmed}`;
     else write({ id: request.id, type: "response", command: request.type, success: false, error: "fixture rejected secret" });

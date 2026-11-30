@@ -37,6 +37,7 @@ pub mod pairing;
 pub mod policy;
 pub mod relay;
 pub mod tls;
+pub mod work_transfer;
 
 mod b64;
 

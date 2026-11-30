@@ -967,17 +967,32 @@ impl NanoAccount {
         &self,
         open_browser: OpenBrowser,
     ) -> Result<NanoAccountStatusV1, NanoError> {
+        self.begin_sign_in_with_roles(open_browser, false)
+    }
+
+    /// Request execution host/control OAuth scopes after an explicit local
+    /// action. The relay scopes permit rendezvous, and do not confer trust.
+    pub fn begin_execution_host_sign_in(
+        &self,
+        open_browser: OpenBrowser,
+    ) -> Result<NanoAccountStatusV1, NanoError> {
+        self.begin_sign_in_with_roles(open_browser, true)
+    }
+
+    fn begin_sign_in_with_roles(
+        &self,
+        open_browser: OpenBrowser,
+        execution_host: bool,
+    ) -> Result<NanoAccountStatusV1, NanoError> {
         let (generation, cancel) = {
-            let s = self.inner.lock();
-            if s.sign_in.is_some() || s.phase == NanoAccountStateV1::SigningIn {
-                return Err(NanoError::Busy);
-            }
-            if s.phase == NanoAccountStateV1::SignedIn {
-                return Err(NanoError::Invalid);
-            }
-            drop(s);
             let (tx, rx) = oneshot::channel();
             let generation = self.inner.mutate(|s| {
+                if s.sign_in.is_some() || s.phase == NanoAccountStateV1::SigningIn {
+                    return Err(NanoError::Busy);
+                }
+                if s.phase == NanoAccountStateV1::SignedIn {
+                    return Err(NanoError::Invalid);
+                }
                 s.generation += 1;
                 s.sign_in = Some(SignIn {
                     _cancel: tx,
@@ -986,13 +1001,16 @@ impl NanoAccount {
                 });
                 s.phase = NanoAccountStateV1::SigningIn;
                 s.last_error = None;
-                s.generation
-            });
+                Ok(s.generation)
+            })?;
             (generation, rx)
         };
         let account = self.clone();
         tokio::spawn(async move {
-            if let Err(error) = account.sign_in_flow(generation, cancel, open_browser).await {
+            if let Err(error) = account
+                .sign_in_flow(generation, cancel, open_browser, execution_host)
+                .await
+            {
                 account.finish_sign_in_failure(generation, error);
             }
         });
@@ -1004,19 +1022,29 @@ impl NanoAccount {
         generation: u64,
         cancel: oneshot::Receiver<()>,
         open_browser: OpenBrowser,
+        execution_host: bool,
     ) -> Result<(), NanoError> {
         let server = self.server().await?;
         self.ensure_generation(generation)?;
+        if execution_host && !server.meta.capabilities.execution_hosts {
+            return Err(NanoError::FeatureUnavailable);
+        }
         let listener = CallbackListener::bind().await?;
         let pkce = PkcePair::generate()?;
         let state = random_token()?;
         let redirect_uri = listener.redirect_uri();
-        let url = oauth::authorization_url(
+        let scope = if execution_host {
+            oauth::EXECUTION_HOST_SCOPE
+        } else {
+            crate::wire::NANO_DESKTOP_SCOPE
+        };
+        let url = oauth::authorization_url_with_scope(
             &server,
             &self.inner.config.client_id,
             &redirect_uri,
             &pkce.challenge,
             &state,
+            scope,
         );
         let opened = tokio::task::spawn_blocking(move || open_browser(&url)).await;
         if !matches!(opened, Ok(Ok(()))) {

@@ -43,6 +43,7 @@
   }
   let { section, onTrust }: Props = $props();
   const store = useWorkspace();
+  let receiveWorkOpen = $state(false);
   $effect(() => { if (section === 'general') { void interactiveAnswers.load(); void sessionLinks.loadSettings(); } });
 
   const sections: { id: SettingsSection; label: string; icon: typeof Info }[] = [
@@ -247,7 +248,13 @@
         </div>
       </div>
     {:else if section === 'nano'}
-      <NanoAccountSettings safeMode={store.safeMode} onOpenUpdates={() => store.navigate({ name: 'settings', section: 'about' })} />
+      <NanoAccountSettings safeMode={store.safeMode} onOpenUpdates={() => store.navigate({ name: 'settings', section: 'about' })} onReceiveWork={() => (receiveWorkOpen = true)} />
+      {#if receiveWorkOpen}
+        {#await import('./ReceiveNanoWorkDialog.svelte') then dialog}
+          <dialog.default onClose={() => (receiveWorkOpen = false)} trustProject={(id) => store.trustProject(id)}
+            onReceived={(id) => { receiveWorkOpen = false; void store.openSession(id); }} />
+        {/await}
+      {/if}
     {:else if section === 'harnesses'}
       <HarnessesSettings
         onOpenNanoAccount={() => store.navigate({ name: 'settings', section: 'nano' })}

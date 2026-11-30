@@ -137,74 +137,84 @@ impl GitRunner {
     /// See [`GitRunError`]. The process tree is terminated in every case.
     pub async fn run(&self, request: GitRequest<'_>) -> Result<GitOutput, GitRunError> {
         let mut args = self.global_args();
-        args.extend(request.args.iter().cloned());
+        args.extend(request.args);
         let environment = git_environment(&crate::search_path::host_environment(), request.access);
-        let (mut child, mut containment) =
-            spawn_contained(&self.program, &args, request.cwd, &environment).await?;
-        let stdin = child.stdin.take();
-        let input = request.stdin.to_vec();
-        let writer = tokio::spawn(async move {
-            if let Some(mut stdin) = stdin {
-                let _ = stdin.write_all(&input).await;
-                let _ = stdin.shutdown().await;
-            }
-        });
-        let overflow = Arc::new(Notify::new());
-        let stdout = Arc::new(Mutex::new(Capture::default()));
-        let stderr = Arc::new(Mutex::new(Capture::default()));
-        let stdout_reader = child.stdout.take().map(|stream| {
-            tokio::spawn(read_bounded(
-                stream,
-                Arc::clone(&stdout),
-                request.stdout_limit,
-                Arc::clone(&overflow),
-            ))
-        });
-        let stderr_reader = child
-            .stderr
-            .take()
-            .map(|stream| tokio::spawn(read_tail(stream, Arc::clone(&stderr), STDERR_LIMIT)));
+        run_contained(&self.program, GitRequest { args, ..request }, &environment).await
+    }
+}
 
-        enum Ended {
-            Exited(Option<i32>),
-            WaitFailed,
-            TimedOut,
-            TooLarge,
+/// Captures a fixed host command under the same process-tree containment
+/// used by Git. The caller owns the executable and allowed environment.
+pub(crate) async fn run_contained(
+    program: &Path,
+    request: GitRequest<'_>,
+    environment: &[(OsString, OsString)],
+) -> Result<GitOutput, GitRunError> {
+    let (mut child, mut containment) =
+        spawn_contained(program, &request.args, request.cwd, environment).await?;
+    let stdin = child.stdin.take();
+    let input = request.stdin.to_vec();
+    let writer = tokio::spawn(async move {
+        if let Some(mut stdin) = stdin {
+            let _ = stdin.write_all(&input).await;
+            let _ = stdin.shutdown().await;
         }
-        let ended = tokio::select! {
-            status = child.wait() => status.map_or(Ended::WaitFailed, |status| Ended::Exited(status.code())),
-            () = tokio::time::sleep(request.timeout) => Ended::TimedOut,
-            () = overflow.notified() => Ended::TooLarge,
-        };
-        let terminated = containment.terminate();
-        if !matches!(ended, Ended::Exited(_)) {
-            let _ = child.start_kill();
-            let _ = tokio::time::timeout(REAP_TIMEOUT, child.wait()).await;
+    });
+    let overflow = Arc::new(Notify::new());
+    let stdout = Arc::new(Mutex::new(Capture::default()));
+    let stderr = Arc::new(Mutex::new(Capture::default()));
+    let stdout_reader = child.stdout.take().map(|stream| {
+        tokio::spawn(read_bounded(
+            stream,
+            Arc::clone(&stdout),
+            request.stdout_limit,
+            Arc::clone(&overflow),
+        ))
+    });
+    let stderr_reader = child
+        .stderr
+        .take()
+        .map(|stream| tokio::spawn(read_tail(stream, Arc::clone(&stderr), STDERR_LIMIT)));
+
+    enum Ended {
+        Exited(Option<i32>),
+        WaitFailed,
+        TimedOut,
+        TooLarge,
+    }
+    let ended = tokio::select! {
+        status = child.wait() => status.map_or(Ended::WaitFailed, |status| Ended::Exited(status.code())),
+        () = tokio::time::sleep(request.timeout) => Ended::TimedOut,
+        () = overflow.notified() => Ended::TooLarge,
+    };
+    let terminated = containment.terminate();
+    if !matches!(ended, Ended::Exited(_)) {
+        let _ = child.start_kill();
+        let _ = tokio::time::timeout(REAP_TIMEOUT, child.wait()).await;
+    }
+    writer.abort();
+    for reader in [stdout_reader, stderr_reader].into_iter().flatten() {
+        let abort = reader.abort_handle();
+        if tokio::time::timeout(PIPE_DRAIN_TIMEOUT, reader)
+            .await
+            .is_err()
+        {
+            abort.abort();
         }
-        writer.abort();
-        for reader in [stdout_reader, stderr_reader].into_iter().flatten() {
-            let abort = reader.abort_handle();
-            if tokio::time::timeout(PIPE_DRAIN_TIMEOUT, reader)
-                .await
-                .is_err()
-            {
-                abort.abort();
-            }
-        }
-        terminated?;
-        let (stdout, overflowed) = take_capture(&stdout);
-        let (stderr, _) = take_capture(&stderr);
-        match ended {
-            Ended::Exited(_) if overflowed => Err(GitRunError::TooLarge),
-            Ended::Exited(code) => Ok(GitOutput {
-                code,
-                stdout,
-                stderr: String::from_utf8_lossy(&stderr).into_owned(),
-            }),
-            Ended::TooLarge => Err(GitRunError::TooLarge),
-            Ended::TimedOut => Err(GitRunError::TimedOut),
-            Ended::WaitFailed => Err(GitRunError::Unobserved),
-        }
+    }
+    terminated?;
+    let (stdout, overflowed) = take_capture(&stdout);
+    let (stderr, _) = take_capture(&stderr);
+    match ended {
+        Ended::Exited(_) if overflowed => Err(GitRunError::TooLarge),
+        Ended::Exited(code) => Ok(GitOutput {
+            code,
+            stdout,
+            stderr: String::from_utf8_lossy(&stderr).into_owned(),
+        }),
+        Ended::TooLarge => Err(GitRunError::TooLarge),
+        Ended::TimedOut => Err(GitRunError::TimedOut),
+        Ended::WaitFailed => Err(GitRunError::Unobserved),
     }
 }
 

@@ -1030,6 +1030,10 @@ pub fn run() -> Result<(), tauri::Error> {
             // nothing contacts a Nano server here; a stored session is
             // restored after first paint, and never in safe mode.
             let nano_host = nano::install(app, &app_data_dir, safe_mode, e2e_isolated);
+            // Opt-in background receiving of work from a paired device: it
+            // looks only at local state until the person switches it on, and
+            // does nothing in safe mode.
+            nano::background_receive::spawn(app.handle().clone(), std::sync::Arc::clone(&nano_host));
             // Remote access from Nano Web (ADR-062): off by default; the link
             // is opened only while switched on, signed in and outside safe mode.
             let _actor = nano::remote::install(
@@ -1109,6 +1113,21 @@ pub fn run() -> Result<(), tauri::Error> {
             app_update::app_update_set_auto_check_v1,
             app_update::app_update_restart_v1,
             nano::commands::nano_account_status_v1,
+            nano::connected_work::nano_execution_sign_in_v1,
+            nano::connected_work::nano_execution_devices_v1,
+            nano::connected_work::nano_execution_pair_v1,
+            nano::connected_work::nano_execution_pair_decision_v1,
+            nano::connected_work::nano_execution_move_v1,
+            nano::connected_work::nano_execution_cancel_checkpoint_v1,
+            nano::connected_work::nano_execution_recovery_v1,
+            nano::receive_work::nano_execution_receive_v1,
+            nano::receive_work::nano_execution_receive_reply_v1,
+            nano::background_receive::nano_execution_background_v1,
+            nano::background_receive::nano_execution_background_set_v1,
+            nano::web_dialog::nano_web_dialog_import_v1,
+            nano::web_dialog_transfer::nano_web_dialog_offers_v1,
+            nano::web_dialog_transfer::nano_web_dialog_accept_v1,
+            nano::web_send::nano_web_send_v1,
             nano::avatar::nano_avatar_scope_v1,
             nano::avatar::nano_avatar_load_v1,
             nano::provider_commands::nano_providers_v1,

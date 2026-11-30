@@ -18,10 +18,13 @@
 //! mode, never while signed out, and only while the person's toggle is on.
 
 pub(crate) mod avatar;
+pub(crate) mod background_receive;
 pub(crate) mod browser;
 pub(crate) mod catalog;
 pub(crate) mod cloud_window;
 pub(crate) mod commands;
+pub(crate) mod connected_work;
+pub(crate) mod receive_work;
 pub(crate) mod dictation_commands;
 pub(crate) mod launch;
 pub(crate) mod provider_commands;
@@ -34,6 +37,9 @@ pub(crate) mod remote_native_proof;
 #[cfg(test)]
 mod remote_tests;
 mod remote_workbench;
+pub(crate) mod web_dialog;
+pub(crate) mod web_dialog_transfer;
+pub(crate) mod web_send;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -75,6 +81,13 @@ pub(crate) struct NanoHost {
     dictation: Arc<DictationSources>,
     /// Fingerprint of the agent directory's current content.
     prepared: tokio::sync::Mutex<Option<String>>,
+    connected_pairing: connected_work::DesktopPairing,
+    connected_receiver: receive_work::DesktopReceiver,
+    checkpoint_wait: connected_work::CheckpointWait,
+    // The execution-host relay permits one SSE stream per device.
+    execution_operation: tokio::sync::Mutex<()>,
+    /// Opt-in background receiving of work; see `background_receive`.
+    background: background_receive::Background,
 }
 
 impl NanoHost {
@@ -118,6 +131,11 @@ impl NanoHost {
             external_provider_prompt: tokio::sync::Mutex::new(()),
             dictation: Arc::new(dictation),
             prepared: tokio::sync::Mutex::new(None),
+            connected_pairing: connected_work::DesktopPairing::default(),
+            connected_receiver: receive_work::DesktopReceiver::default(),
+            checkpoint_wait: connected_work::CheckpointWait::default(),
+            execution_operation: tokio::sync::Mutex::new(()),
+            background: background_receive::Background::open(app_data_dir),
         }
     }
 
@@ -234,6 +252,11 @@ impl NanoHost {
                 app_data_dir.join("dictation-v1.json"),
             )),
             prepared: tokio::sync::Mutex::new(None),
+            connected_pairing: connected_work::DesktopPairing::default(),
+            connected_receiver: receive_work::DesktopReceiver::default(),
+            checkpoint_wait: connected_work::CheckpointWait::default(),
+            execution_operation: tokio::sync::Mutex::new(()),
+            background: background_receive::Background::open(app_data_dir),
         }
     }
 }

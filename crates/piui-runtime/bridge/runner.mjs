@@ -123,6 +123,11 @@ const SIDEKICK_USAGE = Object.freeze({
   reset: "reset takes an optional reason.",
 });
 
+const unknownSidekickDelivery = () => Object.assign(new Error("unconfirmed"), {
+  bridgeCode: "native-outcome-unknown",
+  safeMessage: "The lead may have received the sidekick result. Check its conversation before retrying.",
+});
+
 // Why an operation is invalid, in words the model can act on; `undefined`
 // when it is valid. Only field names from the schema are echoed back.
 export function sidekickOperationProblem(operation) {
@@ -377,7 +382,11 @@ export function runBridge(factory, input = process.stdin, output = process.stdou
       const cancelled = () => Object.assign(new Error("cancelled"), { bridgeCode: "sidekick-cancelled", safeMessage: "The sidekick request was cancelled. Collect the result with wait." });
       // A caller that is already gone never reaches the host.
       if (metadata?.signal?.aborted === true) { reject(cancelled()); return; }
-      sidekickPending.set(requestId, { resolve, reject, deliver: typeof metadata?.deliver === "function" ? metadata.deliver : undefined });
+      sidekickPending.set(requestId, {
+        resolve, reject,
+        deliver: typeof metadata?.deliver === "function" ? metadata.deliver : undefined,
+        unknownOnDeliveryTimeout: metadata.unknownOnDeliveryTimeout === true,
+      });
       if (metadata?.signal && typeof metadata.signal.addEventListener === "function") {
         metadata.signal.addEventListener("abort", () => {
           if (sidekickPending.delete(requestId)) reject(cancelled());
@@ -606,12 +615,18 @@ export function runBridge(factory, input = process.stdin, output = process.stdou
         try {
           await Promise.race([
             Promise.resolve().then(() => slot.deliver(result)),
-            new Promise((_, expire) => { timer = setTimeout(() => expire(new Error("unconfirmed")), SIDEKICK_DELIVERY_TIMEOUT_MS); timer.unref?.(); }),
+            new Promise((_, expire) => {
+              timer = setTimeout(() => expire(slot.unknownOnDeliveryTimeout ? unknownSidekickDelivery() : new Error("unconfirmed")), SIDEKICK_DELIVERY_TIMEOUT_MS);
+              timer.unref?.();
+            }),
           ]);
-        } catch {
+        } catch (error) {
           clearTimeout(timer);
-          slot.reject(Object.assign(new Error("sidekick-delivery-failed"), { bridgeCode: "sidekick-delivery-failed", safeMessage: SIDEKICK_DELIVERY_MESSAGE }));
-          writeFrameQuietly(safeFailure(id, "sidekick-delivery-failed", SIDEKICK_DELIVERY_MESSAGE));
+          const failure = error?.bridgeCode === "native-outcome-unknown"
+            ? unknownSidekickDelivery()
+            : Object.assign(new Error("sidekick-delivery-failed"), { bridgeCode: "sidekick-delivery-failed", safeMessage: SIDEKICK_DELIVERY_MESSAGE });
+          slot.reject(failure);
+          writeFrameQuietly(safeFailure(id, failure.bridgeCode, failure.safeMessage));
           return;
         }
         clearTimeout(timer);

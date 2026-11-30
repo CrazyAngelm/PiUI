@@ -9,6 +9,8 @@ authors.workspace = true
 [dependencies]
 # Decodes the inline bytes of a bridge `file` event (chat_file).
 base64 = "0.22"
+# Fusion broker timestamps (src/fusion).
+chrono.workspace = true
 ed25519-dalek.workspace = true
 piui-contracts = { path = "../piui-contracts" }
 piui-platform = { path = "../piui-platform" }
@@ -17,13 +19,19 @@ regex = "1.11"
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+tempfile = "3.27.0"
 thiserror.workspace = true
 tokio.workspace = true
+uuid.workspace = true
 
 [features]
 # Test support only: exposes a constructor that runs the production bridge
 # runner around a test adapter. Never enabled for application builds.
 test-support = []
+
+[dev-dependencies]
+# Paused clocks for the Fusion broker tests.
+tokio = { workspace = true, features = ["test-util"] }
 
 [lints.rust]
 unsafe_code = "forbid"
@@ -31,7 +39,3 @@ unsafe_code = "forbid"
 [target.'cfg(windows)'.dependencies]
 ruzstd = "0.9.1"
 tar = "0.4.46"
-tempfile = "3.27.0"
-
-[target.'cfg(windows)'.dev-dependencies]
-uuid.workspace = true

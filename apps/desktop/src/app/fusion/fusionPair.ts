@@ -18,7 +18,7 @@ import {
  */
 
 /** Harnesses that can lead a Fusion chat (they register the host tool `sidekick`). */
-export const FUSION_LEADS = ['claude-code', 'codex'] as const satisfies readonly HarnessKind[];
+export const FUSION_LEADS = ['nano', 'claude-code', 'codex'] as const satisfies readonly HarnessKind[];
 /** Harnesses that can be the persistent sidekick. */
 export const FUSION_SIDEKICKS = ['claude-code', 'codex', 'pi', 'nano'] as const satisfies readonly HarnessKind[];
 
@@ -46,13 +46,13 @@ export const isFusionSidekick = (harness: HarnessKind | string): harness is (typ
 
 /**
  * The least-authority modes the host admits for a pair, from the same matrix as the
- * host check (ADR-076): Pi and Nano run only with full access on both roles; a Claude
- * Code sidekick runs natively (same-harness lead) or with full access, never "Edit
- * project"; a Codex sidekick edits the project; and across harnesses only a full-access
- * lead provably covers the sidekick. A Codex sidekick still needs the Codex sandbox on
+ * host check (ADR-076). Same-harness Nano and Claude Code pairs use their native
+ * approval policies. Pi sidekicks need full access, and Codex sidekicks can edit
+ * the project with its sandbox. A Codex sidekick still needs the Codex sandbox on
  * this computer, which only the host can check.
  */
 export function defaultPermissionModes(sidekick: HarnessKind, lead: HarnessKind = sidekick): { lead: PermissionMode; sidekick: PermissionMode } {
+  if (lead === 'nano' && sidekick === 'nano') return { lead: 'native', sidekick: 'native' };
   if (sidekick === 'pi' || sidekick === 'nano') return { lead: 'full-access', sidekick: 'full-access' };
   if (lead === sidekick) return sidekick === 'claude-code' ? { lead: 'native', sidekick: 'native' } : { lead: 'workspace-write', sidekick: 'workspace-write' };
   return { lead: 'full-access', sidekick: sidekick === 'claude-code' ? 'full-access' : 'workspace-write' };
@@ -126,7 +126,9 @@ export function withOptions(pair: FusionPairV1, options: Partial<FusionOptionsV1
 
 /** The pair with one more selection; an old harness's model never travels to a new harness. */
 export function withRole(pair: FusionPairV1, role: FusionRoleNameV1, value: FusionRoleV1): FusionPairV1 {
-  return role === 'lead' ? { ...pair, lead: value } : { ...pair, sidekick: value };
+  if (role === 'sidekick') return { ...pair, sidekick: value };
+  const options = value.harness === 'nano' && pair.options.leadNativeSubagents ? { ...pair.options, leadNativeSubagents: false } : pair.options;
+  return { ...pair, lead: value, options };
 }
 
 /** A stable key of the pair, to drop repeated checks and answers of an older pair. */
@@ -246,7 +248,7 @@ export function restorePair(raw: string | null, available: readonly HarnessKind[
       briefPolicy: briefPolicy === 'outline' ? 'outline' : 'prescriptive',
       pushback: pushback === true,
       autoDeliver: autoDeliver !== false,
-      leadNativeSubagents: leadNativeSubagents === true,
+      leadNativeSubagents: leadRole.harness !== 'nano' && leadNativeSubagents === true,
     },
   };
 }
@@ -322,7 +324,7 @@ export function refusalCopy(refusal: FusionRefusalV1, dimension: FusionCapabilit
     case 'lead-harness-unsupported':
       return {
         title: 'This harness cannot lead a Fusion chat.',
-        hint: 'Choose Claude Code or Codex as the lead.',
+        hint: 'Choose Nano, Claude Code or Codex as the lead.',
       };
     case 'sidekick-harness-unsupported':
       return {

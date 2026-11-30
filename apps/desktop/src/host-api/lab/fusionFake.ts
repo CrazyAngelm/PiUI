@@ -118,7 +118,7 @@ export function exceedsLead(sidekick: Caps, sidekickHarness: string, lead: Caps,
   return undefined;
 }
 
-const LEAD_HARNESSES: readonly string[] = ['claude-code', 'codex'];
+const LEAD_HARNESSES: readonly string[] = ['nano', 'claude-code', 'codex'];
 
 function sidekickPresets(harness: string): readonly PermissionMode[] {
   switch (harness) {
@@ -142,6 +142,7 @@ function sidekickPresets(harness: string): readonly PermissionMode[] {
  */
 export function admitPair(pair: FusionPairV1, codexSandbox: boolean): FusionAdmission | FusionRefusalAnswer {
   const { lead, sidekick } = pair;
+  if (lead.harness === 'nano' && pair.options.leadNativeSubagents) throw workspaceFailure('NOT_SUPPORTED');
   if (!LEAD_HARNESSES.includes(lead.harness)) return { refusal: 'lead-harness-unsupported', role: 'lead' };
   const presets = sidekickPresets(sidekick.harness);
   if (presets.length === 0) return { refusal: 'sidekick-harness-unsupported', role: 'sidekick' };

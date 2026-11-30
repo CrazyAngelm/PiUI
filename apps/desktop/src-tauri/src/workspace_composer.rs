@@ -464,6 +464,7 @@ impl WorkspaceHost {
             return Ok(());
         };
         let _admission = state.composer_gate.lock().await;
+        self.require_execution_owner(&self.record(id)?)?;
         loop {
             // A closed/replaced runtime never receives a delayed message.
             if !self
@@ -577,7 +578,8 @@ async fn run_composer_from(
     let id = command.session_id().to_owned();
     validate_session_id(&id)?;
     let _operation = authorize_live_session(host, &id).await?;
-    if host.workspace.record(&id)?.run_id.is_some() {
+    let record = host.workspace.record(&id)?;
+    if record.run_id.is_some() {
         return Err(WorkspaceError::not_supported());
     }
     // A Fusion sidekick's turns belong to the broker (ADR-043): the same
@@ -586,6 +588,9 @@ async fn run_composer_from(
     // the queue is refused, so nothing is ever queued for a later drain.
     if command.alters_session() && host.workspace.is_fusion_sidekick(&id) {
         return Err(WorkspaceError::not_supported());
+    }
+    if command.alters_session() {
+        host.workspace.require_execution_owner(&record)?;
     }
     let (runtime, live) = host
         .workspace

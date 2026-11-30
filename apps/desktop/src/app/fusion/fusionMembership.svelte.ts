@@ -3,6 +3,17 @@ import { FusionError, fusionHost, type FusionRoleNameV1, type FusionStateV1 } fr
 import { coalesceReads } from '../../lib/coalescedReads';
 import { remoteMode } from '../nano/remoteMode';
 
+/**
+ * Whether a lead's pair may move to another device: a Nano lead with a Nano
+ * sidekick, and no other harness among its current sidekick sessions. The
+ * host makes the final decision (entitlements, one folder, settled work); this
+ * only hides the action for pairs that can never move.
+ */
+export function pairMovable(state: FusionStateV1): boolean {
+  return state.pair.lead.harness === 'nano' && state.pair.sidekick.harness === 'nano'
+    && state.sessions.every((session) => session.retired || session.harness === 'nano');
+}
+
 /** Whether a chat is a Fusion lead, the sidekick of a lead, or neither. */
 export interface FusionMember {
   role: FusionRoleNameV1 | null;
@@ -27,6 +38,8 @@ class FusionMembership {
   private entries = new SvelteMap<string, FusionMember>();
   /** Retired flag of every sidekick session the lead's last answered `state` listed. */
   private retired = new SvelteMap<string, boolean>();
+  /** Whether each lead's pair may move (`pairMovable` of the last answered `state`). */
+  private movable = new SvelteMap<string, boolean>();
   /** Leads whose pair changed while the app ran (a brief, a round, a reset): Fusion is at work there. */
   private working = new SvelteSet<string>();
   private pending = new Map<string, { generation: number; request: Promise<void> }>();
@@ -65,6 +78,11 @@ class FusionMembership {
     return this.entries.get(sessionId)?.role === 'sidekick';
   }
 
+  /** Whether the chat is a lead whose pair may move to another device; unknown until the lead's state answered. */
+  isMovableLead(sessionId: string): boolean {
+    return this.isLead(sessionId) && this.movable.get(sessionId) === true;
+  }
+
   /** Whether the chat is a lead of a Fusion pair. */
   isLead(sessionId: string): boolean {
     return this.entries.get(sessionId)?.role === 'lead';
@@ -90,6 +108,7 @@ class FusionMembership {
         this.retired.delete(sessionId);
       }
     }
+    this.movable.delete(leadSessionId);
   }
 
   /**
@@ -108,7 +127,10 @@ class FusionMembership {
     // A remote browser has no Fusion: every chat is an ordinary one and the host is not asked.
     if (remoteMode) return Promise.resolve();
     const known = this.entries.get(sessionId);
-    if (known !== undefined) return known.role === 'sidekick' && known.leadSessionId && !this.retired.has(sessionId) ? this.loadLead(known.leadSessionId) : Promise.resolve();
+    if (known !== undefined) {
+      if (known.role === 'lead' && !this.movable.has(sessionId)) return this.loadLead(sessionId);
+      return known.role === 'sidekick' && known.leadSessionId && !this.retired.has(sessionId) ? this.loadLead(known.leadSessionId) : Promise.resolve();
+    }
     const running = this.pending.get(sessionId);
     if (running) return running.request;
     const generation = this.generation;
@@ -121,6 +143,7 @@ class FusionMembership {
         const member: FusionMember = result.role === null ? NOT_MEMBER : { role: result.role, ...(result.leadSessionId ? { leadSessionId: result.leadSessionId } : {}) };
         this.entries.set(sessionId, member);
         if (member.role === 'sidekick' && member.leadSessionId) await this.loadLead(member.leadSessionId);
+        else if (member.role === 'lead') await this.loadLead(sessionId);
       })
       .catch(() => {
         // An older host without Fusion, or a failed lookup: an ordinary chat.
@@ -158,6 +181,7 @@ class FusionMembership {
 
   private applyState(state: FusionStateV1): void {
     for (const session of state.sessions) this.retired.set(session.sessionId, session.retired);
+    this.movable.set(state.leadSessionId, pairMovable(state));
   }
 
   /** One listener for the app's life: a reset retires the sidekick and a new one takes over. */
@@ -167,8 +191,8 @@ class FusionMembership {
     fusionHost
       .onChanged((event) => {
         this.working.add(event.leadSessionId);
-        for (const member of this.entries.values()) {
-          if (member.role === 'sidekick' && member.leadSessionId === event.leadSessionId) {
+        for (const [sessionId, member] of this.entries) {
+          if ((member.role === 'sidekick' && member.leadSessionId === event.leadSessionId) || (member.role === 'lead' && sessionId === event.leadSessionId)) {
             void this.loadLead(event.leadSessionId, true);
             return;
           }

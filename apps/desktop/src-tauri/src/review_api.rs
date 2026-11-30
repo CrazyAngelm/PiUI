@@ -27,6 +27,11 @@ use tauri::State;
 use uuid::Uuid;
 
 pub const WORKSPACE_REVIEW_PROTOCOL: u8 = 1;
+
+// The review shapes the Fusion broker reads are defined once in the portable
+// Fusion core; the JSON they produce is unchanged.
+pub use piui_runtime::fusion::review::{ReviewArea, ReviewChange, ReviewContentV1, ReviewFileV1};
+
 /// Most changed files listed; more are reported as `truncated`.
 const MAX_FILES: usize = 2000;
 /// Longest diff text shown; a longer change is `too-large`.
@@ -36,14 +41,6 @@ const UNTRACKED_PREVIEW_LIMIT: u64 = 256 * 1024;
 /// Bytes of an untracked file that enter its fingerprint (with size and time).
 const FINGERPRINT_SAMPLE: u64 = 1024 * 1024;
 const MAX_PATH_BYTES: usize = 4096;
-
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum ReviewArea {
-    Staged,
-    Unstaged,
-    Untracked,
-}
 
 #[derive(Debug, Deserialize)]
 #[serde(
@@ -95,35 +92,6 @@ pub enum ReviewRequestV1 {
     },
 }
 
-#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "kebab-case")]
-pub enum ReviewChange {
-    Modified,
-    Added,
-    Deleted,
-    TypeChanged,
-    IntentToAdd,
-    Conflict,
-    Submodule,
-}
-
-#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct ReviewFileV1 {
-    pub path: String,
-    pub area: ReviewArea,
-    pub change: ReviewChange,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub added: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub removed: Option<u64>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub binary: bool,
-    /// A staged rename: the path it came from (additive in v1).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub renamed_from: Option<String>,
-}
-
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 #[serde(
     tag = "state",
@@ -140,31 +108,6 @@ pub enum ReviewRepositoryV1 {
         folder: String,
     },
     NotRepository {},
-}
-
-#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
-#[serde(
-    tag = "kind",
-    rename_all = "kebab-case",
-    rename_all_fields = "camelCase"
-)]
-pub enum ReviewContentV1 {
-    Text {
-        text: String,
-        hunks: usize,
-        hunk_actions: bool,
-    },
-    Binary {
-        #[serde(skip_serializing_if = "Option::is_none")]
-        size: Option<u64>,
-    },
-    TooLarge {
-        #[serde(skip_serializing_if = "Option::is_none")]
-        size: Option<u64>,
-    },
-    Symlink {},
-    Submodule {},
-    Conflict {},
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize, PartialEq, Eq)]

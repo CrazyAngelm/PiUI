@@ -6,6 +6,8 @@
 // can sign in, read entitlements and stream replies without the real Nano
 // service. Every value is synthetic; no model is ever called.
 //
+// `--execution-hosts` adds the opaque execution-host relay (`hosts.mjs`, ADR-080).
+//
 // Zero dependencies, Node >= 22, binds 127.0.0.1 only, never logs tokens,
 // codes, verifiers or request/response bodies.
 
@@ -15,12 +17,29 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import {
+  HOST_PROTOCOL,
+  HostRelay,
+  HostStream,
+  MAX_API_BODY,
+  SCOPE_CONTROL,
+  SCOPE_HOST,
+  deviceIdOf,
+  hostIdOf,
+  isDeviceId,
+  isGrantId,
+  isHostId,
+  isOpaqueData,
+  isSpki,
+} from './hosts.mjs';
 import { MAX_PAYLOAD, WsPeer, acceptKey, isClientKey } from './ws.mjs';
 
 const FIXTURE = JSON.parse(fs.readFileSync(new URL('../../contracts/fixtures/nano-server-v1.json', import.meta.url), 'utf8'));
 
 const CLIENT_ID = 'nano-desktop';
 const SCOPES = ['openid', 'profile', 'offline_access', 'nano.desktop'];
+/** With `executionHosts` the two roles of contracts/nano-hosts-v1.ts are also grantable, only on top of `nano.desktop`. */
+const EXECUTION_SCOPES = [...SCOPES, SCOPE_HOST, SCOPE_CONTROL];
 /** Scopes a token needs per desktop API endpoint (docs/NANO_DESKTOP_API.md section 4). */
 const DESKTOP_SCOPE = 'nano.desktop';
 const requiredScopes = (rest) => (rest === '/me' ? [DESKTOP_SCOPE, 'profile'] : [DESKTOP_SCOPE]);
@@ -78,6 +97,11 @@ const ERROR_STATUS = {
   subscription_expired: 402,
   workspace_not_found: 404,
   payload_too_large: 413,
+  // contracts/nano-hosts-v1.ts error codes; the statuses are those of the Nano server.
+  host_not_found: 404,
+  grant_not_found: 404,
+  channel_closed: 404,
+  peer_offline: 409,
   client_too_old: 426,
   rate_limited: 429,
   upstream_unavailable: 503,
@@ -184,6 +208,7 @@ function normalizeOptions(options) {
   const credits = Number.isFinite(options.credits) ? Math.max(0, Math.floor(options.credits)) : defaultCredits;
   const port = Number.isInteger(options.port) && options.port >= 0 && options.port <= 65535 ? options.port : 8787;
   const accessTtlSeconds = Number.isFinite(options.accessTtlSeconds) && options.accessTtlSeconds > 0 ? options.accessTtlSeconds : 600;
+  const executionHosts = options.executionHosts === true;
   const scenario = ['default', 'client-too-old', 'upstream-down', 'remote-off'].includes(options.scenario) ? options.scenario : 'default';
   const streamDelayMs = Number.isFinite(options.streamDelayMs) && options.streamDelayMs > 0 ? options.streamDelayMs : 0;
   const remoteUiDir = typeof options.remoteUiDir === 'string' && options.remoteUiDir !== '' ? options.remoteUiDir : null;
@@ -195,6 +220,7 @@ function normalizeOptions(options) {
     port,
     accessTtlSeconds,
     scenario,
+    executionHosts,
     streamDelayMs,
     remoteUiDir,
     pingIntervalMs,
@@ -205,7 +231,7 @@ function normalizeOptions(options) {
 
 /**
  * Start the synthetic server.
- * @param {{ port?: number, plan?: 'free'|'paid', credits?: number, scenario?: 'default'|'client-too-old'|'upstream-down'|'remote-off',
+ * @param {{ port?: number, plan?: 'free'|'paid', credits?: number, executionHosts?: boolean, scenario?: 'default'|'client-too-old'|'upstream-down'|'remote-off',
  *           accessTtlSeconds?: number, streamDelayMs?: number, remoteUiDir?: string, pingIntervalMs?: number,
  *           pongTimeoutMs?: number, log?: (line: string) => void }} [options]
  */
@@ -239,6 +265,13 @@ export async function startNanoDevServer(options = {}) {
   const linkVersions = new Map();
   /** Every upgraded socket, so `close()` can end them (they leave the HTTP server's tracking). */
   const peers = new Set();
+  /** deviceId -> family: the device's grant and its account. */
+  const familyByDevice = new Map();
+  /** Execution-host directory (ADR-080): deviceId -> { identitySpki }. */
+  const execHosts = new Map();
+  /** hostDeviceId -> Map(grantId -> controllerDeviceId). */
+  const execGrants = new Map();
+  const hostRelay = new HostRelay(() => now());
   const remoteRoot = cfg.remoteUiDir ? remoteUiRoot(cfg.remoteUiDir) : null;
 
   const now = () => Date.now();
@@ -305,6 +338,7 @@ export async function startNanoDevServer(options = {}) {
   function sendApiError(res, error) {
     const headers = {};
     if (error.retryAfter) headers['retry-after'] = String(error.retryAfter);
+    if (error.closeConnection) headers.connection = 'close';
     sendJson(res, error.status, { error: { code: error.code, message: error.message, retryable: error.retryable } }, headers);
   }
 
@@ -352,16 +386,18 @@ export async function startNanoDevServer(options = {}) {
 
   // ---------------------------------------------------------------- tokens
 
-  function newFamily(deviceName, scope) {
+  function newFamily(deviceName, scope, userId) {
     const device = {
-      id: `dev_${token(9)}`,
+      // 16 random bytes: the canonical `dev_<22 base64url>` shape contracts/nano-host-v1.ts expects.
+      id: `dev_${token(16)}`,
       name: deviceName || 'Nano Desktop',
       createdAt: iso(),
       lastSeenAt: null,
     };
-    const family = { id: token(12), deviceId: device.id, revoked: false, scope };
+    const family = { id: token(12), deviceId: device.id, userId, revoked: false, scope };
     devices.set(device.id, device);
     families.set(family.id, family);
+    familyByDevice.set(device.id, family);
     return family;
   }
 
@@ -384,6 +420,8 @@ export async function startNanoDevServer(options = {}) {
     const family = families.get(familyId);
     if (!family) return;
     family.revoked = true;
+    // A revoked execution device loses its stream and channels at once.
+    hostRelay.disconnectDevice(family.deviceId);
     // A signed-out device loses its remote link and every browser on it at once.
     const link = links.get(family.deviceId);
     if (link) endLink(family.deviceId, link, 4401, 'authorization-ended', 4401, 'authorization-ended');
@@ -410,10 +448,12 @@ export async function startNanoDevServer(options = {}) {
     if (required.some((scope) => !entry.scopes.has(scope))) throw apiError('scope_missing', 'The token does not grant this endpoint.');
     const device = devices.get(family.deviceId);
     device.lastSeenAt = iso();
-    return { family, device };
+    return { family, device, access: { userId: family.userId, deviceId: device.id, scopes: entry.scopes, expiresAt: entry.expiresAt } };
   }
 
   // ---------------------------------------------------------------- OAuth
+
+  const supportedScopes = () => (cfg.executionHosts ? EXECUTION_SCOPES : SCOPES);
 
   function metadata() {
     return {
@@ -423,7 +463,7 @@ export async function startNanoDevServer(options = {}) {
       revocation_endpoint: `${origin}/connect/revoke`,
       code_challenge_methods_supported: ['S256'],
       grant_types_supported: ['authorization_code', 'refresh_token'],
-      scopes_supported: [...SCOPES],
+      scopes_supported: [...supportedScopes()],
     };
   }
 
@@ -431,6 +471,7 @@ export async function startNanoDevServer(options = {}) {
     const value = clone(FIXTURE.meta);
     value.capabilities.cloudLaunch = true;
     value.capabilities.remoteAccess = cfg.scenario !== 'remote-off';
+    value.capabilities.executionHosts = cfg.executionHosts;
     value.links = { billing: `${origin}/billing`, devices: `${origin}/account/devices`, signup: `${origin}/signup`, cloud: `${origin}/cloud` };
     value.minClientVersion = minClientVersion();
     return value;
@@ -461,12 +502,19 @@ export async function startNanoDevServer(options = {}) {
       return authorizeError(res, redirectUri, state, 'invalid_request', 'PKCE S256 code_challenge is required');
     }
     const requested = (q.get('scope') ?? SCOPES.join(' ')).split(/\s+/).filter(Boolean);
-    if (requested.length === 0 || requested.some((scope) => !SCOPES.includes(scope))) {
+    const grantable = supportedScopes();
+    // The execution roles ride on `nano.desktop` (NanoDesktopProtocol.TryParseScope).
+    const rolesWithoutDesktop = (requested.includes(SCOPE_HOST) || requested.includes(SCOPE_CONTROL)) && !requested.includes(DESKTOP_SCOPE);
+    if (requested.length === 0 || requested.some((scope) => !grantable.includes(scope)) || rolesWithoutDesktop) {
       return authorizeError(res, redirectUri, state, 'invalid_scope', 'unknown scope');
     }
     const txn = token(24);
     const deviceName = (q.get('device_name') ?? '').slice(0, 80) || 'Nano Desktop';
-    transactions.set(txn, { redirectUri, state, challenge, scope: requested.join(' '), deviceName, expiresAt: now() + TXN_TTL_MS });
+    // Development only: `synthetic_account` signs this device in to another synthetic account, so a test can
+    // prove that the relay never crosses accounts. Real clients never send it.
+    const account = q.get('synthetic_account') ?? FIXTURE.me.user.id;
+    if (!/^usr_[A-Za-z0-9_-]{1,32}$/.test(account)) return authorizeError(res, redirectUri, state, 'invalid_request', 'synthetic_account is malformed');
+    transactions.set(txn, { redirectUri, state, challenge, scope: requested.join(' '), deviceName, account, expiresAt: now() + TXN_TTL_MS });
     const grants = requested.map((scope) => `<li>${escapeHtml(scope)}</li>`).join('');
     sendHtml(
       res,
@@ -491,6 +539,7 @@ export async function startNanoDevServer(options = {}) {
       challenge: txn.challenge,
       scope: txn.scope,
       deviceName: txn.deviceName,
+      account: txn.account,
       expiresAt: now() + CODE_TTL_MS,
       familyId: null,
     });
@@ -530,7 +579,7 @@ export async function startNanoDevServer(options = {}) {
         authCodes.delete(key);
         return sendTokenError(res, 'invalid_grant', 'The authorization code is not valid.');
       }
-      const family = newFamily((form.get('device_name') ?? '').slice(0, 80) || record.deviceName, record.scope);
+      const family = newFamily((form.get('device_name') ?? '').slice(0, 80) || record.deviceName, record.scope, record.account);
       record.familyId = family.id;
       return sendJson(res, 200, issueTokens(family), { pragma: 'no-cache' });
     }
@@ -965,6 +1014,251 @@ export async function startNanoDevServer(options = {}) {
     return undefined;
   }
 
+  // ---------------------------------------------------------------- execution hosts (ADR-080)
+  //
+  // The routes of NanoDesktopHostsController over `hosts.mjs` (the port of
+  // NanoDesktopHostRelay). Bearer tokens only: neither the contract nor the
+  // Nano server binds tokens to a key (DPoP is a later hardening step, so it is
+  // not emulated). Off unless `executionHosts` is set; then `meta` says so and
+  // `nano.desktop.host` / `nano.desktop.control` become grantable.
+
+  const noContent = (res) => {
+    res.writeHead(204, { 'cache-control': 'no-store' });
+    res.end();
+  };
+
+  /** The family of an active (not signed out) device of this account, or `null`. */
+  function activeFamily(userId, deviceId) {
+    const family = familyByDevice.get(deviceId);
+    return family && !family.revoked && family.userId === userId ? family : null;
+  }
+
+  /** The host record of `hostId` when its device is active in this account. */
+  function findHost(userId, hostId) {
+    if (!isHostId(hostId)) return null;
+    const deviceId = deviceIdOf(hostId);
+    return execHosts.has(deviceId) && activeFamily(userId, deviceId) ? { deviceId, ...execHosts.get(deviceId) } : null;
+  }
+
+  /** Aborts when the client goes away before the answer is written. */
+  function requestSignal(res) {
+    const controller = new AbortController();
+    res.once('close', () => {
+      if (!res.writableFinished) controller.abort();
+    });
+    return controller.signal;
+  }
+
+  /** One JSON object, at most `MAX_API_BODY` bytes; an oversized body also ends the HTTP/1 connection. */
+  async function readJsonObject(req) {
+    const tooLarge = () => apiError('payload_too_large', 'The request is too large.', { closeConnection: true });
+    const declared = Number(req.headers['content-length']);
+    if (Number.isFinite(declared) && declared > MAX_API_BODY) throw tooLarge();
+    const type = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+    if (type !== 'application/json' && !type.endsWith('+json')) throw apiError('invalid_request', 'The request must be JSON.');
+    let body;
+    try {
+      body = await readBody(req, MAX_API_BODY);
+    } catch (error) {
+      throw error && error.code === 'payload_too_large' ? tooLarge() : error;
+    }
+    let value;
+    try {
+      value = JSON.parse(body.toString('utf8'));
+    } catch {
+      throw apiError('invalid_request', 'The JSON envelope is invalid.');
+    }
+    if (!isObject(value)) throw apiError('invalid_request', 'A JSON object is required.');
+    return value;
+  }
+
+  const missingHost = () => apiError('host_not_found', 'The host was not found.');
+  const missingGrant = () => apiError('grant_not_found', 'The grant was not found.');
+
+  function removeGrant(userId, hostDeviceId, grantId, res) {
+    if (!isGrantId(grantId)) throw apiError('invalid_request', 'The grant identifier is invalid.');
+    const grants = execGrants.get(hostDeviceId);
+    if (grants?.delete(grantId)) hostRelay.grantRevoked(userId, hostIdOf(hostDeviceId), grantId);
+    noContent(res);
+  }
+
+  async function putHostSelf(req, res, { access }) {
+    const body = await readJsonObject(req);
+    if (body.protocol !== HOST_PROTOCOL || !isSpki(body.identitySpki)) throw apiError('invalid_request', 'The host protocol or identity is invalid.');
+    const hostId = hostIdOf(access.deviceId);
+    const current = execHosts.get(access.deviceId);
+    if (!current) {
+      execHosts.set(access.deviceId, { identitySpki: body.identitySpki });
+      hostRelay.hostChanged(access.userId, hostId, false);
+    } else if (current.identitySpki !== body.identitySpki) {
+      // A new identity key voids every grant: each controller pairs again.
+      current.identitySpki = body.identitySpki;
+      execGrants.delete(access.deviceId);
+      hostRelay.hostChanged(access.userId, hostId, true);
+    }
+    sendJson(res, 200, { hostId, accountId: access.userId });
+  }
+
+  function deleteHostSelf(res, { access }) {
+    if (execHosts.delete(access.deviceId)) {
+      execGrants.delete(access.deviceId);
+      hostRelay.hostChanged(access.userId, hostIdOf(access.deviceId), true);
+    }
+    noContent(res);
+  }
+
+  async function putHostGrant(req, res, { access }, grantId) {
+    const body = await readJsonObject(req);
+    if (!isGrantId(grantId) || !isDeviceId(body.controllerDeviceId)) throw apiError('invalid_request', 'The grant or controller identifier is invalid.');
+    if (!execHosts.has(access.deviceId)) throw missingHost();
+    const controller = activeFamily(access.userId, body.controllerDeviceId);
+    if (!controller || controller.deviceId === access.deviceId || !controller.scope.split(' ').includes(SCOPE_CONTROL)) throw missingGrant();
+    const grants = execGrants.get(access.deviceId) ?? new Map();
+    const clashes = [...grants].filter(([id, device]) => id === grantId || device === controller.deviceId);
+    if (clashes.length !== 0) {
+      // Idempotent for the same grant and controller; anything else is a conflict.
+      if (clashes.length === 1 && clashes[0][0] === grantId && clashes[0][1] === controller.deviceId) return noContent(res);
+      throw apiError('invalid_request', 'The host directory entry conflicts with its current state.', { status: 409 });
+    }
+    grants.set(grantId, controller.deviceId);
+    execGrants.set(access.deviceId, grants);
+    hostRelay.hostChanged(access.userId, hostIdOf(access.deviceId), false);
+    return noContent(res);
+  }
+
+  function listHosts(res, { access }) {
+    const hosts = [...execHosts]
+      .filter(([deviceId]) => activeFamily(access.userId, deviceId))
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([deviceId, host]) => {
+        const grantId = [...(execGrants.get(deviceId) ?? [])].find(([, controller]) => controller === access.deviceId)?.[0];
+        const item = { hostId: hostIdOf(deviceId), deviceId, name: devices.get(deviceId).name, identitySpki: host.identitySpki, online: hostRelay.isOnline(deviceId) };
+        return grantId === undefined ? item : { ...item, grantId };
+      });
+    sendJson(res, 200, { hosts });
+  }
+
+  async function openHostChannel(req, res, { access }) {
+    const body = await readJsonObject(req);
+    const pairing = body.purpose === 'pairing' && (body.grantId === undefined || body.grantId === null);
+    if (!isHostId(body.hostId) || !(pairing || (body.purpose === 'grant' && isGrantId(body.grantId)))) {
+      throw apiError('invalid_request', 'Select a pairing or grant channel.');
+    }
+    const host = findHost(access.userId, body.hostId);
+    if (!host || host.deviceId === access.deviceId) throw missingHost();
+    // The grant must be this host's, for exactly this controller.
+    if (!pairing && execGrants.get(host.deviceId)?.get(body.grantId) !== access.deviceId) throw missingGrant();
+    const channelId = await hostRelay.open(access, host.deviceId, body.hostId, pairing ? null : body.grantId, requestSignal(res));
+    if (channelId === null) throw apiError('peer_offline', 'The peer does not have a live stream.');
+    sendJson(res, 200, { channelId });
+  }
+
+  /** The frames of a POST, or an `invalid_request` when the envelope is not `{ frames: [{ seq, data }] }`. */
+  function parseFrames(body) {
+    if (!Array.isArray(body.frames)) throw apiError('invalid_request', 'A frames array is required.');
+    for (const frame of body.frames) {
+      if (frame !== null && !(isObject(frame) && Number.isSafeInteger(frame.seq) && (frame.data === undefined || frame.data === null || typeof frame.data === 'string'))) {
+        throw apiError('invalid_request', 'The JSON envelope is invalid.');
+      }
+    }
+    return body.frames;
+  }
+
+  async function postHostFrames(req, res, { access }, channelId) {
+    let frames;
+    try {
+      frames = parseFrames(await readJsonObject(req));
+    } catch (error) {
+      // A malformed body from a party ends the channel (too large aside, which may be retried smaller).
+      if (!(error && error.__nano && error.code === 'payload_too_large')) hostRelay.close(access, channelId);
+      throw error;
+    }
+    if (!(await hostRelay.forward(access, channelId, frames, requestSignal(res)))) throw apiError('channel_closed', 'The channel is closed.');
+    sendJson(res, 200, { status: 'delivered' });
+  }
+
+  function openHostStream(req, res, { access }) {
+    const stream = new HostStream(
+      access,
+      (text) =>
+        new Promise((resolve, reject) => {
+          if (res.destroyed || res.writableEnded) return reject(new Error('closed'));
+          return res.write(text, (error) => (error ? reject(error) : resolve(undefined)));
+        }),
+    );
+    if (!hostRelay.attach(stream)) throw apiError('upstream_unavailable', 'This backend is not accepting host streams.');
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
+    res.flushHeaders();
+    // The stream ends with its token (the device then opens a new one), with its device, and on replacement.
+    const expiry = setTimeout(() => stream.stop(), Math.min(Math.max(access.expiresAt - now(), 0), 2 ** 31 - 1));
+    const keepalive = setInterval(() => void stream.send(null), cfg.pingIntervalMs);
+    stream.onStop(() => {
+      clearTimeout(expiry);
+      clearInterval(keepalive);
+      if (!res.writableEnded) res.end();
+    });
+    res.once('close', () => hostRelay.detach(stream));
+    const grants = [];
+    for (const [hostDeviceId, byGrant] of execGrants) {
+      for (const [grantId, controllerDeviceId] of byGrant) {
+        const mine = hostDeviceId === access.deviceId || controllerDeviceId === access.deviceId;
+        if (mine && activeFamily(access.userId, hostDeviceId) && activeFamily(access.userId, controllerDeviceId)) {
+          grants.push({ grantId, hostId: hostIdOf(hostDeviceId), controllerDeviceId });
+        }
+      }
+    }
+    void stream.start({ type: 'ready', grants });
+  }
+
+  /** Dispatch of `/hosts*`. The scopes of the route are checked before the feature switch, as the Nano server does. */
+  async function handleHosts(req, res, rest, method) {
+    let segments;
+    try {
+      segments = rest.split('/').slice(2).map(decodeURIComponent);
+    } catch {
+      throw apiError('invalid_request', 'Malformed path.');
+    }
+    const [first, second, third] = segments;
+    const host = [DESKTOP_SCOPE, SCOPE_HOST];
+    const control = [DESKTOP_SCOPE, SCOPE_CONTROL];
+    let route = null;
+    if (segments.length === 0 && method === 'GET') route = { scopes: control, run: (auth) => listHosts(res, auth) };
+    else if (first === 'self' && segments.length === 1 && method === 'PUT') route = { scopes: host, run: (auth) => putHostSelf(req, res, auth) };
+    else if (first === 'self' && segments.length === 1 && method === 'DELETE') route = { scopes: host, run: (auth) => deleteHostSelf(res, auth) };
+    else if (first === 'self' && second === 'grants' && segments.length === 3 && method === 'PUT') route = { scopes: host, run: (auth) => putHostGrant(req, res, auth, third) };
+    else if (first === 'self' && second === 'grants' && segments.length === 3 && method === 'DELETE') {
+      route = { scopes: host, run: (auth) => removeGrant(auth.access.userId, auth.access.deviceId, third, res) };
+    } else if (first === 'channels' && segments.length === 1 && method === 'POST') route = { scopes: control, run: (auth) => openHostChannel(req, res, auth) };
+    else if (first === 'channels' && segments.length === 3 && third === 'frames' && method === 'POST') route = { role: true, run: (auth) => postHostFrames(req, res, auth, second) };
+    else if (first === 'channels' && segments.length === 2 && method === 'DELETE') {
+      route = {
+        role: true,
+        run: (auth) => {
+          hostRelay.close(auth.access, second);
+          noContent(res);
+        },
+      };
+    } else if (first === 'stream' && segments.length === 1 && method === 'GET') route = { role: true, run: (auth) => openHostStream(req, res, auth) };
+    else if (segments.length === 3 && second === 'grants' && method === 'DELETE' && first !== 'self' && first !== 'channels') {
+      route = {
+        scopes: control,
+        run: (auth) => {
+          const target = findHost(auth.access.userId, first);
+          if (!target) throw missingHost();
+          removeGrant(auth.access.userId, target.deviceId, third, res);
+        },
+      };
+    }
+    const auth = authenticate(req, route?.scopes ?? [DESKTOP_SCOPE]);
+    if (!route) throw apiError('invalid_request', 'Unknown endpoint.', { status: 404 });
+    if (!cfg.executionHosts) throw apiError('feature_not_in_plan', 'Execution hosts are switched off.');
+    // The relay endpoints take either role.
+    if (route.role && !auth.access.scopes.has(SCOPE_HOST) && !auth.access.scopes.has(SCOPE_CONTROL)) {
+      throw apiError('scope_missing', 'The token does not grant this endpoint.');
+    }
+    return route.run(auth);
+  }
+
   async function route(req, res) {
     const url = new URL(req.url ?? '/', origin);
     const pathname = url.pathname;
@@ -987,6 +1281,7 @@ export async function startNanoDevServer(options = {}) {
     if (!pathname.startsWith(`${API}/`)) throw apiError('invalid_request', 'Unknown endpoint.', { status: 404 });
 
     const rest = pathname.slice(API.length);
+    if (rest === '/hosts' || rest.startsWith('/hosts/')) return handleHosts(req, res, rest, method);
     const auth = authenticate(req, requiredScopes(rest));
     if (rest === '/me' && method === 'GET') {
       const me = clone(FIXTURE.me);
@@ -1086,6 +1381,7 @@ export async function startNanoDevServer(options = {}) {
     },
     close: () =>
       new Promise((resolve) => {
+        hostRelay.stopAll();
         for (const peer of peers) peer.destroy();
         server.closeAllConnections();
         server.close(() => resolve(undefined));
@@ -1123,12 +1419,15 @@ function parseCli(argv) {
         out.streamDelayMs = Number(value);
         index += 1;
         break;
+      case '--execution-hosts':
+        out.executionHosts = true;
+        break;
       case '--remote-ui':
         out.remoteUiDir = value;
         index += 1;
         break;
       default:
-        throw new Error(`Unknown argument ${flag}. Usage: server.mjs [--port N] [--plan free|paid] [--credits N] [--access-ttl SECONDS] [--scenario default|client-too-old|upstream-down|remote-off] [--stream-delay MS] [--remote-ui DIR]`);
+        throw new Error(`Unknown argument ${flag}. Usage: server.mjs [--port N] [--plan free|paid] [--credits N] [--access-ttl SECONDS] [--scenario default|client-too-old|upstream-down|remote-off] [--stream-delay MS] [--remote-ui DIR] [--execution-hosts]`);
     }
   }
   return out;

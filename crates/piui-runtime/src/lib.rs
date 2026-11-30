@@ -30,6 +30,7 @@ pub mod codex_nano;
 mod extension_manager;
 pub mod extension_ui;
 pub mod fake;
+pub mod fusion;
 pub mod git;
 pub mod nano;
 mod native_version;
@@ -42,6 +43,9 @@ pub mod real_rpc;
 pub mod script_runner;
 pub mod search_path;
 pub mod supervisor;
+pub mod web_dialog_export;
+pub mod web_dialog_import;
+pub mod work_checkpoint;
 pub mod workspace_runtime;
 
 // Deliberately crate-private: bytes-only upstream observation cannot authorize

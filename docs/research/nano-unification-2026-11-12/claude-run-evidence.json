@@ -1,0 +1,183 @@
+{
+  "briefSha256": "f821e5443fddbfba81b95c5a955b10484466adc6ddbab78299a78c9d02ad945f",
+  "evidenceSha256": "eb837c4a8daa3e52461b471a8039c226079e624d7f0d2fe76a8289c95af03608",
+  "jobs": {
+    "opus-1": {
+      "modelRequested": "claude-opus-5-5",
+      "reasoning": "max",
+      "pid": 44584,
+      "startedAt": "2026-11-12T09:33:38.608Z",
+      "state": "completed",
+      "tools": [
+        "Read",
+        "Glob",
+        "Grep",
+        "WebSearch",
+        "WebFetch"
+      ],
+      "report": "D:/Projects/PIUI/docs/research/nano-unification-2026-11-12/reports/opus-1.md",
+      "modelReported": "claude-opus-5-5",
+      "sessionId": "9942932f-05fa-4c3b-80f7-7ebceefb72a0",
+      "lastTool": "WebFetch",
+      "finishedAt": "2026-11-12T09:58:22.561Z",
+      "isError": false,
+      "subtype": "success",
+      "modelUsage": {
+        "claude-opus-5-5": {
+          "inputTokens": 34,
+          "outputTokens": 139361,
+          "cacheReadInputTokens": 2099290,
+          "cacheCreationInputTokens": 192465,
+          "webSearchRequests": 0,
+          "costUSD": 4.7469339999999995,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "thinkingTokens": 100865,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 192465,
+          "canonicalModel": "claude-opus-5-5",
+          "provider": "firstParty",
+          "costBasis": "list"
+        },
+        "claude-haiku-5-5": {
+          "inputTokens": 54057,
+          "outputTokens": 2439,
+          "cacheReadInputTokens": 0,
+          "cacheCreationInputTokens": 0,
+          "webSearchRequests": 0,
+          "costUSD": 0.0066252,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "thinkingTokens": 1714,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 0,
+          "canonicalModel": "claude-haiku-5-5",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "numTurns": 40,
+      "permissionDenials": [],
+      "reportBytes": 111777,
+      "exitCode": 0
+    },
+    "opus-2": {
+      "modelRequested": "claude-opus-5-5",
+      "reasoning": "max",
+      "pid": 11840,
+      "startedAt": "2026-11-12T09:33:38.638Z",
+      "state": "completed",
+      "tools": [
+        "Read",
+        "Glob",
+        "Grep",
+        "WebSearch",
+        "WebFetch"
+      ],
+      "report": "D:/Projects/PIUI/docs/research/nano-unification-2026-11-12/reports/opus-2.md",
+      "modelReported": "claude-opus-5-5",
+      "sessionId": "d5e32a7f-2a39-44ad-89ba-981e8b10ae35",
+      "lastTool": "Grep",
+      "finishedAt": "2026-11-12T10:00:24.084Z",
+      "isError": false,
+      "subtype": "success",
+      "modelUsage": {
+        "claude-opus-5-5": {
+          "inputTokens": 76,
+          "outputTokens": 143708,
+          "cacheReadInputTokens": 4655534,
+          "cacheCreationInputTokens": 215212,
+          "webSearchRequests": 0,
+          "costUSD": 5.527266799999999,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "thinkingTokens": 100593,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 215212,
+          "canonicalModel": "claude-opus-5-5",
+          "provider": "firstParty",
+          "costBasis": "list"
+        },
+        "claude-haiku-5-5": {
+          "inputTokens": 7479,
+          "outputTokens": 2343,
+          "cacheReadInputTokens": 0,
+          "cacheCreationInputTokens": 0,
+          "webSearchRequests": 0,
+          "costUSD": 0.0019194000000000001,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "thinkingTokens": 1815,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 0,
+          "canonicalModel": "claude-haiku-5-5",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "numTurns": 67,
+      "permissionDenials": [],
+      "reportBytes": 113119,
+      "exitCode": 0
+    },
+    "fable-1": {
+      "modelRequested": "claude-fable-5-2",
+      "reasoning": "max",
+      "pid": 50636,
+      "startedAt": "2026-11-12T09:33:38.659Z",
+      "state": "completed",
+      "tools": [
+        "Read",
+        "Glob",
+        "Grep",
+        "WebSearch",
+        "WebFetch"
+      ],
+      "report": "D:/Projects/PIUI/docs/research/nano-unification-2026-11-12/reports/fable-1.md",
+      "modelReported": "claude-fable-5-2",
+      "sessionId": "2a197393-35ee-412a-a7a5-0c81d372424b",
+      "lastTool": "WebFetch",
+      "finishedAt": "2026-11-12T09:49:26.105Z",
+      "isError": false,
+      "subtype": "success",
+      "modelUsage": {
+        "claude-fable-5-2": {
+          "inputTokens": 30,
+          "outputTokens": 84287,
+          "cacheReadInputTokens": 1689571,
+          "cacheCreationInputTokens": 205467,
+          "webSearchRequests": 0,
+          "costUSD": 6.997106200000001,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "thinkingTokens": 57352,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 205467,
+          "canonicalModel": "claude-fable-5-2",
+          "provider": "firstParty",
+          "costBasis": "list"
+        },
+        "claude-haiku-5-5": {
+          "inputTokens": 61359,
+          "outputTokens": 1552,
+          "cacheReadInputTokens": 0,
+          "cacheCreationInputTokens": 0,
+          "webSearchRequests": 0,
+          "costUSD": 0.0069119,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "thinkingTokens": 1162,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 0,
+          "canonicalModel": "claude-haiku-5-5",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "numTurns": 55,
+      "permissionDenials": [],
+      "reportBytes": 71336,
+      "exitCode": 0
+    }
+  }
+}

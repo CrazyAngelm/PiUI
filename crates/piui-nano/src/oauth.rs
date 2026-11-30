@@ -92,12 +92,33 @@ pub fn authorization_url(
     code_challenge: &str,
     state: &SecretString,
 ) -> Url {
+    authorization_url_with_scope(
+        server,
+        client_id,
+        redirect_uri,
+        code_challenge,
+        state,
+        NANO_DESKTOP_SCOPE,
+    )
+}
+
+pub(crate) const EXECUTION_HOST_SCOPE: &str =
+    "openid profile offline_access nano.desktop nano.desktop.host nano.desktop.control";
+
+pub(crate) fn authorization_url_with_scope(
+    server: &ServerDescription,
+    client_id: &str,
+    redirect_uri: &str,
+    code_challenge: &str,
+    state: &SecretString,
+    scope: &'static str,
+) -> Url {
     let mut url = server.authorization_endpoint.clone();
     url.query_pairs_mut()
         .append_pair("response_type", "code")
         .append_pair("client_id", client_id)
         .append_pair("redirect_uri", redirect_uri)
-        .append_pair("scope", NANO_DESKTOP_SCOPE)
+        .append_pair("scope", scope)
         .append_pair("code_challenge", code_challenge)
         .append_pair("code_challenge_method", "S256")
         .append_pair("state", state.expose())

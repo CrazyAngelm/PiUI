@@ -2,7 +2,7 @@
 name = "piui-nano"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
+rust-version = "1.89"
 publish = false
 license.workspace = true
 authors.workspace = true
@@ -17,6 +17,7 @@ http = "1"
 http-body-util = "0.1"
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
+piui-remote-host = { path = "../piui-remote-host" }
 # rustls without a bundled provider: the crate builds its own ring-based TLS
 # configuration with the platform verifier (no aws-lc, no native-tls).
 reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls-no-provider", "system-proxy"] }
@@ -29,8 +30,9 @@ serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
 sha2.workspace = true
 subtle = "2.6"
+tempfile = "3"
 thiserror.workspace = true
-tokio = { workspace = true, features = ["net"] }
+tokio = { workspace = true, features = ["fs", "net"] }
 # Frames the stream `reqwest` upgraded (the remote link, ADR-062): no TLS, no
 # connect feature, so the issuer pin, the platform verifier and the proxy
 # rules of the account's HTTP client apply unchanged.
@@ -42,6 +44,13 @@ zeroize = "1"
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 keyring = { version = "3.6", default-features = false, features = ["windows-native", "apple-native"] }
 
+[target.'cfg(windows)'.dependencies]
+piui-platform = { path = "../piui-platform" }
+windows-sys = { version = "0.61.2", features = ["Win32_Storage_FileSystem"] }
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
 # Use the desktop Secret Service with encrypted D-Bus transfers and no new
 # native build dependency. Desktops without Secret Service fall back to memory.
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -50,7 +59,7 @@ dbus = "0.9"
 dbus-secret-service = "4.1"
 
 [dev-dependencies]
-tempfile = "3"
+piui-runtime = { path = "../piui-runtime" }
 # The in-process loopback server of the remote link tests.
 tokio-tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
 

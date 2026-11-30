@@ -1557,8 +1557,8 @@ and its provider and extension hooks cover the Nano additions.
   absolute path. The Node preload removes the relay key from the environment
   before tool subprocesses can inherit it.
 - Fusion: Nano may be the sidekick (executor) of a Claude Code or Codex lead
-  under Pi's rule. Nano as lead and as a managed-run coordinator needs host
-  tools in the Pi lane and is refused until then.
+  under Pi's rule. See the Nano Fusion amendment to ADR-076 for lead support.
+  Nano refuses the managed-run coordinator and board grants.
 
 **Rejected:** local Hermes as the default (footprint, Windows packaging, patch
 coupling); `acp:nano` (no tool policy, no Fusion roles); a provider inside the
@@ -2100,6 +2100,14 @@ See [the decision](adr/074-chat-files.md).
 **Amendment 2026-11-18 (second review round):** the pair resumes only by `resumePair` or by a message the person wrote that the lead's harness confirmed with no stop after its admission (a pause epoch changed under the pause lock); a late lead tool call, the stopped turn's end and an auto-delivered report never resume it, and a pause that cannot be journaled still holds in memory and is reported. A bridge answers a request that reached the native harness without a confirmed outcome with the typed code `native-outcome-unknown` (`BridgeFailureCode::OutcomeUnknown`), which the host maps to `acceptance-unknown`, never to a refusal; Codex uses it for a `turn/start` or `turn/steer` cut off by an exit and for a `turn/start` answer without the turn. A Codex turn still starting reports `starting`, and an interrupt waits for the start and stops the started turn before confirming. A Codex workspace-write sidekick asks for and must prove a folder-only sandbox (no extra roots, no temporary directories, no network); a Codex sidekick turn ends only when its background terminals exited or were cleaned (`thread/backgroundTerminals/*`, at most 10 minutes, at once on Stop). A shell-less Claude Code sidekick runs with an enforced `--tools` set, no MCP and `--setting-sources project`, checked against its init tool list. A steer is sent only while the sidekick is in its round's turn, under the round-start gate. Check delivery reads the lead's persisted native history (closed chats too) for the report id in a user message or tool result. Codex CLI 0.169.0 ignores the overrides with `permissions: ":workspace"`. The bridge uses `sandbox: "workspace-write"` for the folder-only profile and requires the effective sandbox in the response. The real CLI handshake is recorded in `docs/FUSION_EVIDENCE.md`.
 
 **Consequences:** additive `fusion-v1` fields (`paused`, `personSteers`, `deliveryUnknown`, `pairCheck` `sidekickMode`, `capabilities` and `dimension`) and commands; the Lab fake mirrors them. A Claude Code workspace-write sidekick is now admitted (edits in the project, no commands) and full-access requests are narrowed instead of refused; a Claude Code read-only or workspace-write lead now admits a Codex sidekick (read-only / workspace-write, MCP off) and a Nano read-only sidekick; Pi still needs a full-access lead. Not done in this change: per-op tool schemas generated from the validator's definition (close now accepts the advertised `reason`), per-round token usage and live `latest activity` for the Tauri host.
+
+**Nano Fusion amendment 2026-11-28:** A locally registered Nano lead receives
+only `HostTool::Sidekick`. The host-owned extension uses Nano's private native
+RPC pipe. The bridge matches an admitted `sidekick` tool start and a one-use
+extension request, and acknowledges a report to the broker only after the matching
+native tool result echoes its delivery receipt. Ordinary Nano and Nano sidekicks
+have no Fusion tool grant. Pair authority comparison and the account lease still
+use the existing host paths. Standalone Nano Harness does not yet host the broker.
 
 ### Changing the sidekick
 

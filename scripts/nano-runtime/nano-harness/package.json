@@ -1,0 +1,47 @@
+{
+  "name": "@nanoagents/nano-harness",
+  "version": "0.1.7",
+  "description": "Nano Harness CLI for Desktop and headless execution",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NanoAgents/NanoHarness.git",
+    "directory": "nano"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "nano": {
+    "engine": "fork"
+  },
+  "bin": {
+    "nano-harness": "./cli.js"
+  },
+  "scripts": {
+    "pack:connected": "node pack-connected.mjs",
+    "prepack": "node -e \"console.error('This package declares the fork engine. Build it with npm run pack:connected.'); process.exit(1)\"",
+    "check": "node --check cli.js && node --check launch.js && node --check host-launch.js && node --check engine-guard.js && node --check fork-engine.mjs && node --check pack-connected.mjs && node --check local-path.js && node --check transfer-cli.js && node --check transfer.js && node --check transfer-git.js && node --check import-web-dialog.js && node --check web-dialog-context.js && node --test cli.test.mjs transfer.test.mjs import-web-dialog.test.mjs fork-engine.test.mjs pack-connected.test.mjs"
+  },
+  "files": [
+    "cli.js",
+    "launch.js",
+    "host-launch.js",
+    "engine-guard.js",
+    "fork-engine.mjs",
+    "nano-sidekick.ts",
+    "local-path.js",
+    "transfer-cli.js",
+    "transfer.js",
+    "transfer-git.js",
+    "import-web-dialog.js",
+    "web-dialog-context.js",
+    "LICENSE",
+    "README.md",
+    "npm-shrinkwrap.json"
+  ],
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "1.5.2",
+    "yauzl": "3.4.0"
+  }
+}

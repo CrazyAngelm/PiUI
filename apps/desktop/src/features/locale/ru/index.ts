@@ -26,6 +26,8 @@ import { sessionRu } from './session';
 import { subpipelinesRu } from './subpipelines';
 import { teamRu } from './team';
 import { triggersRu } from './triggers';
+import { webDialogRu } from './webDialog';
+import { webSendRu } from './webSend';
 import { workbenchRu } from './workbench';
 
 /** Russian UI copy kept per feature area, so parallel work does not share one file. */
@@ -58,5 +60,7 @@ export const featureRu: Readonly<Record<string, string>> = {
   ...subpipelinesRu,
   ...teamRu,
   ...triggersRu,
+  ...webDialogRu,
+  ...webSendRu,
   ...workbenchRu,
 };

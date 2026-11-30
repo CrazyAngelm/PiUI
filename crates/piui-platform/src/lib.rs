@@ -3,13 +3,16 @@
 //! This crate deliberately has no shell launcher, frontend API, session format,
 //! or session-writing capability. It exposes only canonical project-directory,
 //! static eligibility, process-containment, project-watch, project file
-//! name listing and move-to-trash building blocks.
+//! name listing, move-to-trash and free-disk-space building blocks.
 
 #![forbid(unsafe_op_in_unsafe_fn)]
 
 mod containment;
+mod disk_space;
 #[cfg(windows)]
 mod file_links;
+#[cfg(windows)]
+mod machine_credential;
 mod project_directory;
 mod project_files;
 mod project_watch;
@@ -23,6 +26,7 @@ pub use containment::{
     ContainmentError, ContainmentKind, ContainmentState, ProcessContainment, ProcessId,
     ShutdownAction,
 };
+pub use disk_space::available_space;
 pub use project_directory::{
     ProjectDirectory, ProjectDirectoryError, ProjectDirectoryIdentity,
     ProjectDirectoryIdentityToken,
@@ -44,6 +48,8 @@ pub use containment::{ProcessGroupId, UnixProcessGroup};
 pub use containment::{AssignedBeforeResume, ContainedProcess, SuspendedProcess, WindowsJob};
 #[cfg(windows)]
 pub use file_links::windows_file_link_count;
+#[cfg(windows)]
+pub use machine_credential::MachineCredential;
 #[cfg(windows)]
 pub use system_pi_probe::{SystemPiPathEligibility, classify_system_pi_candidate_from_path};
 #[cfg(windows)]

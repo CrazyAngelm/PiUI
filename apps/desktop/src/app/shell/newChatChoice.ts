@@ -97,10 +97,16 @@ export interface NewChatSelection {
   permissionMode: PermissionMode;
 }
 
-/** The picks a project starts with: its remembered choice, else the first available harness. */
-export function restoredSelection(choice: NewChatChoice | undefined, available: readonly HarnessKind[]): NewChatSelection {
+/** Starts from the remembered choice, then the signed-in Nano default or another available harness. */
+export function restoredSelection(
+  choice: NewChatChoice | undefined,
+  available: readonly HarnessKind[],
+  preferNano: boolean | undefined = undefined,
+): NewChatSelection {
   const remembered = choice?.harness && available.includes(choice.harness) ? choice.harness : undefined;
-  const harness = remembered ?? available[0] ?? '';
+  const primary = preferNano && available.includes('nano') ? 'nano' :
+    preferNano === false ? available.find((kind) => kind !== 'nano') : available[0];
+  const harness = remembered ?? primary ?? '';
   // Model settings belong to the remembered harness only.
   const same = remembered !== undefined;
   return {
@@ -123,17 +129,23 @@ export function reconcileSelection(
   current: NewChatSelection,
   available: readonly HarnessKind[],
   choice: NewChatChoice | undefined,
+  preferNano: boolean | undefined = undefined,
 ): NewChatSelection {
+  const restored = restoredSelection(choice, available, preferNano);
   if (current.harness && available.includes(current.harness)) {
     // The remembered harness was not available when the project was restored (an
     // agent still being checked at startup): it takes over once it is. Every pick
     // is remembered at once, so this never undoes one.
     if (choice?.harness && choice.harness !== current.harness && available.includes(choice.harness)) {
-      return { ...restoredSelection(choice, available), permissionMode: current.permissionMode };
+      return { ...restored, permissionMode: current.permissionMode };
+    }
+    if (!choice?.harness && restored.harness !== current.harness &&
+        ((preferNano && restored.harness === 'nano') || (preferNano === false && current.harness === 'nano'))) {
+      return restored;
     }
     return current;
   }
-  return { ...restoredSelection(choice, available), permissionMode: current.permissionMode };
+  return { ...restored, permissionMode: current.permissionMode };
 }
 
 /** What the composer knows when it decides how a new chat starts. */

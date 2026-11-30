@@ -158,13 +158,25 @@ UI            host                         system browser           Nano server
 
 ## 5. The Nano harness and the relay
 
-`nano` is a built-in harness identity (grammar v3, additive over v2). Its native
-runtime is upstream Pi, driven by the Pi bridge in a Nano lane. Windows x64
-release builds include a pinned Pi and Node.js, plus ripgrep and fd. The host
-extracts and verifies that runtime on first use under the app data directory,
-without a download at install or session start. Development builds and other
-platforms use an installed upstream Pi at least 1.4.0. Pi JSONL in the host
-session directory remains the authoritative history.
+`nano` is a built-in harness identity (grammar v3, additive over v2). Windows
+x64 release builds include the Nano Harness CLI, its pinned Pi engine, Node.js,
+ripgrep and fd. Desktop uses the CLI's `embedded` mode through the Pi bridge.
+The CLI lives in [NanoAgents/NanoHarness](https://github.com/NanoAgents/NanoHarness).
+The release recipe pins the Nano source commit and verifies the artifact set
+built from that same commit. The host extracts and verifies the runtime under
+the app data directory on first use. The Windows release needs no runtime
+download. Development builds and other Desktop platforms can still use an
+installed Pi of at least 1.4.0. Pi JSONL in the host session directory remains
+the authoritative history.
+
+Update the CLI snapshot in `scripts/nano-runtime/nano-harness/` with
+`node scripts/nano-runtime/sync-harness.mjs <NanoHarness checkout> <full commit>`.
+For a Windows release, build the engine in the pinned Nano Harness checkout
+and pass its artifact manifest through `PIUI_NANO_FORK_ARTIFACTS`. The Desktop
+release and `pack:connected` use the same verified source archives for the
+engine and the same lock for third-party packages. The platform CLI archive
+includes the engine and the `nano-harness host` executable. The CLI and
+Desktop share the native protocol and history format.
 
 Lane launch (everything below is enforced by the host before a native start):
 
@@ -316,11 +328,11 @@ output and input kinds; plus the plan, the credit balance and per-device limits.
 
 ## 8. Fusion and pipelines
 
-- Fusion: Nano may be the sidekick (executor) of a Claude Code or Codex lead
-  under the same rule as Pi (both roles full access). Nano as lead is refused
-  (`LeadHarnessUnsupported`): the stock Pi lane has no host tools, and the
-  sidekick, board and coordinator tools need native custom tools. See
-  follow-ups.
+- Fusion: Nano can lead or execute within the existing pair permission policy.
+  A locally registered Nano lead loads the bundled `sidekick` tool. It uses the
+  private native RPC pipe with the standard Fusion broker, and its account lease
+  stays on the existing host path. Only the lead has this tool. A pair with Nano
+  on both roles can use the native approval policy.
 - Pipelines and delegation: a Nano node is a native session on this computer;
   the scheduler has no Nano branch. `authorize_spawn` rules are unchanged:
   Nano-to-Nano with `native` permissions is comparable; any cross-harness
@@ -446,9 +458,9 @@ server-side limits.
 - The Windows x64 build embeds the runtime archive and its file manifest.
   Verification rejects incomplete or changed contents before starting Nano.
   Other platforms still resolve a separately installed Pi and Node.js.
-- Nano as the lead of Fusion, as a coordinator and with the board tool needs
-  host tools in the Pi lane (native custom tool registration calling a
-  bridge-owned loopback endpoint). Refused until then.
+- `nano-harness host fusion` runs a local pair through the shared Fusion broker.
+  Work transfer currently moves a single Nano session. Board, coordinator and
+  native subagent grants remain unavailable to Nano.
 - An image generation tool (a Nano package tool through the relay to a
   `media/images` endpoint) needs the server endpoint.
 - A native cloud chat client (chat only, over a versioned `/api/desktop/v1`
@@ -554,6 +566,26 @@ chats that browser opens. Frames are not end-to-end encrypted in version 1.
 access") and can host the remote shell with `--remote-ui`. Its evidence is
 synthetic and is reported separately from a real server.
 
+## Move work between connected devices
+
+In Settings → Nano account, select **Sign in for connected work** while signed out. On the receiving desktop, open **Receive work…**. The receiver is available while that dialog is open and the signed-in server advertises connected execution hosts.
+
+In a trusted project, open the menu for a Nano chat or the lead chat of a Nano Fusion pair and select **Move work to another device…**. Choose an online destination. To connect it for the first time, enter the displayed code on the receiver, then confirm on the sender that the receiver showed a match. If a turn is running, Desktop waits for it to finish. Cancel the wait to keep the turn running here. The transfer carries the current branch, unpushed commits, staged and unstaged changes, non-ignored untracked files, chat history and the available chat files you approve. Destination permissions apply.
+
+On the receiver, accept the incoming work and review the exact local folder shown by the trust prompt. Confirm the folder to open the received chat. The source chat shows the saved transfer state when it is reopened. If the sender reports that work is paused, **Check destination** retries the same transfer. Close the source device after the sender confirms that the destination is active.
+
+A pair with two Nano roles moves as one signed checkpoint with both existing native histories and the Fusion journal. Nano pauses the pair at a point where no round or delivery needs a decision, then confirms ownership for the whole pair. In Nano Harness, start `host serve --interactive` and type `pair` for the first connection. A received pair uses read-only tools there. `fusion <uuid> state` shows the pair. `fusion <uuid> resume` lets it take new work, and `pair-return <uuid>` followed by `return <uuid>` sends it back to the original Desktop while that device is receiving work.
+
+## Continue a chat in Nano Web
+
+In the same dialog, select **Continue in Nano Web**. This is separate from moving work: no agent is stopped, and no Git state or project files are sent. Choose one of your Nano workspaces (none is preselected unless the account has exactly one), tick the chat files to send (none are sent unless you tick them) and confirm the consent line that names the workspace. Hermes then opens a new dialog in Nano Web with this chat as context. The local chat stays unchanged.
+
+Desktop reads the saved history of the verified local chat and the approved chat-file IDs, builds a `nano-web-dialog-transfer-v1` archive (`continuation-copy`) in a private spool folder, and sends it from Rust with the signed-in account to `POST /api/desktop/v1/workspaces/{workspaceId}/context-imports`. The key derives from the workspace and the archive bytes. A retry during the server's recorded import lifetime returns the original dialog. Tokens stay in Rust. If a send fails, Desktop removes its spool and preserves the local chat. A compatible Hermes runtime restores approved user-message attachments byte for byte. When the destination lacks attachment import, the UI shows the refusal and allows a new send with the chat alone.
+
+In Nano Web, **Continue on a device** sends a snapshot of the dialog and its ready attachments to the selected online Desktop or connected Nano Harness. Desktop shows offers in **From Nano Web…**. In the CLI's `host serve --interactive`, use `web-inbox` to list offers and `web-accept <id>` to restore one. The CLI starts a native session when you type `web-prompt <id> <text>`. Start it again with the same ID to reopen its private native history. Any CLI session above read-only requires explicit approval at the receiving terminal.
+
+To copy an idle CLI chat to Nano Web, type `web-send <transfer UUID or ctr_id>` in `host serve --interactive`. Add `--file <relative-path>` for each file in the current workspace or `--attachment <id>` for an existing attachment. The terminal shows the destination workspace and the selected files before asking for consent. The agent continues to belong to the CLI host. The new Web dialog receives the chat as context and restores the selected files when the workspace runtime supports attachment import.
+
 ## Краткое содержание (RU)
 
 Аккаунт Nano необязателен. Без входа приложение работает как раньше и не
@@ -563,8 +595,9 @@ synthetic and is reported separately from a real server.
 Rust-хост: refresh-токен в хранилище учётных данных ОС, access-токен в памяти;
 WebView, мост и Pi их не видят.
 
-Локальный агент Nano - это установленный у пользователя Pi (не форк) с
-приватной директорией агента, очищенным окружением и историей Pi JSONL. Модели
+В сборке Nano Desktop для Windows x64 локальный агент работает через
+Nano Harness с закреплённым движком Pi. Харнесс запускается с приватной
+директорией агента, очищенным окружением и нативной историей Pi JSONL. Модели
 (Auto, Free, Fast, Smart) и лимиты берутся из тарифа аккаунта. Pi обращается не
 к серверу, а к локальному relay на `127.0.0.1` с ключом на одну сессию; relay
 пересылает байты и проверяет политику, но не строит промпты. Режимы прав:
@@ -572,11 +605,13 @@ WebView, мост и Pi их не видят.
 `workspace-write` отклоняется. Это не песочница.
 
 Из машины уходят: запросы аккаунта и лимитов, промпты и вывод инструментов в
-сессиях Nano, надиктованное аудио. Локальные истории не загружаются и не
-синхронизируются. Облачный режим - отдельное изолированное окно без IPC с
-белым списком навигации. Fusion: Nano может быть исполнителем (sidekick), но
-не ведущим. Ограничения и дальнейшие шаги: встроенные Node и Pi, Nano как
-ведущий Fusion, инструмент генерации изображений, нативный облачный чат,
+сессиях Nano, надиктованное аудио. При явно запущенном переносе два
+сопряжённых устройства передают снимок проекта, нативную историю и
+подтверждённые файлы через зашифрованный канал. Облачный режим использует
+отдельное изолированное окно без IPC с
+белым списком навигации. Nano может быть ведущим или напарником Fusion.
+Ведущий получает инструмент `sidekick` только после регистрации пары на этом
+устройстве. Открытые задачи включают инструмент генерации изображений, нативный облачный чат,
 вход по коду устройства, локальный голос.
 
 Диктовку можно направить не только в Nano: в настройках выбирается OpenAI, Groq

@@ -17,10 +17,10 @@ pub use patch::{FilePatch, PatchError, looks_binary, new_file_display, sha256_he
 pub use runner::{GitAccess, GitOutput, GitRequest, GitRunError, GitRunner, plain_path};
 pub use status::{LineCounts, StatusCode, StatusEntry, StatusReport, parse_numstat, parse_status};
 
-const READ_TIMEOUT: Duration = Duration::from_secs(30);
+pub(crate) const READ_TIMEOUT: Duration = Duration::from_secs(30);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(60);
 /// A checkout of a large repository (and its filters) can take a while.
-const WORKTREE_ADD_TIMEOUT: Duration = Duration::from_secs(600);
+pub(crate) const WORKTREE_ADD_TIMEOUT: Duration = Duration::from_secs(600);
 const WORKTREE_REMOVE_TIMEOUT: Duration = Duration::from_secs(180);
 const SMALL_OUTPUT: usize = 64 * 1024;
 /// Upper bound of `git status` output PiUI reads.

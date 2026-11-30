@@ -39,7 +39,9 @@ piui-nano = { path = "../../../crates/piui-nano" }
 piui-orchestration = { path = "../../../crates/piui-orchestration" }
 piui-plugins = { path = "../../../crates/piui-plugins" }
 piui-platform = { path = "../../../crates/piui-platform" }
+piui-remote-host = { path = "../../../crates/piui-remote-host" }
 piui-runtime = { path = "../../../crates/piui-runtime" }
+rusqlite = { version = "0.32.1", features = ["bundled"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -48,6 +50,7 @@ tokio = { workspace = true, features = ["net"] }
 uuid.workspace = true
 zeroize = "1.9"
 tauri = { version = "=2.11.5", features = ["tray-icon", "unstable"] }
+tempfile = "3.27.0"
 rfd = "0.17.2"
 # Signed updates. Registered only when the build config carries the updater
 # public key and an HTTPS endpoint (see app_update.rs and docs/RELEASING.md).

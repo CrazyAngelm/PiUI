@@ -9,8 +9,8 @@ export const fusionRu: Readonly<Record<string, string>> = {
   Sidekick: 'Напарник',
   'Show sidekick chats': 'Показать чаты напарника',
   'Hide sidekick chats': 'Скрыть чаты напарника',
-  'Fusion needs Claude Code or Codex as the lead. Install and sign in to one of them.':
-    'Для Fusion ведущим должен быть Claude Code или Codex. Установите один из них и войдите в аккаунт.',
+  'Sign in to Nano or use Claude Code or Codex to lead a Fusion chat.':
+    'Войдите в Nano или используйте Claude Code или Codex как ведущего Fusion.',
   'Checking the pair…': 'Проверяем пару…',
   'This pair cannot start yet.': 'Эта пара пока не может начать работу.',
   'Pair options': 'Параметры пары',
@@ -24,7 +24,7 @@ export const fusionRu: Readonly<Record<string, string>> = {
 
   // Refusals of a pair
   'This harness cannot lead a Fusion chat.': 'Этот агент не может вести чат Fusion.',
-  'Choose Claude Code or Codex as the lead.': 'Выберите ведущим Claude Code или Codex.',
+  'Choose Nano, Claude Code or Codex as the lead.': 'Выберите ведущим Nano, Claude Code или Codex.',
   'This harness cannot be the sidekick.': 'Этот агент не может быть напарником.',
   'Choose Claude Code, Codex or Pi as the sidekick.': 'Выберите напарником Claude Code, Codex или Pi.',
   'Both roles need a concrete permission mode.': 'Обеим ролям нужен конкретный режим прав.',

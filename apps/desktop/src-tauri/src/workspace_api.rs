@@ -16,6 +16,9 @@ pub mod composer;
 #[path = "workspace_placement.rs"]
 pub(crate) mod placement;
 
+#[path = "workspace_work_transfer.rs"]
+pub(crate) mod work_transfer;
+
 use crate::acp_agents::{AcpAgents, AcpRefusal};
 #[path = "workspace_attachments.rs"]
 pub(crate) mod attachments;
@@ -25,6 +28,9 @@ pub mod composer_inputs;
 
 #[path = "workspace_chat_files.rs"]
 pub mod chat_files;
+
+#[path = "workspace_web_send.rs"]
+pub(crate) mod web_send;
 
 use crate::api::verified_project_directory;
 use crate::dto::ApiError;
@@ -828,7 +834,52 @@ pub(crate) trait FusionSessionHooks: Send + Sync {
     ) -> Pin<Box<dyn Future<Output = ()> + Send + 'static>> {
         Box::pin(async {})
     }
+    /// Whether this chat is a Fusion lead whose pair may move to another
+    /// device, and with which sidekick session (a read; nothing is frozen).
+    /// `NotFusionLead`: an ordinary chat.
+    fn transfer_info(&self, _lead_session_id: String) -> FusionTransferFuture<FusionTransferInfo> {
+        Box::pin(async { Err(FusionTransferRefusal::NotFusionLead) })
+    }
+    /// Freezes a Fusion pair for a move. The caller must not hold the host's
+    /// operation gate yet: freezing waits for a follow-up that needs it.
+    fn freeze_for_transfer(
+        &self,
+        _lead_session_id: String,
+    ) -> FusionTransferFuture<FusionTransferFreeze> {
+        Box::pin(async { Err(FusionTransferRefusal::NotFusionLead) })
+    }
+    /// Adopts a received, rebased and settled journal before either session
+    /// of the pair can run.
+    fn import_transferred(
+        &self,
+        _document: crate::fusion::model::FusionDocument,
+    ) -> FusionTransferFuture<FusionTransferImported> {
+        Box::pin(async { Err(FusionTransferRefusal::NotFusionLead) })
+    }
+    /// Fences a pair whose release the ownership store committed.
+    fn mark_transferred(
+        &self,
+        _lead_session_id: String,
+        _work: String,
+        _generation: u64,
+    ) -> FusionTransferFuture<()> {
+        Box::pin(async { Err(FusionTransferRefusal::NotFusionLead) })
+    }
+    /// A move of this pair was cancelled durably and its freeze handle is
+    /// gone: clears the fence and leaves the pair paused (a person resumes).
+    fn recover_cancelled_transfer(&self, _lead_session_id: String) -> FusionTransferFuture<()> {
+        Box::pin(async { Err(FusionTransferRefusal::NotFusionLead) })
+    }
 }
+
+pub(crate) use piui_runtime::fusion::broker::{
+    Imported as FusionTransferImported, TransferFreeze as FusionTransferFreeze,
+    TransferInfo as FusionTransferInfo,
+};
+pub(crate) use piui_runtime::fusion::transfer::TransferRefusal as FusionTransferRefusal;
+
+pub(crate) type FusionTransferFuture<T> =
+    Pin<Box<dyn Future<Output = Result<T, FusionTransferRefusal>> + Send + 'static>>;
 
 /// Linked-chat broker hooks. The emitting session supplies the caller identity;
 /// operations and native histories never choose it.
@@ -928,12 +979,9 @@ impl TurnCause {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct TurnState {
-    pub generation: u64,
-    pub status: SessionStatus,
-    pub outcome: Option<TurnOutcome>,
-}
+/// The turn observation the Fusion broker reads; one definition shared with
+/// the portable Fusion core (`piui_runtime::fusion`).
+pub(crate) use piui_runtime::fusion::TurnState;
 
 /// Host-private coordinator handle. It contains only an opaque PiUI session
 /// id; the runtime and native resume reference remain owned by WorkspaceHost.
@@ -1357,6 +1405,7 @@ struct WorkspaceHostInner {
     tools: crate::session_placement::SessionTools,
     /// Settings a person confirmed for a chat; re-applied when it reopens.
     settings: RememberedSettingsStore,
+    transfers: work_transfer::Bindings,
     /// Test builds only: replaces native harness resolution with a test
     /// adapter that still runs the production bridge runner and transport.
     #[cfg(test)]
@@ -1406,6 +1455,7 @@ impl WorkspaceHost {
                 acp: AcpAgents::open(app_data_dir)?,
                 tools: crate::session_placement::SessionTools::open(app_data_dir)?,
                 settings: RememberedSettingsStore::open(app_data_dir)?,
+                transfers: work_transfer::Bindings::new(app_data_dir),
                 #[cfg(test)]
                 test_spawner: Mutex::new(None),
             }),
@@ -1908,6 +1958,9 @@ impl WorkspaceHost {
             .clone()
             .unwrap_or_else(|| Uuid::new_v4().to_string());
         validate_session_id(&session_id)?;
+        if request.harness == HarnessKind::Nano {
+            self.inner.transfers.require_owner(&session_id, None)?;
+        }
         // A worktree chat's placement is recorded before its first start.
         let cwd = self.launch_cwd(&session_id, directory)?;
         let StartAdmission::Reserved(reservation) =
@@ -2057,10 +2110,11 @@ impl WorkspaceHost {
         publisher: WorkspaceEventPublisher,
     ) -> Result<OpenAdmission, WorkspaceError> {
         validate_session_id(session_id)?;
+        let record = self.record(session_id)?;
+        self.require_execution_owner(&record)?;
         if self.live_runtime(session_id)?.is_some() {
             return Ok(OpenAdmission::Live);
         }
-        let record = self.record(session_id)?;
         if record.run_id.is_some() {
             // Managed sessions cannot be reopened through the ordinary chat
             // route without their snapshotted coordinator authority. Codex in
@@ -2218,10 +2272,12 @@ impl WorkspaceHost {
         } = pending;
         // The folders this session's files may come from: its real working
         // folder (the worktree when it has one) and its harness's own output.
+        let mut output_roots = chat_files::output_roots(record.harness);
+        output_roots.extend(self.transferred_file_roots(&record)?);
         let files_scope = self.inner.chat_files.scope(
             &record.id,
             Some(&cwd),
-            &chat_files::output_roots(record.harness),
+            &output_roots,
         );
         let RuntimeStartOptions {
             model,
@@ -2379,7 +2435,8 @@ impl WorkspaceHost {
                 fork,
                 // Pi writes a passed title into the session file; a session
                 // adopted from the terminal keeps the name it has.
-                title: (!self.adopted(&record.id)).then(|| record.title.clone()),
+                title: (!self.adopted(&record.id) && !self.resumed_from_transfer(&record)?)
+                    .then(|| record.title.clone()),
                 model,
                 thinking_level,
                 instructions,
@@ -2797,6 +2854,7 @@ impl WorkspaceHost {
         text: String,
         mode: PromptMode,
     ) -> Result<(), SendFailure> {
+        self.require_execution_owner(&self.record(session_id)?)?;
         let (runtime, state) = self
             .live_runtime(session_id)?
             .ok_or_else(WorkspaceError::closed)?;
@@ -2898,7 +2956,9 @@ impl WorkspaceHost {
             .await
             .map_err(|_| WorkspaceError::runtime())?;
         if before.status != SessionStatus::Idle {
-            return Err(crate::fusion::model::SidekickChangeBlock::SidekickBusy.error());
+            return Err(crate::fusion::model::SidekickChangeBlock::SidekickBusy
+                .error()
+                .into());
         }
         let models = runtime
             .models()
@@ -2911,7 +2971,8 @@ impl WorkspaceHost {
             return Err(sidekick_change_error(
                 "FUSION_MODEL_MISSING",
                 "The model is missing from the native catalog.",
-            ));
+            )
+            .into());
         }
         let before_model = before.model.ok_or_else(WorkspaceError::runtime)?;
         let tier = (role.harness == HarnessKind::Codex).then_some(if role.service_tier.is_some() {
@@ -3149,6 +3210,16 @@ impl WorkspaceHost {
 
     /// Stops one runtime without deleting its native transcript or binding.
     pub(crate) async fn close_session(&self, session_id: &str) -> Result<(), WorkspaceError> {
+        self.close_session_runtime(session_id, None).await
+    }
+
+    /// A transfer must retire the exact session instance it proved idle.
+    /// A concurrent closer owns its own still-pending disposal result.
+    async fn close_session_runtime(
+        &self,
+        session_id: &str,
+        expected: Option<&Arc<NativeRuntime>>,
+    ) -> Result<(), WorkspaceError> {
         validate_session_id(session_id)?;
         // An explicit close also withdraws an unfinished start of the session;
         // a start that already published is closed below like any other.
@@ -3156,7 +3227,15 @@ impl WorkspaceHost {
         let withdrew_start = !withdrawn.is_empty();
         wait_for_starts(withdrawn).await;
         self.pause_queue(session_id);
-        let slot = lock(&self.inner.live)?.remove(session_id);
+        let slot = {
+            let mut live = lock(&self.inner.live)?;
+            if let Some(expected) = expected
+                && !live.get(session_id).is_some_and(|slot| Arc::ptr_eq(&slot.runtime, expected))
+            {
+                return Err(WorkspaceError::conflict());
+            }
+            live.remove(session_id)
+        };
         let Some(slot) = slot else {
             // A withdrawn new session leaves no catalog row to report.
             if !withdrew_start {
@@ -5026,6 +5105,7 @@ async fn delete_session_command(
     if record.run_id.is_some() {
         return Err(WorkspaceError::not_supported());
     }
+    state.workspace.require_execution_owner(&record)?;
     // The Fusion broker keeps a sidekick as its current session until it
     // retires it; deleting the catalog entry behind its back would leave the
     // broker bound to a missing session. A retired sidekick may go. A lead
@@ -5167,6 +5247,13 @@ pub(crate) async fn dispatch_workspace_command(
     publisher: WorkspaceEventPublisher,
 ) -> Result<WorkspaceResult, WorkspaceError> {
     if matches!(command, WorkspaceCommand::Catalog { .. }) {
+        // Work whose signed release was durably accepted before a crash gets
+        // its catalog row here. This is local only: no account, sender or
+        // network, nothing is started, and safe mode skips it. A failure or a
+        // busy gate leaves the approval pending and never blocks the read.
+        if !host.safe_mode {
+            let _ = host.workspace.recover_incoming_nano_work(host).await;
+        }
         return host
             .workspace
             .catalog(host)
@@ -5255,7 +5342,10 @@ pub(crate) async fn dispatch_workspace_command(
                 .await;
             let snapshot = match opened {
                 Ok(snapshot) => snapshot,
-                Err(error) if error.message == CODEX_THREAD_IN_USE => {
+                Err(error)
+                    if error.message == CODEX_THREAD_IN_USE
+                        || error.code == work_transfer::NOT_LOCAL_OWNER =>
+                {
                     // The other client retains its writer. Read through the same
                     // validated native history path as an ordinary closed chat.
                     let _operation = host.live_runtime_operation_gate.lock().await;
@@ -5267,7 +5357,7 @@ pub(crate) async fn dispatch_workspace_command(
                     snapshot.capabilities.prompt = piui_runtime::workspace_runtime::Capability {
                         supported: false,
                         enforcement: piui_runtime::workspace_runtime::Enforcement::Unsupported,
-                        reason: Some(CODEX_THREAD_IN_USE.to_owned()),
+                        reason: Some(error.message.to_owned()),
                     };
                     snapshot
                 }

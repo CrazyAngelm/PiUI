@@ -60,6 +60,32 @@ describe('Fusion membership cache', () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
+  it('offers a move only for a lead whose Nano pair can move, never for a sidekick', async () => {
+    const nano = (id: string, sidekickHarness: 'nano' | 'codex'): FusionStateV1 => {
+      const state = stateOf(id, [{ id: `${id}-side`, retired: false }]);
+      state.pair.lead.harness = 'nano';
+      state.pair.sidekick.harness = sidekickHarness;
+      state.sessions[0].harness = sidekickHarness;
+      return state;
+    };
+    members.set('lead-nano', { type: 'membership', role: 'lead', leadSessionId: 'lead-nano' });
+    members.set('lead-mixed', { type: 'membership', role: 'lead', leadSessionId: 'lead-mixed' });
+    members.set('lead-nano-side', { type: 'membership', role: 'sidekick', leadSessionId: 'lead-nano' });
+    states.set('lead-nano', nano('lead-nano', 'nano'));
+    states.set('lead-mixed', nano('lead-mixed', 'codex'));
+    // Unknown until the lead's state answered: the action stays hidden.
+    expect(membership.isMovableLead('lead-nano')).toBe(false);
+    await Promise.all(['lead-nano', 'lead-mixed', 'lead-nano-side'].map((id) => membership.load(id)));
+    expect(membership.isMovableLead('lead-nano')).toBe(true);
+    expect(membership.isMovableLead('lead-mixed')).toBe(false);
+    expect(membership.isMovableLead('lead-nano-side')).toBe(false);
+    expect(membership.isMovableLead('ordinary')).toBe(false);
+    // A pair change (a sidekick of another harness takes over) is followed.
+    states.set('lead-nano', nano('lead-nano', 'codex'));
+    for (const listener of listeners) listener({ protocol: 1, leadSessionId: 'lead-nano', revision: 2 });
+    await vi.waitFor(() => expect(membership.isMovableLead('lead-nano')).toBe(false));
+  });
+
   it('asks once per chat and asks again after its lead was deleted', async () => {
     members.set('side-1', { type: 'membership', role: 'sidekick', leadSessionId: 'lead-1' });
     states.set('lead-1', stateOf('lead-1', [{ id: 'side-1', retired: false }]));

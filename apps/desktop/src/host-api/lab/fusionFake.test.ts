@@ -104,7 +104,9 @@ describe('fusion lab fake', () => {
     };
     expect(answer(pairOf(role('hermes', 'native'), role('codex', 'native')))).toBe('lead-harness-unsupported:lead');
     expect(answer(pairOf(role('codex', 'full-access'), role('hermes', 'native')))).toBe('sidekick-harness-unsupported:sidekick');
-    expect(answer(pairOf(role('nano', 'full-access'), role('codex', 'full-access')))).toBe('lead-harness-unsupported:lead');
+    expect(answer(pairOf(role('nano', 'full-access'), role('codex', 'full-access')))).toBe('full-access');
+    expect(answer(pairOf(role('nano', 'native'), role('nano', 'native')))).toBe('native');
+    expect(answer(pairOf(role('nano', 'native'), role('codex', 'native')))).toBe('explicit-modes-required:lead');
     expect(answer(CODEX_PAIR)).toBe('native');
     expect(answer(pairOf(role('claude-code', 'native'), role('codex', 'native')))).toBe('explicit-modes-required:lead');
     expect(answer(pairOf(role('codex', 'native'), role('pi', 'full-access')))).toBe('explicit-modes-required:lead');

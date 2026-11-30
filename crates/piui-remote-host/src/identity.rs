@@ -213,6 +213,13 @@ impl IdentityKey {
         ))
     }
 
+    pub(crate) fn sign(&self, message: &[u8]) -> Option<Vec<u8>> {
+        self.signing
+            .choose_scheme(&[rustls::SignatureScheme::ED25519])?
+            .sign(message)
+            .ok()
+    }
+
     /// The signer, for tests that pair it with another key.
     #[cfg(test)]
     pub(crate) fn signer_for_tests(&self) -> Arc<dyn SigningKey> {

@@ -21,6 +21,18 @@ describe('new-chat choice restore', () => {
     expect(restoredSelection(undefined, [])).toEqual({ harness: '', modelKey: '', thinkingLevel: '', fast: false, permissionMode: 'native' });
   });
 
+  it('prefers Nano for an automatic choice once its account is ready', () => {
+    const available = ['pi', 'nano', 'codex'] as const;
+    const startup = restoredSelection(undefined, available, false);
+    expect(startup.harness).toBe('pi');
+    const signedIn = reconcileSelection(startup, available, undefined, true);
+    expect(signedIn).toMatchObject({ harness: 'nano', modelKey: '', permissionMode: 'native' });
+    expect(reconcileSelection(signedIn, available, undefined, false).harness).toBe('pi');
+    expect(restoredSelection({ harness: 'codex', modelKey: MODEL }, available, true))
+      .toMatchObject({ harness: 'codex', modelKey: MODEL });
+    expect(restoredSelection(undefined, ['nano'], false).harness).toBe('');
+  });
+
   it('keeps the user pick when the harness catalog refreshes (regression)', () => {
     // The user picked Codex and a model; every pick is remembered at once.
     const picked: NewChatSelection = { harness: 'codex', modelKey: MODEL, thinkingLevel: 'high', fast: false, permissionMode: 'workspace-write' };

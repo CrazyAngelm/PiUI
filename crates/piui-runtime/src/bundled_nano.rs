@@ -11,8 +11,17 @@ use std::os::windows::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
 pub(crate) const NODE: &str = "node.exe";
-pub(crate) const PI_CLI: &str = "node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js";
-const REQUIRED_FILES: [&str; 4] = [NODE, PI_CLI, "rg.exe", "fd.exe"];
+pub(crate) const NANO_CLI: &str = "nano-harness/cli.js";
+const REQUIRED_FILES: [&str; 8] = [
+    NODE,
+    NANO_CLI,
+    "nano-harness/launch.js",
+    "nano-harness/package.json",
+    "nano-harness/LICENSE",
+    "node_modules/@earendil-works/pi-coding-agent/dist/bundle/rpc-entry.js",
+    "rg.exe",
+    "fd.exe",
+];
 
 #[cfg(bundled_nano_runtime)]
 pub(crate) const PI_VERSION: &str = env!("PIUI_NANO_RUNTIME_VERSION");
@@ -232,8 +241,8 @@ mod tests {
         let (archive, manifest) = fixture();
         let root = install(cache.path(), &archive, &manifest).expect("install");
         assert_eq!(
-            fs::read(root.join(PI_CLI)).expect("Pi CLI"),
-            PI_CLI.as_bytes()
+            fs::read(root.join(NANO_CLI)).expect("Nano CLI"),
+            NANO_CLI.as_bytes()
         );
         assert_eq!(
             install(cache.path(), &archive, &manifest).expect("reuse"),

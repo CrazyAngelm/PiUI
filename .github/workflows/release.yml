@@ -6,6 +6,7 @@ name: Release
 # without them the release is the unsigned build. See docs/RELEASING.md.
 #
 # Secrets:   TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD (updates)
+#            NANO_HARNESS_READ_TOKEN (read-only access to NanoAgents/NanoHarness)
 #            WINDOWS_CERTIFICATE (base64 .pfx), WINDOWS_CERTIFICATE_PASSWORD
 #            AZURE_CLIENT_ID, AZURE_CLIENT_SECRET, AZURE_TENANT_ID (Azure Artifact Signing)
 # Variables: PIUI_UPDATER_PUBKEY, PIUI_UPDATER_ENDPOINT, PIUI_UPDATER_CHANNEL_TAG
@@ -68,7 +69,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 22.23.5
           cache: pnpm
 
       - uses: dtolnay/rust-toolchain@1.94.1
@@ -116,6 +117,33 @@ jobs:
       - name: Install the Azure Artifact Signing client
         if: env.HAS_AZURE_SIGNING == 'true'
         run: cargo install artifact-signing-cli --version 0.11.0 --locked
+
+      - name: Read the pinned Nano Harness commit
+        id: nano-harness
+        shell: pwsh
+        run: |
+          $pin = Get-Content -Raw scripts/nano-runtime/nano-harness/source.json | ConvertFrom-Json
+          if ($pin.commit -cnotmatch '^[0-9a-f]{40}$') { throw 'Expected a full Nano Harness source commit.' }
+          "commit=$($pin.commit)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - uses: actions/checkout@v4
+        with:
+          repository: NanoAgents/NanoHarness
+          ref: ${{ steps.nano-harness.outputs.commit }}
+          token: ${{ secrets.NANO_HARNESS_READ_TOKEN }}
+          persist-credentials: false
+          path: .release-nano-harness
+
+      - name: Build the pinned Nano engine from source
+        shell: pwsh
+        working-directory: .release-nano-harness
+        run: |
+          npm ci --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $artifacts = Join-Path $env:RUNNER_TEMP 'nano-fork-artifacts'
+          npm run pack:packages -- --out $artifacts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "PIUI_NANO_FORK_ARTIFACTS=$(Join-Path $artifacts 'manifest.json')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Build the NSIS installer and portable executable
         env:

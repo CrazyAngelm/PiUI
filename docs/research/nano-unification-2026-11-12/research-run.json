@@ -1,0 +1,137 @@
+{
+  "checkedAt": "2026-11-12T10:10:19.474Z",
+  "kind": "research-only",
+  "commonInputs": {
+    "brief.md": "f821e5443fddbfba81b95c5a955b10484466adc6ddbab78299a78c9d02ad945f",
+    "evidence.md": "eb837c4a8daa3e52461b471a8039c226079e624d7f0d2fe76a8289c95af03608"
+  },
+  "independentLeads": [
+    {
+      "id": "astra-1",
+      "model": "gpt-6-astra",
+      "configuredReasoning": "max",
+      "status": "completed",
+      "execution": "agents.spawn_agent with fork_turns none; completion observed via agents.list_agents",
+      "independentTask": "/root/astra_1",
+      "report": "D:/Projects/PIUI/docs/research/nano-unification-2026-11-12/reports/astra-1.md",
+      "bytes": 91105,
+      "sha256": "f46a800e0c39f3c663acd9853c6fd110b02e4be0ecf5cb0c101f673cf2634f64"
+    },
+    {
+      "id": "astra-2",
+      "model": "gpt-6-astra",
+      "configuredReasoning": "max",
+      "status": "completed",
+      "execution": "agents.spawn_agent with fork_turns none; completion observed via agents.list_agents",
+      "independentTask": "/root/astra_2",
+      "report": "D:/Projects/PIUI/docs/research/nano-unification-2026-11-12/reports/astra-2.md",
+      "bytes": 90913,
+      "sha256": "83e603569e85f9fe588b35d2f4b1398d43f05d1d80cdbd9e90cfc96c7840b3ad"
+    },
+    {
+      "id": "astra-3",
+      "model": "gpt-6-astra",
+      "configuredReasoning": "max",
+      "status": "completed",
+      "execution": "agents.spawn_agent with fork_turns none; completion observed via agents.list_agents",
+      "independentTask": "/root/astra_3",
+      "report": "D:/Projects/PIUI/docs/research/nano-unification-2026-11-12/reports/astra-3.md",
+      "bytes": 88976,
+      "sha256": "30ad23225a895c168eccf652c032528cd7fd141075dd30025e321db9f63f4540"
+    },
+    {
+      "id": "opus-1",
+      "model": "claude-opus-5-5",
+      "configuredReasoning": "max",
+      "status": "completed",
+      "execution": "native Claude CLI; successful final result and exit code 0",
+      "independentTask": "9942932f-05fa-4c3b-80f7-7ebceefb72a0",
+      "report": "D:/Projects/PIUI/docs/research/nano-unification-2026-11-12/reports/opus-1.md",
+      "bytes": 111778,
+      "sha256": "957381e75e1393b4f586ef7f73cb407c21e649fc1dcaff01a8812a647f898eef"
+    },
+    {
+      "id": "opus-2",
+      "model": "claude-opus-5-5",
+      "configuredReasoning": "max",
+      "status": "completed",
+      "execution": "native Claude CLI; successful final result and exit code 0",
+      "independentTask": "d5e32a7f-2a39-44ad-89ba-981e8b10ae35",
+      "report": "D:/Projects/PIUI/docs/research/nano-unification-2026-11-12/reports/opus-2.md",
+      "bytes": 113120,
+      "sha256": "d54f3660dc06664349c6d5f7dc90dfec908d57e2b09bbf055cc72bdbd117d009"
+    },
+    {
+      "id": "fable-1",
+      "model": "claude-fable-5-2",
+      "configuredReasoning": "max",
+      "status": "completed",
+      "execution": "native Claude CLI; successful final result and exit code 0",
+      "independentTask": "2a197393-35ee-412a-a7a5-0c81d372424b",
+      "report": "D:/Projects/PIUI/docs/research/nano-unification-2026-11-12/reports/fable-1.md",
+      "bytes": 71337,
+      "sha256": "29093122040a15e3d493507728ae88663a29460e06053a178b8d5251caab424f"
+    }
+  ],
+  "outputs": [
+    {
+      "file": "brief.md",
+      "bytes": 24324,
+      "sha256": "f821e5443fddbfba81b95c5a955b10484466adc6ddbab78299a78c9d02ad945f"
+    },
+    {
+      "file": "evidence.md",
+      "bytes": 120705,
+      "sha256": "eb837c4a8daa3e52461b471a8039c226079e624d7f0d2fe76a8289c95af03608"
+    },
+    {
+      "file": "evidence-manifest.json",
+      "bytes": 5870,
+      "sha256": "f4ea6bc9061d2b8b2a8700927ba46e73e56dc3ea948b5d60824ac5bd0dbdef43"
+    },
+    {
+      "file": "report.md",
+      "bytes": 56297,
+      "sha256": "58a77dcbc642cb3faf9e83faa4fb0bf843c60c66550b29253c457e2d93afd899"
+    },
+    {
+      "file": "README.md",
+      "bytes": 3470,
+      "sha256": "cc9fc541d08a23e87e2a16195af6a80f4efbde64a2d4cab32ab1072363a08e4d"
+    },
+    {
+      "file": "synthesis-checks.md",
+      "bytes": 5004,
+      "sha256": "8aee43b9dd73251543659b767ff8657a66463c860e930b22c71db40f35ed476b"
+    },
+    {
+      "file": "claude-run-evidence.json",
+      "bytes": 5996,
+      "sha256": "732f5f2ac1c5723ad1a8f9c4c3d57741d4841ca3c6926e88426e21405b97d78e"
+    }
+  ],
+  "checks": {
+    "allSixReportsPresent": true,
+    "allSixReportsReadInFullByPrimaryAgent": true,
+    "commonInputsUnchanged": true,
+    "primaryReportAndIndexLocalLinksExist": true,
+    "localLinkChecks": 42,
+    "draftPlaceholderAbsent": true,
+    "nativeProcessesReturnedSuccess": true
+  },
+  "scope": {
+    "productCodeChangedByResearch": false,
+    "buildsOrProductTestsRun": false,
+    "productionAccessed": false,
+    "additionalIndependentReadOnlySearchAllowed": true,
+    "peerReportsSharedBeforeCompletion": false
+  },
+  "notes": [
+    "Astra max is the requested spawn setting, not a measurement of internal reasoning.",
+    "Native CLI lead models match requested Opus 5.5 and Fable 5.2; max was passed in CLI arguments.",
+    "Native Claude usage includes auxiliary Haiku 5.5 calls; effort for these internal calls is not established.",
+    "List-price usage counters are not confirmed subscription charges.",
+    "Research restrictions are not an assertion of OS isolation.",
+    "The source repositories contained concurrent edits; this records a frozen evidence snapshot, not a release audit."
+  ]
+}

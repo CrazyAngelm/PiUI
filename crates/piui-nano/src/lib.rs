@@ -29,9 +29,15 @@
 pub mod account;
 pub mod agent_dir;
 pub mod config;
+pub mod connected_host;
+pub mod context_transfers;
 pub mod dictation_sources;
 pub mod discovery;
 pub mod error;
+pub mod execution_hosts;
+pub mod execution_identity;
+pub mod execution_pairing;
+pub mod execution_work;
 pub mod external_providers;
 pub mod loopback;
 pub mod oauth;
@@ -53,6 +59,10 @@ mod testing;
 pub use account::{AccountGeneration, NanoAccount, OpenBrowser};
 pub use agent_dir::{AgentDirError, PreparedAgentDir, prepare_pi_agent_dir};
 pub use config::NanoConfig;
+pub use context_transfers::{
+    ArchiveLimit, ArchiveReceipt, ContextTransferClient, ContextTransferError,
+    ContextTransferOffer, PrivateArchiveFile, TransferId,
+};
 pub use error::NanoError;
 pub use relay::{Relay, RelaySession};
 pub use secret::SecretString;

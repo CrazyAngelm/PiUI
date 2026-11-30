@@ -177,7 +177,8 @@ export function decodeNanoAccountStatus(value: unknown): NanoAccountStatusV1 | u
     !optionalText(value.selectedWorkspaceId) ||
     !(value.entitlements === null || isEntitlements(value.entitlements)) ||
     !(value.usage === null || isUsage(value.usage)) ||
-    !(value.capabilities === null || allBooleans(value.capabilities, CAPABILITY_KEYS)) ||
+    !(value.capabilities === null || (isRecord(value.capabilities) && allBooleans(value.capabilities, CAPABILITY_KEYS)
+      && (!Object.hasOwn(value.capabilities, 'executionHosts') || typeof value.capabilities.executionHosts === 'boolean'))) ||
     !(value.credentialStore === null || oneOf(value.credentialStore, STORES)) ||
     typeof value.busy !== 'boolean' ||
     !(value.lastError === null || oneOf(value.lastError, ERROR_CODES))

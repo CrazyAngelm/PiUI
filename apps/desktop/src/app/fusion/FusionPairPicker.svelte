@@ -141,7 +141,9 @@
         </div>
         <Switch label={$t('Sidekick may push back on a brief')} checked={pair.options.pushback} {disabled} onCheckedChange={(checked) => option({ pushback: checked })} />
         <Switch label={$t('Deliver reports to the lead automatically')} checked={pair.options.autoDeliver} {disabled} onCheckedChange={(checked) => option({ autoDeliver: checked })} />
-        <Switch label={$t('Lead may also use its own subagents')} checked={pair.options.leadNativeSubagents} {disabled} onCheckedChange={(checked) => option({ leadNativeSubagents: checked })} />
+        {#if pair.lead.harness !== 'nano'}
+          <Switch label={$t('Lead may also use its own subagents')} checked={pair.options.leadNativeSubagents} {disabled} onCheckedChange={(checked) => option({ leadNativeSubagents: checked })} />
+        {/if}
       </div>
     </details>{/if}
 
@@ -159,7 +161,7 @@
       {/if}
     </p>
   {:else}
-    <p class="status status--problem" role="status">{$t('Fusion needs Claude Code or Codex as the lead. Install and sign in to one of them.')}</p>
+    <p class="status status--problem" role="status">{$t('Sign in to Nano or use Claude Code or Codex to lead a Fusion chat.')}</p>
   {/if}
 </section>
 

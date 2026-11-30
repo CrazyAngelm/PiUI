@@ -3991,7 +3991,7 @@ dependencies = [
 
 [[package]]
 name = "piui-contracts"
-version = "0.3.16"
+version = "0.3.18"
 dependencies = [
  "serde",
  "serde_json",
@@ -4000,7 +4000,7 @@ dependencies = [
 
 [[package]]
 name = "piui-desktop"
-version = "0.3.16"
+version = "0.3.18"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -4016,9 +4016,11 @@ dependencies = [
  "piui-orchestration",
  "piui-platform",
  "piui-plugins",
+ "piui-remote-host",
  "piui-runtime",
  "png 0.18.1",
  "rfd",
+ "rusqlite",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -4027,6 +4029,7 @@ dependencies = [
  "tauri-plugin-autostart",
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "uuid",
@@ -4041,7 +4044,7 @@ dependencies = [
 
 [[package]]
 name = "piui-extensions"
-version = "0.3.16"
+version = "0.3.18"
 dependencies = [
  "jsonschema",
  "libc",
@@ -4052,7 +4055,7 @@ dependencies = [
 
 [[package]]
 name = "piui-graph-kernel"
-version = "0.3.16"
+version = "0.3.18"
 dependencies = [
  "piui-orchestration",
  "serde",
@@ -4061,7 +4064,7 @@ dependencies = [
 
 [[package]]
 name = "piui-index"
-version = "0.3.16"
+version = "0.3.18"
 dependencies = [
  "libc",
  "piui-contracts",
@@ -4077,7 +4080,7 @@ dependencies = [
 
 [[package]]
 name = "piui-nano"
-version = "0.3.16"
+version = "0.3.18"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -4090,6 +4093,10 @@ dependencies = [
  "hyper",
  "hyper-util",
  "keyring",
+ "libc",
+ "piui-platform",
+ "piui-remote-host",
+ "piui-runtime",
  "reqwest",
  "ring",
  "rustls",
@@ -4104,12 +4111,31 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "url",
+ "windows-sys 0.61.2",
+ "zeroize",
+]
+
+[[package]]
+name = "piui-nano-headless"
+version = "0.3.18"
+dependencies = [
+ "piui-nano",
+ "piui-platform",
+ "piui-remote-host",
+ "piui-runtime",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
  "zeroize",
 ]
 
 [[package]]
 name = "piui-orchestration"
-version = "0.3.16"
+version = "0.3.18"
 dependencies = [
  "piui-contracts",
  "ryu-js",
@@ -4120,18 +4146,19 @@ dependencies = [
 
 [[package]]
 name = "piui-platform"
-version = "0.3.16"
+version = "0.3.18"
 dependencies = [
  "ignore",
  "libc",
  "notify",
  "sha2 0.10.9",
  "windows-sys 0.61.2",
+ "zeroize",
 ]
 
 [[package]]
 name = "piui-plugins"
-version = "0.3.16"
+version = "0.3.18"
 dependencies = [
  "crc32fast",
  "flate2",
@@ -4145,12 +4172,13 @@ dependencies = [
 
 [[package]]
 name = "piui-remote-host"
-version = "0.3.16"
+version = "0.3.18"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek 2.2.0",
  "piui-orchestration",
  "ring",
+ "rusqlite",
  "rustls",
  "serde",
  "serde_json",
@@ -4164,9 +4192,10 @@ dependencies = [
 
 [[package]]
 name = "piui-runtime"
-version = "0.3.16"
+version = "0.3.18"
 dependencies = [
  "base64 0.22.1",
+ "chrono",
  "ed25519-dalek 2.2.0",
  "piui-contracts",
  "piui-platform",
