@@ -1033,7 +1033,10 @@ pub fn run() -> Result<(), tauri::Error> {
             // Opt-in background receiving of work from a paired device: it
             // looks only at local state until the person switches it on, and
             // does nothing in safe mode.
-            nano::background_receive::spawn(app.handle().clone(), std::sync::Arc::clone(&nano_host));
+            nano::background_receive::spawn(
+                app.handle().clone(),
+                std::sync::Arc::clone(&nano_host),
+            );
             // Remote access from Nano Web (ADR-062): off by default; the link
             // is opened only while switched on, signed in and outside safe mode.
             let _actor = nano::remote::install(

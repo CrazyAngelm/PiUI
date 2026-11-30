@@ -16,9 +16,9 @@
 
 ## Что уже существует и почему простого переноса недостаточно
 
-Сегодня Desktop — Tauri/Rust host и Svelte-интерфейс. Персональная вебка Nano — Blazor WebAssembly с Razor/C#, JavaScript и CSS. Отдельный WebApp также содержит аккаунтные и бизнес-экраны. **Замена .NET backend на Rust сама по себе не объединит эти интерфейсы:** UI пришлось бы переносить независимо. Tauri позволяет использовать разные frontend-стеки, включая нынешний Svelte. [Конфигурация Desktop](D:/Projects/PIUI/apps/desktop/package.json:24), [проект персональной вебки](D:/Projects/NanoAgentProject/NanoAgentProject.HermesWebApp/NanoAgentProject.HermesWebApp.csproj:1), [документация Tauri](https://v2.tauri.app/start/frontend/).
+Сегодня Desktop — Tauri/Rust host и Svelte-интерфейс. Персональная вебка Nano — Blazor WebAssembly с Razor/C#, JavaScript и CSS. Отдельный WebApp также содержит аккаунтные и бизнес-экраны. **Замена .NET backend на Rust сама по себе не объединит эти интерфейсы:** UI пришлось бы переносить независимо. Tauri позволяет использовать разные frontend-стеки, включая нынешний Svelte. [Конфигурация Desktop](../../../apps/desktop/package.json#L24), проект персональной вебки (`D:/Projects/NanoAgentProject/NanoAgentProject.HermesWebApp/NanoAgentProject.HermesWebApp.csproj:1`), [документация Tauri](https://v2.tauri.app/start/frontend/).
 
-В Desktop уже есть важные части интеграции: необязательный Nano-аккаунт, gateway, диктовка, локальный Nano lane и отдельное окно Nano Cloud. Последнее открывает существующую вебку без доступа к локальному IPC. Это уже позволяет переиспользовать облачные экраны, но ещё не даёт общего рабочего интерфейса. У этого окна есть ограничения, в частности отмена downloads; его наличие не доказывает полный паритет с обычным браузером. [Текущее устройство Nano Cloud](D:/Projects/PIUI/docs/NANO_DESKTOP.md:306).
+В Desktop уже есть важные части интеграции: необязательный Nano-аккаунт, gateway, диктовка, локальный Nano lane и отдельное окно Nano Cloud. Последнее открывает существующую вебку без доступа к локальному IPC. Это уже позволяет переиспользовать облачные экраны, но ещё не даёт общего рабочего интерфейса. У этого окна есть ограничения, в частности отмена downloads; его наличие не доказывает полный паритет с обычным браузером. [Текущее устройство Nano Cloud](../../NANO_DESKTOP.md#L306).
 
 Есть несколько существенных расхождений с желаемым продуктом:
 
@@ -30,9 +30,9 @@
 | Есть чистое Rust-ядро координации, host выполняет остальную работу | Устойчивый серверный исполнитель графов с областью доступа каждого пользователя |
 | Вебка имеет собственные Hermes workflows и командные задачи | Добавление графов с сохранением владельцев и семантики этих механизмов |
 
-Эти факты проверены в [transport.ts](D:/Projects/PIUI/apps/desktop/src/host-api/transport.ts:4), [NanoPet.svelte](D:/Projects/PIUI/apps/desktop/src/app/nano/NanoPet.svelte:42), [ChatView.svelte](D:/Projects/PIUI/apps/desktop/src/app/shell/ChatView.svelte:179), [контракте тем](D:/Projects/PIUI/docs/PLUGINS.md:256) и [ядре координации](D:/Projects/PIUI/crates/piui-orchestration/src/lib.rs:1).
+Эти факты проверены в [transport.ts](../../../apps/desktop/src/host-api/transport.ts#L4), [NanoPet.svelte](../../../apps/desktop/src/app/nano/NanoPet.svelte#L42), [ChatView.svelte](../../../apps/desktop/src/app/shell/ChatView.svelte#L179), [контракте тем](../../PLUGINS.md#L256) и [ядре координации](../../../crates/piui-orchestration/src/lib.rs#L1).
 
-Дополнительно: Desktop API сейчас объявляет `Voice`, `ImageGeneration` и `Avatars` неподдерживаемыми. При этом entitlements уже могут содержать право на аватары. Значит, **право по подписке и техническая готовность клиента — разные проверки**. Новый UI не должен показывать функцию по одному `loggedIn` или названию тарифа. [Возможности API](D:/Projects/NanoAgentProject/NanoAgentProject/Controllers/NanoDesktopApiController.cs:58), [вычисление прав](D:/Projects/NanoAgentProject/NanoAgentProject/Services/NanoDesktop/NanoDesktopAccountService.cs:300).
+Дополнительно: Desktop API сейчас объявляет `Voice`, `ImageGeneration` и `Avatars` неподдерживаемыми. При этом entitlements уже могут содержать право на аватары. Значит, **право по подписке и техническая готовность клиента — разные проверки**. Новый UI не должен показывать функцию по одному `loggedIn` или названию тарифа. Возможности API (`D:/Projects/NanoAgentProject/NanoAgentProject/Controllers/NanoDesktopApiController.cs:58`), вычисление прав (`D:/Projects/NanoAgentProject/NanoAgentProject/Services/NanoDesktop/NanoDesktopAccountService.cs:300`).
 
 ## Как должен выглядеть интерфейс
 
@@ -133,17 +133,17 @@ flowchart TD
 
 Общий Svelte не означает, что нужно заранее построить универсальную UI-платформу или слить репозитории. Пакеты можно выделять рядом с Desktop и подключать в NanoAgentProject фиксированными версиями. Для данных — один нормативный контракт и совместимые TS/C#/Rust представления; для бизнес-решения — один серверный владелец.
 
-Первый переходный путь — законченная Svelte-поверхность внутри Blazor через JS interop. Нынешняя вебка организована вокруг `Home` с вкладками и общим состоянием; готовой нарезки на независимые маршруты нет. Поэтому начинать с нового раздела конвейеров практичнее, чем с замены оболочки и чата. Один framework должен владеть внутренним DOM острова. Svelte custom elements существуют, но их lifecycle, context и стили имеют ограничения; совместимость конкретного графа, порталов и клавиатуры предстоит проверить. [Home.razor](D:/Projects/NanoAgentProject/NanoAgentProject.HermesWebApp/Pages/Home.razor:1), [Svelte custom elements](https://svelte.dev/docs/svelte/custom-elements), [Blazor JS interop](https://learn.microsoft.com/en-us/aspnet/core/blazor/javascript-interoperability/?view=aspnetcore-10.0).
+Первый переходный путь — законченная Svelte-поверхность внутри Blazor через JS interop. Нынешняя вебка организована вокруг `Home` с вкладками и общим состоянием; готовой нарезки на независимые маршруты нет. Поэтому начинать с нового раздела конвейеров практичнее, чем с замены оболочки и чата. Один framework должен владеть внутренним DOM острова. Svelte custom elements существуют, но их lifecycle, context и стили имеют ограничения; совместимость конкретного графа, порталов и клавиатуры предстоит проверить. Home.razor (`D:/Projects/NanoAgentProject/NanoAgentProject.HermesWebApp/Pages/Home.razor:1`), [Svelte custom elements](https://svelte.dev/docs/svelte/custom-elements), [Blazor JS interop](https://learn.microsoft.com/en-us/aspnet/core/blazor/javascript-interoperability/?view=aspnetcore-10.0).
 
 Сильнейшее возражение против полного перехода: вебка имеет много зрелых сценариев, и незавершённая миграция оставит одновременно Blazor, Svelte и мост между ними. Поэтому сначала нужно доказать общий граф и полноценный разговор, включая восстановление и вложения. По этим результатам принимается обязательство продолжать перенос персонального Web. Аккаунтные/бизнес-страницы, которые не дублируются, могут оставаться на Blazor при сохранении всех переходов и функций.
 
 ## Конвейеры в вебке
 
-Здесь нужны два самостоятельных результата: **общий редактор** и **серверное выполнение**. Canvas в браузере ещё не исполняет граф. Rust-крейт уже содержит правила координации, но не владеет процессами, filesystem и credentials; хранение и планировщик сейчас находятся в Desktop host. Его журнал — authoritative orchestration data, а не восстанавливаемый индекс чатов. [Граница ядра](D:/Projects/PIUI/crates/piui-orchestration/src/lib.rs:1), [хранилище host](D:/Projects/PIUI/apps/desktop/src-tauri/src/orchestration_store.rs:1).
+Здесь нужны два самостоятельных результата: **общий редактор** и **серверное выполнение**. Canvas в браузере ещё не исполняет граф. Rust-крейт уже содержит правила координации, но не владеет процессами, filesystem и credentials; хранение и планировщик сейчас находятся в Desktop host. Его журнал — authoritative orchestration data, а не восстанавливаемый индекс чатов. [Граница ядра](../../../crates/piui-orchestration/src/lib.rs#L1), [хранилище host](../../../apps/desktop/src-tauri/src/orchestration_store.rs#L1).
 
 Для первого технического эксперимента рекомендую **.NET-исполнитель, вызывающий общее Rust-ядро переходов**. .NET владеет авторизацией, долговечным состоянием запуска и отправкой команд существующему облачному runtime; Rust определяет допустимые переходы графа и выдаёт команды. Это не порт координатора на C#.
 
-Причина конкретная: в Nano уже есть `HermesWorkExecutionWorker` с выборкой по пространствам, проверкой доступа, фиксацией настроек, токеном текущего хода, отменой и обращением к runtime. Это материал для повторного использования инфраструктуры, а не доказательство готового graph runner. Например, текущая обработка перезапуска помечает командную работу прерванной; надёжное восстановление графа и неопределённого результата ещё предстоит доказать. [Существующий worker](D:/Projects/NanoAgentProject/NanoAgentProject/Services/Hermes/HermesWorkExecutionWorker.cs:88), [вызов runtime](D:/Projects/NanoAgentProject/NanoAgentProject/Services/Hermes/HermesWorkExecutionWorker.cs:198).
+Причина конкретная: в Nano уже есть `HermesWorkExecutionWorker` с выборкой по пространствам, проверкой доступа, фиксацией настроек, токеном текущего хода, отменой и обращением к runtime. Это материал для повторного использования инфраструктуры, а не доказательство готового graph runner. Например, текущая обработка перезапуска помечает командную работу прерванной; надёжное восстановление графа и неопределённого результата ещё предстоит доказать. Существующий worker (`D:/Projects/NanoAgentProject/NanoAgentProject/Services/Hermes/HermesWorkExecutionWorker.cs:88`), вызов runtime (`D:/Projects/NanoAgentProject/NanoAgentProject/Services/Hermes/HermesWorkExecutionWorker.cs:198`).
 
 У запуска должен быть один авторитетный журнал и один действующий координатор. Сохранение нового состояния и команд для исполнения должно быть атомарным; повторная доставка команды не создаёт второй ход. Межъязыковая граница может быть небольшим внутренним протоколом к Rust-процессу либо библиотекой. Выбор упаковки — результат эксперимента с сериализацией, восстановлением, отменой и эталонными трассами, а не уже установленная возможность.
 
@@ -167,7 +167,7 @@ flowchart TD
 
 В этой задаче особенно важно различать сценарии одного Hermes-профиля, командные задачи вебки и multi-harness графы Desktop. Это не исчерпывающий перечень всей автоматизации Nano: есть также бизнес-сценарии ИИ-сотрудников и другие механизмы. Их общий интерфейс не должен делать их одним объектом.
 
-Hermes Pipeline Engine сохраняет шаблоны, версии, собственный run state, pause/resume, onboarding и profile privacy. Общий граф впоследствии сможет запустить такой workflow как узел, получить native run reference и дождаться результата. Внутренние шаги и SQLite не переходят под управление внешнего координатора. Проверенный общий API такого узла ещё нужно установить; наличие activation bridge само по себе его не доказывает. [Смысл Hermes workflows](D:/Projects/NanoAgentProject/CONTEXT.md:15), [native plugin](D:/Projects/NanoAgentProject/ops/hermes/runtime/pipeline-engine/AGENT.md:3).
+Hermes Pipeline Engine сохраняет шаблоны, версии, собственный run state, pause/resume, onboarding и profile privacy. Общий граф впоследствии сможет запустить такой workflow как узел, получить native run reference и дождаться результата. Внутренние шаги и SQLite не переходят под управление внешнего координатора. Проверенный общий API такого узла ещё нужно установить; наличие activation bridge само по себе его не доказывает. Смысл Hermes workflows (`D:/Projects/NanoAgentProject/CONTEXT.md:15`), native plugin (`D:/Projects/NanoAgentProject/ops/hermes/runtime/pipeline-engine/AGENT.md:3`).
 
 Для первых облачных запусков весь graph run имеет одно явно выбранное место исполнения. Local-only узлы можно сохранять и редактировать в переносимом документе, но сервер должен объяснять невозможность их запуска. Они не удаляются и не заменяются молча.
 
@@ -200,7 +200,7 @@ Hermes Pipeline Engine сохраняет шаблоны, версии, собс
 | Масштаб, плотность, reduced motion | Пользовательскую доступность и удобство |
 | Поддержанная раскладка | Положение рабочих поверхностей и inspector |
 
-Источником Nano-визуала служит персональная вебка с `--hermes-*` tokens; её «Полночь» относится к другому кабинету. Во время перехода один источник semantic tokens может генерировать совместимые `--hermes-*` и `--piui-*` значения. Существующие идентификаторы и plugin compatibility не переименовываются ради бренда. [Палитра Nano](D:/Projects/NanoAgentProject/NanoAgentProject.HermesWebApp/wwwroot/css/app.css:1), [правила Chaos](D:/Projects/PIUI/docs/UI_STYLE.md:3).
+Источником Nano-визуала служит персональная вебка с `--hermes-*` tokens; её «Полночь» относится к другому кабинету. Во время перехода один источник semantic tokens может генерировать совместимые `--hermes-*` и `--piui-*` значения. Существующие идентификаторы и plugin compatibility не переименовываются ради бренда. Палитра Nano (`D:/Projects/NanoAgentProject/NanoAgentProject.HermesWebApp/wwwroot/css/app.css:1`), [правила Chaos](../../UI_STYLE.md#L3).
 
 Для будущих плагинов нужны разные уровни расширения: цветовая тема; декларативный пакет дизайна; раскладка разрешённых slots; изолированная дополнительная поверхность/renderer. Полная замена главного DOM произвольным JS — уже другая модель доверия, а не безопасная «тема».
 
@@ -253,12 +253,12 @@ Desktop, браузерные вкладки/PWA, backend, worker и plugins о�
 
 | Исследователь | Основное предложение | Что особенно полезно для итогового решения |
 |---|---|---|
-| [Astra 1](D:/Projects/PIUI/docs/research/nano-unification-2026-11-12/reports/astra-1.md) | Общий Svelte UI, постепенная миграция, .NET-сервисы и headless Rust coordinator | Незавершённая миграция может закрепить двойную поддержку; нужен реестр сценариев и удаление заменённого UI |
-| [Astra 2](D:/Projects/PIUI/docs/research/nano-unification-2026-11-12/reports/astra-2.md) | Общий UI и Rust-координация облачных графов, отдельное состояние Hermes workflows | Native references, durable recovery и запрет смешивать разные механизмы автоматизации |
-| [Astra 3](D:/Projects/PIUI/docs/research/nano-unification-2026-11-12/reports/astra-3.md) | Общие Svelte-пакеты и серверный Rust worker | Явное место выполнения, границы полномочий и отделение визуальной расширяемости от доверия к коду |
-| [Opus 1](D:/Projects/PIUI/docs/research/nano-unification-2026-11-12/reports/opus-1.md) | Острова Svelte в Blazor, изолированная облачная поверхность, .NET-исполнитель с Rust-ядром | Не нужно заранее нативно переписывать всё облако; структура `Home` делает остров нового раздела удобнее миграции по маршрутам |
-| [Opus 2](D:/Projects/PIUI/docs/research/nano-unification-2026-11-12/reports/opus-2.md) | Общий UI как цель, отложенная развилка полного переноса, .NET + Rust core | Конкретная существующая инфраструктура `HermesWork*`; разные виды аватаров и ограничения синхронного выпуска web/Desktop |
-| [Fable 1](D:/Projects/PIUI/docs/research/nano-unification-2026-11-12/reports/fable-1.md) | Общие модули постепенно; .NET хранит run и вызывает чистое Rust-ядро; облачное окно сохраняется | Необходимость проверить экономику полного переноса и не плодить второй серверный центр владения состоянием |
+| [Astra 1](reports/astra-1.md) | Общий Svelte UI, постепенная миграция, .NET-сервисы и headless Rust coordinator | Незавершённая миграция может закрепить двойную поддержку; нужен реестр сценариев и удаление заменённого UI |
+| [Astra 2](reports/astra-2.md) | Общий UI и Rust-координация облачных графов, отдельное состояние Hermes workflows | Native references, durable recovery и запрет смешивать разные механизмы автоматизации |
+| [Astra 3](reports/astra-3.md) | Общие Svelte-пакеты и серверный Rust worker | Явное место выполнения, границы полномочий и отделение визуальной расширяемости от доверия к коду |
+| [Opus 1](reports/opus-1.md) | Острова Svelte в Blazor, изолированная облачная поверхность, .NET-исполнитель с Rust-ядром | Не нужно заранее нативно переписывать всё облако; структура `Home` делает остров нового раздела удобнее миграции по маршрутам |
+| [Opus 2](reports/opus-2.md) | Общий UI как цель, отложенная развилка полного переноса, .NET + Rust core | Конкретная существующая инфраструктура `HermesWork*`; разные виды аватаров и ограничения синхронного выпуска web/Desktop |
+| [Fable 1](reports/fable-1.md) | Общие модули постепенно; .NET хранит run и вызывает чистое Rust-ядро; облачное окно сохраняется | Необходимость проверить экономику полного переноса и не плодить второй серверный центр владения состоянием |
 
 ### Где выводы расходятся и какое решение принято
 
@@ -274,7 +274,7 @@ Desktop, браузерные вкладки/PWA, backend, worker и plugins о�
 
 ## Как проводилось исследование
 
-Подготовлен один [общий бриф](D:/Projects/PIUI/docs/research/nano-unification-2026-11-12/brief.md) и один [замороженный пакет исходных данных](D:/Projects/PIUI/docs/research/nano-unification-2026-11-12/evidence.md). В нём требования, состояние двух кодовых баз, извлечения важных контрактов и исходников, карта функций и официальные технические источники. [Манифест пакета](D:/Projects/PIUI/docs/research/nano-unification-2026-11-12/evidence-manifest.json) сохраняет пути, диапазоны и хэши. Рабочие деревья содержали параллельные изменения, поэтому снимок не выдаётся за чистый release.
+Подготовлен один [общий бриф](brief.md) и один [замороженный пакет исходных данных](evidence.md). В нём требования, состояние двух кодовых баз, извлечения важных контрактов и исходников, карта функций и официальные технические источники. [Манифест пакета](evidence-manifest.json) сохраняет пути, диапазоны и хэши. Рабочие деревья содержали параллельные изменения, поэтому снимок не выдаётся за чистый release.
 
 - Три отдельные сессии `gpt-6-astra`, у каждой `reasoning_effort: max`, без наследования обсуждения основного агента.
 - Две отдельные native Claude-сессии `claude-opus-5-5` и одна `claude-fable-5-2`, у каждой `--effort max`; фактические lead model IDs подтверждены ответом runtime.
@@ -282,7 +282,7 @@ Desktop, браузерные вкладки/PWA, backend, worker и plugins о�
 - У Claude разрешены только чтение, поиск файлов и web-поиск/чтение; отчёт сохранял оператор. У Astra разрешена запись собственного отчёта. Это ограничения задачи и инструментов, не заявление об OS-песочнице.
 - В native Claude usage также отражены вспомогательные вызовы `claude-haiku-5-5`. Они не заменяли шесть ведущих исследователей. Настройка `max` подтверждена для ведущих сессий; утверждать её для каждого внутреннего служебного вызова нельзя.
 
-Все шесть исследований завершились. Native Claude-процессы вернули success и exit code 0; [свидетельства запусков](D:/Projects/PIUI/docs/research/nano-unification-2026-11-12/claude-run-evidence.json) сохранены. Денежные счётчики в этом файле — расчёт runtime по list price, а не подтверждённое списание по подписке. [Дополнительные проверки основного агента](D:/Projects/PIUI/docs/research/nano-unification-2026-11-12/synthesis-checks.md) отделены от общего исходного пакета.
+Все шесть исследований завершились. Native Claude-процессы вернули success и exit code 0; [свидетельства запусков](claude-run-evidence.json) сохранены. Денежные счётчики в этом файле — расчёт runtime по list price, а не подтверждённое списание по подписке. [Дополнительные проверки основного агента](synthesis-checks.md) отделены от общего исходного пакета.
 
 SHA-256 общего брифа: `f821e5443fddbfba81b95c5a955b10484466adc6ddbab78299a78c9d02ad945f`.
 

@@ -2274,11 +2274,10 @@ impl WorkspaceHost {
         // folder (the worktree when it has one) and its harness's own output.
         let mut output_roots = chat_files::output_roots(record.harness);
         output_roots.extend(self.transferred_file_roots(&record)?);
-        let files_scope = self.inner.chat_files.scope(
-            &record.id,
-            Some(&cwd),
-            &output_roots,
-        );
+        let files_scope = self
+            .inner
+            .chat_files
+            .scope(&record.id, Some(&cwd), &output_roots);
         let RuntimeStartOptions {
             model,
             thinking_level,
@@ -3230,7 +3229,9 @@ impl WorkspaceHost {
         let slot = {
             let mut live = lock(&self.inner.live)?;
             if let Some(expected) = expected
-                && !live.get(session_id).is_some_and(|slot| Arc::ptr_eq(&slot.runtime, expected))
+                && !live
+                    .get(session_id)
+                    .is_some_and(|slot| Arc::ptr_eq(&slot.runtime, expected))
             {
                 return Err(WorkspaceError::conflict());
             }

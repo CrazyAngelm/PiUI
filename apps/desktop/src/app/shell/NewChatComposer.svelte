@@ -648,6 +648,14 @@
       ...(item.reason ? { reason: item.reason } : {}),
     })),
   );
+  /** A Fusion pair starts at once, so Nano can take a role only once the account offers a mode. */
+  const fusionHarnesses = $derived(
+    executorHarnesses.map((item) =>
+      item.kind === 'nano' && item.available && (store.safeMode || nanoAccount.availableModes.length === 0)
+        ? { ...item, available: false, reason: 'Sign in to your Nano account to use Nano.' }
+        : item,
+    ),
+  );
   /** The harness that holds the chat: the pipeline's answering agent, else the direct pick. */
   const chatHarness = $derived<HarnessKind | ''>(usesPipeline ? (barDetail?.reply?.harness ?? harness) : harness);
   // Macros (ADR-060). A skill is written for the agent that reads the message: the Fusion lead, else the chat's agent.
@@ -1256,7 +1264,7 @@
   <FusionModeBar
     {workspaceId}
     {trusted}
-    harnesses={executorHarnesses}
+    harnesses={fusionHarnesses}
     disabled={busy || store.safeMode}
     bind:active={fusionMode}
     bind:pair={fusionPair}

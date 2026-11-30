@@ -107,10 +107,9 @@ fn stage_files(
         .iter()
         .find(|item| item.id == chat_files::TRANSFERRED_FILES_CATALOG)
         .ok_or_else(WorkspaceError::io)?;
-    let rows: Vec<CatalogRow> = serde_json::from_slice(
-        &fs::read(&catalog.source).map_err(|_| WorkspaceError::io())?,
-    )
-    .map_err(|_| WorkspaceError::io())?;
+    let rows: Vec<CatalogRow> =
+        serde_json::from_slice(&fs::read(&catalog.source).map_err(|_| WorkspaceError::io())?)
+            .map_err(|_| WorkspaceError::io())?;
 
     let mut files = Vec::with_capacity(approved.len());
     for id in approved {
@@ -322,7 +321,10 @@ mod tests {
         assert_eq!(fs::read(&file.path).unwrap(), bytes, "byte for byte");
         // The original and the unapproved file are exactly as they were.
         assert_eq!(fs::read(&original).unwrap(), bytes);
-        assert_eq!(fs::read(f.project.join("other.txt")).unwrap(), b"not approved");
+        assert_eq!(
+            fs::read(f.project.join("other.txt")).unwrap(),
+            b"not approved"
+        );
 
         // Without approval no file is read, and no copy is made.
         let empty = f.scratch.path().join("empty");

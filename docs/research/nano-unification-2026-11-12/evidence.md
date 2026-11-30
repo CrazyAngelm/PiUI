@@ -286,7 +286,7 @@ A  ops/emotion/service/vad.py
 6 | account and its privacy model), ADR-048 (the Nano harness and the relay),
 7 | ADR-049 (the cloud window). Contracts: `contracts/nano-account-v1.ts` (WebView
 8 | and host), `contracts/nano-server-v1.ts` (host and server). The server side is
-9 | specified in [NANO_DESKTOP_API.md](NANO_DESKTOP_API.md); a synthetic server for
+9 | specified in NANO_DESKTOP_API.md (`NANO_DESKTOP_API.md`); a synthetic server for
 10 | development lives in `tools/nano-dev-server/`.
 11 | 
 12 | Nano Desktop is PiUI under a new name. It is still a workbench over native
@@ -1603,8 +1603,8 @@ A  ops/emotion/service/vad.py
 2 | 
 3 | Реализация контракта Nano Desktop API v1 (источник истины — `contracts/nano-server-v1.ts` и
 4 | `docs/NANO_DESKTOP_API.md` в репозитории Nano Desktop; копия golden-ответов —
-5 | [`nano-server-v1.fixture.json`](nano-server-v1.fixture.json)). Расхождения и предложения к контракту —
-6 | [`NANO_DESKTOP_API_PROPOSED_CHANGES.md`](NANO_DESKTOP_API_PROPOSED_CHANGES.md).
+5 | `nano-server-v1.fixture.json` (`nano-server-v1.fixture.json`)). Расхождения и предложения к контракту —
+6 | `NANO_DESKTOP_API_PROPOSED_CHANGES.md` (`NANO_DESKTOP_API_PROPOSED_CHANGES.md`).
 7 | 
 8 | ## Что на какой сервис опирается
 9 | 

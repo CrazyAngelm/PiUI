@@ -16,6 +16,7 @@ Nano Desktop is currently a developer preview. Versions before 1.0 may change wi
 ### Fixed
 
 - In a long chat, the message you send stays in view. Closing a chat remembers where you were reading.
+- A new Fusion chat picks Nano as lead or sidekick only after you sign in to Nano.
 
 ## [0.3.17] - 2026-11-27
 
