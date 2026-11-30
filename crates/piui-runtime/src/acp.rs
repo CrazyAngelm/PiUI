@@ -472,8 +472,9 @@ impl AcpAgentDescriptor {
 /// their own adapters). No descriptor declares a verified range: a version
 /// needs no confirmation, the ACP `initialize` handshake is the gate, and a
 /// range would only add an enforced minimum.
-const BUILTIN_DESCRIPTORS: [&str; 7] = [
+const BUILTIN_DESCRIPTORS: [&str; 8] = [
     include_str!("../../../contracts/fixtures/acp-descriptors/valid-builtin-gemini-cli.json"),
+    include_str!("../../../contracts/fixtures/acp-descriptors/valid-builtin-antigravity.json"),
     include_str!("../../../contracts/fixtures/acp-descriptors/valid-builtin-opencode.json"),
     include_str!("../../../contracts/fixtures/acp-descriptors/valid-builtin-qwen-code.json"),
     include_str!("../../../contracts/fixtures/acp-descriptors/valid-builtin-github-copilot.json"),
@@ -1317,11 +1318,21 @@ mod tests {
 
     /// `(id, program, launch arguments, names that need a secret confirmation)`.
     /// One generic adapter starts every entry; the table is the review record.
-    const BUILTIN_CATALOG: [(&str, &str, &[&str], &[&str]); 7] = [
+    const BUILTIN_CATALOG: [(&str, &str, &[&str], &[&str]); 8] = [
         (
             "gemini-cli",
             "gemini",
             &["--acp"],
+            &[
+                "GEMINI_API_KEY",
+                "GOOGLE_API_KEY",
+                "GOOGLE_APPLICATION_CREDENTIALS",
+            ],
+        ),
+        (
+            "antigravity",
+            "agy",
+            &["acp"],
             &[
                 "GEMINI_API_KEY",
                 "GOOGLE_API_KEY",

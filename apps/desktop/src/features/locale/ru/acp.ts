@@ -73,6 +73,8 @@ export const acpRu: Readonly<Record<string, string>> = {
   "Sign in with Codex's own flow: run `codex login` in a terminal.": 'Войдите средствами Codex: выполните `codex login` в терминале.',
   "Sign in with Gemini CLI's own flow: run `gemini` in a terminal and choose a sign-in method. To use an API key instead, allow PiUI to pass GEMINI_API_KEY below.":
     'Войдите средствами Gemini CLI: запустите `gemini` в терминале и выберите способ входа. Чтобы вместо этого использовать API-ключ, разрешите Nano Desktop передавать GEMINI_API_KEY ниже.',
+  "Sign in with Antigravity's own flow: run `agy` in a terminal and choose a sign-in method. To use an API key instead, allow PiUI to pass GEMINI_API_KEY below.":
+    'Войдите средствами Antigravity: запустите `agy` в терминале и выберите способ входа. Чтобы вместо этого использовать API-ключ, разрешите Nano Desktop передавать GEMINI_API_KEY ниже.',
   "Sign in with OpenCode's own flow: run `opencode auth login` in a terminal. To use a provider API key instead, allow PiUI to pass it below.":
     'Войдите средствами OpenCode: выполните `opencode auth login` в терминале. Чтобы вместо этого использовать API-ключ провайдера, разрешите Nano Desktop передать его ниже.',
   "Sign in with Qwen Code's own flow: run `qwen` in a terminal and use /auth. To use an API key instead, allow PiUI to pass DASHSCOPE_API_KEY or OPENAI_API_KEY below.":

@@ -24,6 +24,15 @@
       "docsUrl": "https://github.com/google-gemini/gemini-cli"
     },
     {
+      "harness": "acp:antigravity",
+      "name": "Antigravity",
+      "source": "acp-built-in",
+      "state": "checking",
+      "reason": "Checking this agent…",
+      "signInHint": "Sign in with Antigravity's own flow: run `agy` in a terminal and choose a sign-in method. To use an API key instead, allow PiUI to pass GEMINI_API_KEY below.",
+      "docsUrl": "https://antigravity.google"
+    },
+    {
       "harness": "acp:opencode",
       "name": "OpenCode",
       "source": "acp-built-in",
@@ -111,6 +120,48 @@
       },
       "source": "built-in",
       "fingerprint": "de7fd8b6dfda25393e8ed3e3db768bc3137b29e3b89963cdef12f5194845dad3",
+      "state": "checking",
+      "reason": "Checking this agent…",
+      "trusted": true,
+      "secretEnvironment": [
+        "GEMINI_API_KEY",
+        "GOOGLE_API_KEY",
+        "GOOGLE_APPLICATION_CREDENTIALS"
+      ],
+      "allowedSecrets": [],
+      "authMethods": []
+    },
+    {
+      "descriptor": {
+        "schemaVersion": 1,
+        "id": "antigravity",
+        "displayName": "Antigravity",
+        "command": {
+          "program": "agy",
+          "args": [
+            "acp"
+          ]
+        },
+        "version": {
+          "args": [
+            "--version"
+          ]
+        },
+        "environment": [
+          "GEMINI_API_KEY",
+          "GOOGLE_API_KEY",
+          "GOOGLE_APPLICATION_CREDENTIALS",
+          "GOOGLE_CLOUD_PROJECT",
+          "GOOGLE_CLOUD_LOCATION",
+          "HTTPS_PROXY",
+          "HTTP_PROXY",
+          "NO_PROXY"
+        ],
+        "authHint": "Sign in with Antigravity's own flow: run `agy` in a terminal and choose a sign-in method. To use an API key instead, allow PiUI to pass GEMINI_API_KEY below.",
+        "docsUrl": "https://antigravity.google"
+      },
+      "source": "built-in",
+      "fingerprint": "3a63c552aeb134f6b2ca5f4a61ae1d459056b5aae93cca93d16a0e2c7b2220aa",
       "state": "checking",
       "reason": "Checking this agent…",
       "trusted": true,

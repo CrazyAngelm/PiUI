@@ -68,6 +68,7 @@ describe('Russian copy for ACP agents and Settings → Harnesses', () => {
       "Sign in with Codex's own flow: run `codex login` in a terminal.",
       // Authentication hints of the built-in descriptors (`builtin_acp_descriptors`).
       "Sign in with Gemini CLI's own flow: run `gemini` in a terminal and choose a sign-in method. To use an API key instead, allow PiUI to pass GEMINI_API_KEY below.",
+      "Sign in with Antigravity's own flow: run `agy` in a terminal and choose a sign-in method. To use an API key instead, allow PiUI to pass GEMINI_API_KEY below.",
       "Sign in with OpenCode's own flow: run `opencode auth login` in a terminal. To use a provider API key instead, allow PiUI to pass it below.",
       "Sign in with Qwen Code's own flow: run `qwen` in a terminal and use /auth. To use an API key instead, allow PiUI to pass DASHSCOPE_API_KEY or OPENAI_API_KEY below.",
       "Sign in with Copilot's own flow: run `copilot` in a terminal and use /login. To use a token instead, allow PiUI to pass COPILOT_GITHUB_TOKEN below.",

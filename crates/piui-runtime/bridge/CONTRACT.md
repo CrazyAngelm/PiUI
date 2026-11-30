@@ -735,12 +735,12 @@ the selected Nano model. A mismatched source or mode fails before inference.
   answer without `protocolVersion` fails with `unsupported-protocol` or
   `native-protocol-mismatch`.
 - Built-in descriptors (each probes `--version`; no tested range yet): `gemini-cli`
-  `gemini --acp`, `opencode` `opencode acp`, `qwen-code` `qwen --acp`,
+  `gemini --acp`, `antigravity` `agy acp`, `opencode` `opencode acp`, `qwen-code` `qwen --acp`,
   `github-copilot` `copilot --acp`, `goose` `goose acp`, `kimi` `kimi acp`,
   `cursor` `cursor-agent acp`. An id of a built-in cannot be reused by a user or
   plugin descriptor. Not bundled: `codex-acp` and `claude-agent-acp` (native
   adapters exist; `claude-agent-acp` would bypass the ADR-029 subscription checks),
-  Aider (no ACP interface; separate adapter spike), and Antigravity, Droid, Cline,
+  Aider (no ACP interface; separate adapter spike), and Droid, Cline,
   Auggie, Kilo and Vibe (user or plugin descriptors).
 - Tolerance (see Version policy): an unknown well-formed `session/update` kind or
   content block is one deduplicated generic fallback block per type; an unknown

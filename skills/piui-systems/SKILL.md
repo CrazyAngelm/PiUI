@@ -262,7 +262,7 @@ account to use Nano." and nothing else in a pipeline is affected.
 Portable version 4 accepts `harness: "acp:<descriptor id>"` (harness identity
 v2, additive; versions 1-3 never contain it). The id names an Agent Client
 Protocol agent registered in PiUI **Settings → Harnesses**: a built-in agent
-(`acp:gemini-cli`, `acp:opencode`, `acp:qwen-code`, `acp:github-copilot`,
+(`acp:gemini-cli`, `acp:antigravity`, `acp:opencode`, `acp:qwen-code`, `acp:github-copilot`,
 `acp:goose`, `acp:kimi`, `acp:cursor`) or a descriptor the user added (or a
 plugin contributed) and trusted. A built-in id only says what PiUI can launch:
 whether that agent is installed and signed in on this computer is decided in

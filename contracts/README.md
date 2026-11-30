@@ -186,7 +186,7 @@ dropped. The host validator (`crates/piui-runtime/src/acp.rs`) and the TS
 contract test share `fixtures/acp-descriptors`: `valid-*` pass both,
 `invalid-*` fail both and `invalid-semantic-*` have a valid shape that only
 the host rules reject. `valid-builtin-<id>.json` are the shipped descriptors
-(Gemini CLI, OpenCode, Qwen Code, GitHub Copilot, Goose, Kimi Code, Cursor): the
+(Gemini CLI, Antigravity, OpenCode, Qwen Code, GitHub Copilot, Goose, Kimi Code, Cursor): the
 host embeds these files, so they are the exact JSON values it serializes.
 
 `harness-registry-v1.ts` is the Settings → Harnesses protocol (command

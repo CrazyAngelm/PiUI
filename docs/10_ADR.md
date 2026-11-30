@@ -1394,6 +1394,7 @@ handshake and the effective state record what works.
   | Id | Command | Agent |
   | --- | --- | --- |
   | `gemini-cli` | `gemini --acp` (`--experimental-acp` is deprecated) | Gemini CLI |
+  | `antigravity` | `agy acp` | Antigravity |
   | `opencode` | `opencode acp` | OpenCode |
   | `qwen-code` | `qwen --acp` | Qwen Code |
   | `github-copilot` | `copilot --acp` | GitHub Copilot CLI |
@@ -1405,7 +1406,7 @@ handshake and the effective state record what works.
   Code have native adapters; `claude-agent-acp` would run Claude outside the
   subscription, environment and login checks of ADR-029); Aider (no ACP
   interface: it needs a separate adapter spike that preserves approvals,
-  cancellation and native history, never terminal scraping); Antigravity,
+  cancellation and native history, never terminal scraping);
   Droid, Cline, Auggie, Kilo and Vibe (descriptors that users or plugins add
   until each has lifecycle fixtures; the shipped plugin example adds Auggie).
   A new user descriptor cannot take a built-in's id and a plugin's is not

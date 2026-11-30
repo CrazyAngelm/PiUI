@@ -1888,6 +1888,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             [
                 "gemini-cli",
+                "antigravity",
                 "opencode",
                 "qwen-code",
                 "github-copilot",
