@@ -1144,7 +1144,7 @@ mod tests {
     fn a_long_message_is_split_without_losing_a_character() {
         assert_eq!(split_message("short"), ["short"]);
         let exact = "a".repeat(MESSAGE_UNITS);
-        assert_eq!(split_message(&exact), [exact.clone()]);
+        assert_eq!(split_message(&exact), std::slice::from_ref(&exact));
         let line = format!("{}\n", "b".repeat(9_999));
         let text = line.repeat(5);
         let parts = split_message(&text);

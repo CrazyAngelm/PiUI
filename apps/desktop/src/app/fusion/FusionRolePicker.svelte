@@ -24,7 +24,8 @@
   import { nanoAccount } from '../nano/nanoAccount.svelte';
   import ModelPicker, { type ModelOption } from '../shell/ModelPicker.svelte';
   import { errorMessage } from '../workspaceStore.svelte';
-  import { FUSION_LEADS, FUSION_PERMISSION_CHOICES, FUSION_SIDEKICKS, roleLabel, withHarness, withModel, withPermission, withServiceTier, withThinkingLevel, type RefusalCopy } from './fusionPair';
+  import { FUSION_LEADS, FUSION_PERMISSION_CHOICES, FUSION_SIDEKICKS, withHarness, withModel, withPermission, withServiceTier, withThinkingLevel } from './fusionPair';
+  import { roleLabel, type RefusalCopy } from './fusionCopy';
 
   /**
    * One column of the pair picker: harness, model and permission mode of the

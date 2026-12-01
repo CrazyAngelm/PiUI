@@ -7,18 +7,13 @@ import {
   checkRoleAgainstCatalog,
   defaultPair,
   defaultPermissionModes,
-  fusionErrorText,
   isFusionLead,
   isFusionSidekick,
   pairKey,
-  allowancePhrases,
-  exceedsCopy,
-  refusalCopy,
   rememberablePair,
   rememberFusionPair,
   sidekickModelRequiresRestart,
   restorePair,
-  roleLabel,
   withHarness,
   withModel,
   withOptions,
@@ -27,6 +22,7 @@ import {
   withServiceTier,
   withThinkingLevel,
 } from './fusionPair';
+import { allowancePhrases, exceedsCopy, fusionErrorText, refusalCopy, roleLabel } from './fusionCopy';
 import {
   briefStateLabel,
   deliveryLabel,

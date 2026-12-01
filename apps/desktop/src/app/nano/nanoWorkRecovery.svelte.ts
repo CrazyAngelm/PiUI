@@ -1,6 +1,7 @@
 import { SvelteMap } from 'svelte/reactivity';
 import type { NanoExecutionRecoveryV1 } from '../../../../../contracts/nano-execution-ui-v1';
-import { nanoExecution } from '../../host-api/nanoExecutionClient';
+/** The host client loads with its first use, not with the first paint. */
+const loadExecution = () => import('../../host-api/nanoExecutionClient');
 
 export const NANO_WORK_STATUS_COPY: Readonly<Record<NanoExecutionRecoveryV1['state'], string>> = {
   'waiting-for-activation': 'Paused here. Destination confirmation is still pending.',
@@ -16,7 +17,7 @@ export const nanoWorkRecovery = {
   load(id: string): Promise<NanoExecutionRecoveryV1 | null> {
     const pending = reads.get(id);
     if (pending) return pending;
-    const read = nanoExecution.recovery(id).then((value) => {
+    const read = loadExecution().then(({ nanoExecution }) => nanoExecution.recovery(id)).then((value) => {
       if (reads.get(id) !== read) return saved.get(id) ?? null;
       saved.set(id, value);
       return value;

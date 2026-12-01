@@ -132,9 +132,7 @@ pub async fn create_chat(
         refused @ Err(_) => return Ok(pair_check(refused)),
     }
     let lead_session_id = allocate();
-    broker
-        .register_lead(&lead_session_id, &workspace_id, pair.clone())
-        .map_err(|()| FusionError::io())?;
+    broker.register_lead(&lead_session_id, &workspace_id, pair.clone())?;
     if let Err(error) = start(lead_session_id.clone(), pair).await {
         broker.forget_lead(&lead_session_id);
         return Err(error);

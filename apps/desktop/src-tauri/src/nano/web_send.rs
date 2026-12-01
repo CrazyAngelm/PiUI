@@ -794,7 +794,7 @@ mod tests {
     async fn the_same_snapshot_repeats_its_key_and_a_changed_one_does_not() {
         let rig = Rig::new("web-send-idempotency");
         let data = data_file();
-        let source = rig.source(&[data.clone()]);
+        let source = rig.source(std::slice::from_ref(&data));
         let api = FakeApi::answering(vec![
             Ok(receipt(2, 0, false)),
             Ok(receipt(2, 0, true)),
@@ -823,7 +823,7 @@ mod tests {
             .await
             .expect("without the file");
         // A new message in the chat: another snapshot.
-        let mut longer = rig.source(&[data.clone()]);
+        let mut longer = rig.source(std::slice::from_ref(&data));
         longer
             .blocks
             .push(block("b5", BlockKind::User, Some("One more thing.")));
@@ -935,7 +935,7 @@ mod tests {
         let list = workspaces();
 
         // An attachment id the registry does not know.
-        let source = rig.source(&[data.clone()]);
+        let source = rig.source(std::slice::from_ref(&data));
         assert_eq!(
             send(
                 &flow(&rig, &source, &api, &list),
@@ -960,7 +960,7 @@ mod tests {
             ),
         ];
         for (refusal, expected) in cases {
-            let mut refusing = rig.source(&[data.clone()]);
+            let mut refusing = rig.source(std::slice::from_ref(&data));
             refusing.refusal = Some(refusal);
             assert_eq!(
                 send(
@@ -1057,7 +1057,7 @@ mod tests {
             ),
         ];
         for (refusal, expected) in cases {
-            let source = rig.source(&[data.clone()]);
+            let source = rig.source(std::slice::from_ref(&data));
             let api = FakeApi::answering(vec![Err(refusal)]);
             assert_eq!(
                 send(
@@ -1081,7 +1081,7 @@ mod tests {
     async fn a_retry_after_a_running_import_sends_the_same_key_and_bytes() {
         let rig = Rig::new("web-send-in-progress");
         let data = data_file();
-        let source = rig.source(&[data.clone()]);
+        let source = rig.source(std::slice::from_ref(&data));
         let api = FakeApi::answering(vec![
             Err(ContextImportError::ImportInProgress),
             Ok(receipt(2, 0, true)),

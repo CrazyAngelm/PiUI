@@ -3,7 +3,8 @@
   import { fusionHost, type BriefPolicyV1, type FusionCapabilitiesV1, type FusionCapabilityDimensionV1, type FusionPairV1, type FusionRefusalV1, type FusionRoleNameV1, type FusionRoleV1, type FusionSidekickChangeKindV1 } from '../../host-api/fusionClient';
   import { Segmented, Spinner, Switch } from '../../lib/ui';
   import FusionRolePicker, { type FusionHarnessOption } from './FusionRolePicker.svelte';
-  import { allowancePhrases, defaultPair, FUSION_PAIR_MEMORY_KEY, fusionErrorText, pairKey, refusalCopy, rememberFusionPair, restorePair, withOptions, withRole } from './fusionPair';
+  import { defaultPair, FUSION_PAIR_MEMORY_KEY, pairKey, rememberFusionPair, restorePair, withOptions, withRole } from './fusionPair';
+  import { allowancePhrases, fusionErrorText, refusalCopy } from './fusionCopy';
 
   /**
    * The pair of a new Fusion chat (ADR-043): who leads, who is the sidekick,

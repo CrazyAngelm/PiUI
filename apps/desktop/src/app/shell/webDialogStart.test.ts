@@ -11,14 +11,12 @@ import {
 import { translate } from '../../features/locale/language';
 import {
   WEB_DIALOG_SELECTION,
-  acceptWebDialogOffer,
   firstWebDialogRequest,
-  loadWebDialogOffers,
-  openWebDialog,
   webDialogApplies,
   webDialogOfferTime,
   webDialogOffered,
 } from './webDialogStart';
+import { acceptWebDialogOffer, loadWebDialogOffers, openWebDialog } from './webDialogActions';
 
 const dialog: NanoWebDialogV1 = {
   workspaceId: 'project-1',

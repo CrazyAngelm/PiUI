@@ -346,7 +346,7 @@ mod tests {
     fn the_type_comes_from_the_name_alone() {
         assert_eq!(kind_of("data.CSV").expect("csv").mime, "text/csv");
         assert_eq!(kind_of("Photo.JPG").expect("jpg").mime, "image/jpeg");
-        assert_eq!(kind_of("a b.xlsx").expect("xlsx").mime.len() > 20, true);
+        assert!(kind_of("a b.xlsx").expect("xlsx").mime.len() > 20);
         assert_eq!(kind_of("notes: x?.txt").expect("safe").mime, "text/plain");
     }
 

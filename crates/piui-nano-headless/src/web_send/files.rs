@@ -240,7 +240,7 @@ pub(crate) fn stage(
         };
         let kind = policy::kind_of(&candidate.name).map_err(|refusal| refuse(refusal.text()))?;
         let path = staging.join(format!("file-{index}"));
-        let (size, sha256) = copy_exact(&candidate.file, &path).map_err(|reason| refuse(reason))?;
+        let (size, sha256) = copy_exact(&candidate.file, &path).map_err(&refuse)?;
         if let Some((expected_size, expected_sha)) = &candidate.expect
             && (*expected_size != size || *expected_sha != sha256)
         {

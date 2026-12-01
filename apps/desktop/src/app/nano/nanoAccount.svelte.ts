@@ -1,5 +1,6 @@
 import { forgetHarnessCatalogs } from '../../host-api/harnessModels';
-import { nanoExecution } from '../../host-api/nanoExecutionClient';
+/** The host client loads with its first use, not with the first paint. */
+const loadExecution = () => import('../../host-api/nanoExecutionClient');
 import {
   NANO_ACCOUNT_ERROR_COPY,
   NANO_HARNESS,
@@ -194,7 +195,7 @@ export class NanoAccount {
   }
 
   signInForConnectedWork(): Promise<boolean> {
-    return this.run('sign-in', nanoExecution.signIn);
+    return this.run('sign-in', async () => (await loadExecution()).nanoExecution.signIn());
   }
 
   cancelSignIn(): Promise<boolean> {

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NanoWebDialogAcceptedV1, NanoWebDialogOfferV1, NanoWebDialogV1 } from '../../../../../contracts/nano-web-dialog-v1';
 import { createNanoWebDialogClient } from '../nanoWebDialogClient';
-import { acceptWebDialogOffer, loadWebDialogOffers, openWebDialog } from '../../app/shell/webDialogStart';
+import { acceptWebDialogOffer, loadWebDialogOffers, openWebDialog } from '../../app/shell/webDialogActions';
 import type { ProjectSummary, WorkspaceResult } from './labContracts';
 import type { LabHost } from './labHost';
 import { LAB_WEB_CONTEXT_IDS, LAB_WEB_DIALOG_CONTEXT, webContextScenarioFromSearch, webDialogScenarioFromSearch } from './nanoWebDialogFake';

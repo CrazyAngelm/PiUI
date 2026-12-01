@@ -1,5 +1,6 @@
 import type { NanoBackgroundReceivedV1 } from '../../../../../contracts/nano-execution-ui-v1';
-import { nanoExecution } from '../../host-api/nanoExecutionClient';
+/** The host client loads with its first use, not with the first paint. */
+const loadExecution = () => import('../../host-api/nanoExecutionClient');
 
 const NOTICE_DELAY_MS = 5_000;
 
@@ -12,7 +13,7 @@ export function scheduleBackgroundReceiveNotice(onReceived: (received: NanoBackg
   let stopped = false;
   let stop: (() => void) | undefined;
   const timer = setTimeout(() => {
-    void nanoExecution.onBackgroundReceived(onReceived).then(
+    void loadExecution().then(({ nanoExecution }) => nanoExecution.onBackgroundReceived(onReceived)).then(
       (unsubscribe) => {
         if (stopped) unsubscribe();
         else stop = unsubscribe;

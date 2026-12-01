@@ -14,7 +14,8 @@
   import { Badge, Button, Spinner, StatusDot } from '../../lib/ui';
   import { harnessMeta } from '../harnessMeta';
   import HarnessMark from '../shell/HarnessMark.svelte';
-  import { FUSION_PERMISSION_CHOICES, fusionErrorText, pairKey, sidekickModelRequiresRestart } from './fusionPair';
+  import { FUSION_PERMISSION_CHOICES, pairKey, sidekickModelRequiresRestart } from './fusionPair';
+  import { fusionErrorText } from './fusionCopy';
   import type { FusionHarnessOption } from './FusionRolePicker.svelte';
   import type { FusionPairState } from './fusionPairState.svelte';
   import {

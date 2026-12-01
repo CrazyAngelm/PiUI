@@ -337,9 +337,10 @@ impl Peer {
 /// finished channels are skipped, as the host's own dispatcher does.
 async fn next_channel_open(events: &mut HostEventStream) -> RelayEvent {
     loop {
-        match events.next().await.expect("the relay stream stays live") {
-            event @ RelayEvent::ChannelOpen { .. } => return event,
-            _ => {}
+        if let event @ RelayEvent::ChannelOpen { .. } =
+            events.next().await.expect("the relay stream stays live")
+        {
+            return event;
         }
     }
 }

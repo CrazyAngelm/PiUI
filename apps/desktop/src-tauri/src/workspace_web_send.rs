@@ -428,8 +428,7 @@ mod tests {
                 .any(|block| block.text.as_deref() == Some(TEXT))
         );
         let expected = verified_project_directory(&f.host, &f.workspace_id, true)
-            .err()
-            .expect("a restricted project is not trusted")
+            .expect_err("a restricted project is not trusted")
             .code;
         let refused = read_source(
             &f.host,

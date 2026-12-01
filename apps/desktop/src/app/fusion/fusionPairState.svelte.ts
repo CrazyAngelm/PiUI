@@ -1,5 +1,6 @@
 import { fusionHost, type FusionCommandV1, type FusionStateV1 } from '../../host-api/fusionClient';
-import { fusionErrorText, rememberFusionPair } from './fusionPair';
+import { rememberFusionPair } from './fusionPair';
+import { fusionErrorText } from './fusionCopy';
 
 /** The commands the person can give to an existing pair. */
 export type FusionAction = Extract<

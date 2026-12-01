@@ -18,7 +18,8 @@ import { harnessRegistryHost } from '../host-api/harnessRegistry';
 import { fusionHost } from '../host-api/fusionClient';
 import { fusionMembership } from './fusion/fusionMembership.svelte';
 import { marks } from './marks/marks.svelte';
-import { fusionErrorText } from './fusion/fusionPair';
+/** Fusion's own words for its refusals load with the first one. */
+const fusionErrorText = async (error: unknown) => (await import('./fusion/fusionCopy')).fusionErrorText(error);
 import {
   workspaceHost,
   WorkspaceOperationError,
@@ -977,7 +978,7 @@ export class WorkspaceStore {
       else if (result.type === 'accepted') void this.reconcileSession(sessionId);
       return true;
     } catch (error) {
-      this.sessionError = fusionMembership.isSidekick(sessionId) || fusionMembership.isLead(sessionId) ? fusionErrorText(error) : errorMessage(error);
+      this.sessionError = fusionMembership.isSidekick(sessionId) || fusionMembership.isLead(sessionId) ? await fusionErrorText(error) : errorMessage(error);
       return false;
     } finally {
       this.interruptBusy = false;
@@ -1033,7 +1034,7 @@ export class WorkspaceStore {
       if (result.type === 'session') this.storeSnapshot(result.snapshot);
       else if (result.type === 'accepted') await this.resolveClose(closing, undefined);
     } catch (error) {
-      await this.resolveClose(closing, brokered ? fusionErrorText(error) : errorMessage(error));
+      await this.resolveClose(closing, brokered ? await fusionErrorText(error) : errorMessage(error));
     } finally {
       this.sessionActionBusy = false;
     }

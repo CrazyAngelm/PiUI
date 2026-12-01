@@ -65,7 +65,7 @@ pub(crate) fn select_destination<'a>(
         &candidate.identity_spki == sender
             && candidate.grant_id.is_some()
             && candidate.online
-            && paired(*candidate)
+            && paired(candidate)
     });
     let first = found.next()?;
     found.next().is_none().then_some(first)

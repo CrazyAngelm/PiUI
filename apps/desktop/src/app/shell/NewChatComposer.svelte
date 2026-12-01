@@ -48,11 +48,11 @@
   import { CHOICE_KEY, LAST_CHOICE_KEY, choiceFor, executorOf, readChoices, reconcileSelection, rememberedPipelineUsable, restoredSelection, startingExecutor, withChoice, withExecutorIn, type NewChatChoices, type NewChatSelection, type PipelineCandidate, type RememberedExecutor } from './newChatChoice';
   import { teammates } from '../team/teammatesStore.svelte';
   import FusionModeBar from '../fusion/FusionModeBar.svelte';
-  import { fusionErrorText, refusalCopy, roleLabel } from '../fusion/fusionPair';
   import type { FusionPairV1 } from '../../host-api/fusionClient';
   import type { NanoWebDialogOfferV1, NanoWebDialogV1 } from '../../../../../contracts/nano-web-dialog-v1';
-  import WebDialogRow from './WebDialogRow.svelte';
-  import { WEB_DIALOG_SELECTION, acceptWebDialogOffer, firstWebDialogRequest, loadWebDialogOffers, openWebDialog, webDialogApplies, webDialogOffered, type WebDialogSource } from './webDialogStart';
+  import { WEB_DIALOG_SELECTION, firstWebDialogRequest, webDialogApplies, webDialogOffered, type WebDialogSource } from './webDialogStart';
+  // Only a signed-in Nano chat shows the Web dialog row, so it stays out of the first paint.
+  const loadWebDialogRow = () => import('./WebDialogRow.svelte');
 
   const CATALOG_RETRY_DELAY_MS = 1500;
 
@@ -745,7 +745,7 @@
     if (webDialogOpening || busy) return;
     webDialogOpening = true;
     try {
-      const outcome = await openWebDialog();
+      const outcome = await (await import('./webDialogActions')).openWebDialog();
       if (outcome.kind === 'cancelled') return;
       if (outcome.kind === 'failed') {
         toasts.error($t('Could not open the saved Web dialog'), $t(outcome.message));
@@ -762,7 +762,7 @@
     if (webOffersLoading || webDialogOpening || busy) return;
     webOffersLoading = true;
     try {
-      const outcome = await loadWebDialogOffers();
+      const outcome = await (await import('./webDialogActions')).loadWebDialogOffers();
       if (outcome.kind === 'failed') {
         toasts.error($t('Could not load the Web dialogs'), $t(outcome.message));
         return;
@@ -778,7 +778,7 @@
     if (webDialogOpening || busy) return;
     webDialogOpening = true;
     try {
-      const outcome = await acceptWebDialogOffer(offer);
+      const outcome = await (await import('./webDialogActions')).acceptWebDialogOffer(offer);
       if (outcome.kind === 'failed') {
         toasts.error($t('Could not open the saved Web dialog'), $t(outcome.message));
         // An offer that is gone or no longer waits must not stay in the list.
@@ -1099,6 +1099,7 @@
       const message = await expanded(typed, known, syntax);
       const outcome = await startFusionChat(store, { workspaceId: targetId, pair, text: message, images, ...(title ? { title } : {}) });
       if (outcome.kind === 'refused') {
+        const { refusalCopy, roleLabel } = await import('../fusion/fusionCopy');
         toasts.error($t('The pair cannot start'), `${$t(roleLabel(outcome.role))}: ${$t(refusalCopy(outcome.refusal).title)}`);
         return;
       }
@@ -1106,7 +1107,7 @@
       acknowledgeDraft();
       if (outcome.error) toasts.error($t('The Fusion chat started, but the first message was not sent'), $t(outcome.error));
     } catch (error) {
-      toasts.error($t('Could not start the chat'), $t(fusionErrorText(error)));
+      toasts.error($t('Could not start the chat'), $t((await import('../fusion/fusionCopy')).fusionErrorText(error)));
     } finally {
       busy = false;
     }
@@ -1467,6 +1468,7 @@
   {/if}
 </div>
 {#if webDialogEntry}
+  {#await loadWebDialogRow() then { default: WebDialogRow }}
   <WebDialogRow
     dialog={webDialog}
     source={webDialogSource}
@@ -1480,6 +1482,7 @@
     onAccept={(offer) => void acceptWebOffer(offer)}
     onRemove={() => (webDialog = undefined)}
   />
+  {/await}
 {/if}
 {#if showPipelineRow}
   <div class="pipeline-row" role="group" aria-label={$t('Start with a pipeline')}>

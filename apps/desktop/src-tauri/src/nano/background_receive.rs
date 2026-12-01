@@ -259,10 +259,10 @@ impl Background {
 /// Resolves when the account publishes a new status. If the account cannot be
 /// observed it never resolves, so the switch alone wakes the listener.
 async fn status_changed<T>(status: &mut Option<watch::Receiver<T>>) {
-    if let Some(receiver) = status.as_mut() {
-        if receiver.changed().await.is_ok() {
-            return;
-        }
+    if let Some(receiver) = status.as_mut()
+        && receiver.changed().await.is_ok()
+    {
+        return;
     }
     *status = None;
     std::future::pending::<()>().await;

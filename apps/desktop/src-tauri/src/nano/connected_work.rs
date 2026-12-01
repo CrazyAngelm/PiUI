@@ -179,7 +179,8 @@ pub async fn nano_execution_pair_v1(
     let mut pairing = ExecutionPairingRelay::new(relay, &mut stream, |_| {});
     let run = pairing.pair_controller(store, identity, target, &prompts, cancelled);
     tokio::pin!(run);
-    let result = loop {
+
+    loop {
         tokio::select! {
             result = &mut run => break result.map(|_| ()).map_err(|_| ConnectedWorkError::Unavailable),
             Some(prompt) = messages.recv() => {
@@ -200,8 +201,7 @@ pub async fn nano_execution_pair_v1(
                 }
             }
         }
-    };
-    result
+    }
 }
 
 #[tauri::command]

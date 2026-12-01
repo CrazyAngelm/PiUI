@@ -202,7 +202,8 @@ impl Store {
         if read_plain(&folder.join(STATE))?.is_some() {
             return Err(SendError::Frozen(DAMAGED));
         }
-        for name in [ARCHIVE] {
+        {
+            let name = ARCHIVE;
             let path = folder.join(name);
             if fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_file() && !is_link(&meta)) {
                 let _ = fs::remove_file(path);

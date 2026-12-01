@@ -946,7 +946,7 @@ impl FusionBroker {
         lead_session_id: &str,
         workspace_id: &str,
         pair: FusionPair,
-    ) -> Result<(), ()> {
+    ) -> Result<(), FusionError> {
         let document = FusionDocument {
             protocol: FUSION_PROTOCOL,
             lead_session_id: lead_session_id.to_owned(),
@@ -965,7 +965,10 @@ impl FusionBroker {
             paused: false,
             transferred: None,
         };
-        self.inner.store.save(&document).map_err(|_| ())?;
+        self.inner
+            .store
+            .save(&document)
+            .map_err(|_| FusionError::io())?;
         self.install(document);
         Ok(())
     }
