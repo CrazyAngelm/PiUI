@@ -126,6 +126,48 @@ impl OwnedSecretEntry for Lease<'_> {
     }
 }
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+impl Lease<'_> {
+    fn entry(&self) -> Result<keyring::Entry, StoreError> {
+        keyring::Entry::new(SERVICE, self.name).map_err(|_| StoreError)
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+impl OwnedSecretEntry for Lease<'_> {
+    fn load(&self) -> Result<Option<SecretBytes>, StoreError> {
+        match self.entry()?.get_secret() {
+            Ok(key) => Ok(Some(SecretBytes::new(key))),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(_) => Err(StoreError),
+        }
+    }
+
+    fn save(&mut self, secret: &[u8]) -> Result<(), StoreError> {
+        self.entry()?.set_secret(secret).map_err(|_| StoreError)
+    }
+
+    fn delete(&mut self) -> Result<(), StoreError> {
+        match self.entry()?.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(_) => Err(StoreError),
+        }
+    }
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+impl OwnedSecretEntry for Lease<'_> {
+    fn load(&self) -> Result<Option<SecretBytes>, StoreError> {
+        Err(StoreError)
+    }
+    fn save(&mut self, _secret: &[u8]) -> Result<(), StoreError> {
+        Err(StoreError)
+    }
+    fn delete(&mut self) -> Result<(), StoreError> {
+        Err(StoreError)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -190,47 +232,5 @@ mod tests {
         std::os::unix::fs::symlink(&absent, &lock).expect("fixture link");
         assert!(open_lock(&lock).is_err());
         assert!(!absent.exists());
-    }
-}
-
-#[cfg(any(target_os = "linux", target_os = "macos"))]
-impl Lease<'_> {
-    fn entry(&self) -> Result<keyring::Entry, StoreError> {
-        keyring::Entry::new(SERVICE, self.name).map_err(|_| StoreError)
-    }
-}
-
-#[cfg(any(target_os = "linux", target_os = "macos"))]
-impl OwnedSecretEntry for Lease<'_> {
-    fn load(&self) -> Result<Option<SecretBytes>, StoreError> {
-        match self.entry()?.get_secret() {
-            Ok(key) => Ok(Some(SecretBytes::new(key))),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(_) => Err(StoreError),
-        }
-    }
-
-    fn save(&mut self, secret: &[u8]) -> Result<(), StoreError> {
-        self.entry()?.set_secret(secret).map_err(|_| StoreError)
-    }
-
-    fn delete(&mut self) -> Result<(), StoreError> {
-        match self.entry()?.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(_) => Err(StoreError),
-        }
-    }
-}
-
-#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
-impl OwnedSecretEntry for Lease<'_> {
-    fn load(&self) -> Result<Option<SecretBytes>, StoreError> {
-        Err(StoreError)
-    }
-    fn save(&mut self, _secret: &[u8]) -> Result<(), StoreError> {
-        Err(StoreError)
-    }
-    fn delete(&mut self) -> Result<(), StoreError> {
-        Err(StoreError)
     }
 }
