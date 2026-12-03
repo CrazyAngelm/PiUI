@@ -7,6 +7,7 @@ import '../../../../apps/desktop/src/styles/tokens.css';
 import '../../../../apps/desktop/src/styles/app.css';
 import '../../../../apps/desktop/src/styles/motion.css';
 import './remote.css';
+import './remotePhone.css';
 import RemoteGate from './RemoteGate.svelte';
 import { RemoteConnection, shellMatches, type ClosedReason, type ConnectionState } from './connection';
 import { installEscapeChord } from './escapeChord';
@@ -27,11 +28,16 @@ import { installRemoteConnection } from './transport';
 /** The host page owns appearance: nothing the remote preferences say may change it. */
 function holdTheme(theme: GateTheme): void {
   const root = document.documentElement;
+  const frame = window.frameElement;
   const apply = (): void => {
-    if (root.dataset.theme !== theme) root.dataset.theme = theme;
+    const hostTheme = frame?.getAttribute('data-nano-theme');
+    const current = hostTheme === 'light' || hostTheme === 'dark' || hostTheme === 'system' ? hostTheme : theme;
+    if (root.dataset.theme !== current) root.dataset.theme = current;
   };
   apply();
-  new MutationObserver(apply).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+  const changes = new MutationObserver(apply);
+  changes.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+  if (frame) changes.observe(frame, { attributes: true, attributeFilter: ['data-nano-theme'] });
 }
 
 function sessionStorageOrUndefined(): Storage | undefined {
@@ -57,6 +63,7 @@ async function main(target: HTMLElement): Promise<void> {
   let gate: ReturnType<typeof mount> | undefined;
   let shell: ReturnType<typeof mount> | undefined;
   const showGate = (): void => {
+    window.frameElement?.removeAttribute('data-nano-connected');
     gate ??= mount(RemoteGate, { target, props: { onReconnect: () => location.reload() } });
   };
   const hideGate = async (): Promise<void> => {
@@ -177,6 +184,7 @@ async function main(target: HTMLElement): Promise<void> {
       attempts.reset();
       mountShell = () => mount(AppShell, { target });
       shell = mountShell();
+      window.frameElement?.setAttribute('data-nano-connected', '');
     } catch {
       // The shell chunk did not load: treat it like a lost connection.
       lostShell();

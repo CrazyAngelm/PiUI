@@ -11,6 +11,7 @@
   import type { RuntimeSettings } from '../../../../../contracts/workspace-settings-v16';
   import type { WorkspaceModel, WorkspaceSession } from '../../../../../contracts/workspace-v15';
   import { Spinner } from '../../lib/ui';
+  import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import ModelPicker, { type ModelOption } from '../shell/ModelPicker.svelte';
   import { nanoAccount } from '../nano/nanoAccount.svelte';
   import { errorMessage } from '../workspaceStore.svelte';
@@ -18,10 +19,11 @@
   interface Props {
     session: WorkspaceSession;
     disabled?: boolean;
+    compact?: boolean;
     safeMode?: boolean;
     onchange?: () => void;
   }
-  let { session, disabled = false, safeMode = false, onchange = () => {} }: Props = $props();
+  let { session, disabled = false, compact = false, safeMode = false, onchange = () => {} }: Props = $props();
 
   let open = $state(false);
   let busy = $state(false);
@@ -145,12 +147,16 @@
   onFast={(value) => void apply(current?.model, { serviceTier: value ? 'fast' : 'standard' })}
 >
   {#snippet trigger(props)}
-    <button type="button" class="chip" {...props} {disabled} title={disabled ? $t('Available while the agent is idle') : undefined}>
+    <button type="button" class="chip" class:phone-settings-toggle={compact} {...props} {disabled} aria-label={compact ? $t('Model: {0}', [model?.name ?? $t('Default model')]) : undefined} title={disabled ? $t('Available while the agent is idle') : undefined}>
+      {#if compact}
+        <SlidersHorizontal size={20} />
+      {:else}
       {#if busy}<Spinner size={12} />{:else}<Brain size={14} />{/if}
       <span>{model?.name ?? $t('Default model')}</span>
       {#if current?.thinkingLevel}<span class="chip__sub">{reasoningLabel(current.thinkingLevel, $t)}</span>{/if}
       {#if current?.serviceTier === 'fast'}<Zap size={12} />{/if}
       <ChevronDown size={12} />
+      {/if}
     </button>
   {/snippet}
 </ModelPicker>

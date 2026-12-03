@@ -48,6 +48,7 @@
     /** Selected model key; '' is the harness default when `defaultOption` is set. */
     value: string;
     open?: boolean;
+    inline?: boolean;
     /** Offer "use the harness model" as the first row. */
     defaultOption?: boolean;
     loading?: boolean;
@@ -78,6 +79,7 @@
     favoritesScope = undefined,
     value,
     open = $bindable(false),
+    inline = false,
     defaultOption = false,
     loading = false,
     error = '',
@@ -120,7 +122,7 @@
     { value: 'all', label: $t('All models') },
   ]);
   $effect(() => {
-    if (!open) return;
+    if (!open && !inline) return;
     untrack(() => {
       kept = [];
       search = '';
@@ -129,7 +131,7 @@
   });
   // The catalog can arrive after the popover opened: until the user picks a tab, follow it.
   $effect(() => {
-    if (!open || tabTouched) return;
+    if ((!open && !inline) || tabTouched) return;
     tab = defaultTab(models, untrack(() => favoriteKeys));
   });
 
@@ -216,142 +218,150 @@
   }
 </script>
 
-<Popover.Root bind:open>
-  <Popover.Trigger>
-    {#snippet child({ props })}
-      {@render trigger(props)}
-    {/snippet}
-  </Popover.Trigger>
-  <Popover.Portal>
-    <Popover.Content class="piui-models" {align} {side} sideOffset={6} collisionPadding={8} style="width: {width}px">
-      <span class="piui-models__streak" aria-hidden="true"></span>
-      <Command.Root label={$t('Model')} loop onkeydown={listKey}>
-        <div class="piui-models__search">
-          <Search size={14} />
-          <Command.Input class="piui-models__input" placeholder={$t('Search models')} aria-label={$t('Search models')} bind:value={search} bind:ref={searchInput} />
-          {#if loading}<Spinner size={12} />{/if}
-        </div>
-        <div class="piui-models__tabs">
-          <Segmented size="sm" label={$t('Models shown')} value={shownTab} options={tabOptions} onValueChange={changeTab} />
-        </div>
-        <Command.List class="piui-models__list">
-          <Command.Viewport>
-            <Command.Empty class="piui-models__empty">
-              {error ? $t('Could not load models') : loading ? $t('Loading models…') : shownTab === 'favorites' ? $t('No favorites yet') : $t('No models found')}
-            </Command.Empty>
-            {#if shownTab === 'favorites' && defaultOption && listed.length === 0 && !loading && !error}
-              <div class="piui-models__empty">{$t('No favorites yet')}</div>
-            {/if}
-            {#if defaultOption}
-              <Command.Item
-                class="piui-models__item"
-                value={'\u0000default'}
-                keywords={[$t('Harness default')]}
-                data-current={value === '' ? '' : undefined}
-                onSelect={() => choose('', undefined)}
-              >
-                <span class="piui-models__mark" aria-hidden="true"><Sparkles size={13} /></span>
-                <span class="piui-models__main">
-                  <span class="piui-models__name">{$t('Harness default')}</span>
-                  <span class="piui-models__id piui-models__id--plain">{$t('Use the model configured in the harness')}</span>
-                </span>
-              </Command.Item>
-            {/if}
-            {#each groups as [group, items] (group)}
-              {@const title = heading(group)}
-              <Command.Group>
-                {#if title}<Command.GroupHeading class="piui-models__heading"><span>{title}</span></Command.GroupHeading>{/if}
-                <Command.GroupItems>
-                  {#each items as model (model.key)}
-                    {@const fav = favoriteSet.has(favoriteKey(model))}
-                    <Command.Item
-                      class="piui-models__item"
-                      value={`${group}\u0000${model.key}`}
-                      keywords={[model.name, model.id]}
-                      data-current={model.key === value ? '' : undefined}
-                      data-fav={favoriteKey(model)}
-                      aria-keyshortcuts="Shift+Enter"
-                      onSelect={() => choose(model.key, model)}
-                    >
-                      <span class="piui-models__mark" aria-hidden="true"></span>
-                      <span class="piui-models__main">
-                        <span class="piui-models__name">{model.name}</span>
-                        <span class="piui-models__id">{model.id}</span>
-                      </span>
-                      <span class="piui-models__caps">
-                        {#if model.reasoning}
-                          <span class="piui-models__cap" title={$t('Supports reasoning levels')}>
-                            <Brain size={12} aria-label={$t('reasoning')} />
-                          </span>
-                        {/if}
-                        {#if model.fast}
-                          <span class="piui-models__cap piui-models__cap--fast" title={$t('Supports fast mode')}>
-                            <Zap size={12} aria-label={$t('fast')} />
-                          </span>
-                        {/if}
-                      </span>
-                      {#if fav}<span class="visually-hidden">, {$t('favorite')}</span>{/if}
-                      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (Presentational inside an option, which cannot hold a button; the keyboard path is Shift+Enter on the row.) -->
-                      <span
-                        class="piui-models__fav"
-                        class:piui-models__fav--on={fav}
-                        aria-hidden="true"
-                        title={fav ? $t('Remove from favorites (Shift+Enter)') : $t('Add to favorites (Shift+Enter)')}
-                        onmousedown={(event) => event.preventDefault()}
-                        onclick={(event) => {
-                          event.stopPropagation();
-                          toggleFavorite(model);
-                        }}
-                      >
-                        <Heart size={14} fill={fav ? 'currentColor' : 'none'} />
-                      </span>
-                    </Command.Item>
-                  {/each}
-                </Command.GroupItems>
-              </Command.Group>
-            {/each}
-            {#if signInRow}
-              <Command.Item class="piui-models__item" value={'\u0000nano-sign-in'} keywords={[$t('Sign in to use Nano'), 'nano', 'account']} onSelect={openAccount}>
-                <span class="piui-models__mark" aria-hidden="true"><LogIn size={13} /></span>
-                <span class="piui-models__main">
-                  <span class="piui-models__name">{$t('Sign in to use Nano')}</span>
-                </span>
-              </Command.Item>
-            {/if}
-            {#each lockedModes as mode (mode.id)}
-              <Command.Item class="piui-models__item" value={`nano-locked\u0000${mode.id}`} keywords={[mode.name, mode.id]} disabled>
-                <span class="piui-models__mark" aria-hidden="true"><Lock size={12} /></span>
-                <span class="piui-models__main">
-                  <span class="piui-models__name">{mode.name}</span>
-                  <span class="piui-models__id piui-models__id--plain">{$t(lockCopy(mode) ?? 'Disabled')}</span>
-                </span>
-              </Command.Item>
-            {/each}
-          </Command.Viewport>
-        </Command.List>
-      </Command.Root>
-
-      <div class="piui-models__tune">
-        {#await loadReasoning() then { default: ReasoningControl }}
-          <ReasoningControl {levels} {level} {levelDefault} {fastAvailable} {fast} {busy} {onLevel} {onFast} />
-        {/await}
-        {#if usesChatGpt && !remoteMode}
-          <div class="piui-models__row">
-            <span class="piui-models__label">{$t('Using ChatGPT plan')}</span>
-            <button type="button" class="manage-usage" onclick={async () => {
-              manageUsageError = false;
-              try { await nanoChatGpt({ type: 'manage-usage' }); } catch { manageUsageError = true; }
-            }}>{$t('Manage usage')}</button>
-          </div>
-          {#if manageUsageError}<p class="piui-models__error" role="alert">{$t('Could not open ChatGPT in your browser.')}</p>{/if}
-        {:else if !tuning}
-          <p class="piui-models__hint">{hint || $t('This model has no reasoning options.')}</p>
+{#snippet modelList()}
+  <span class="piui-models__streak" aria-hidden="true"></span>
+  <Command.Root label={$t('Model')} loop onkeydown={listKey}>
+    <div class="piui-models__search">
+      <Search size={14} />
+      <Command.Input class="piui-models__input" placeholder={$t('Search models')} aria-label={$t('Search models')} bind:value={search} bind:ref={searchInput} />
+      {#if loading}<Spinner size={12} />{/if}
+    </div>
+    <div class="piui-models__tabs">
+      <Segmented size="sm" label={$t('Models shown')} value={shownTab} options={tabOptions} onValueChange={changeTab} />
+    </div>
+    <Command.List class="piui-models__list">
+      <Command.Viewport>
+        <Command.Empty class="piui-models__empty">
+          {error ? $t('Could not load models') : loading ? $t('Loading models…') : shownTab === 'favorites' ? $t('No favorites yet') : $t('No models found')}
+        </Command.Empty>
+        {#if shownTab === 'favorites' && defaultOption && listed.length === 0 && !loading && !error}
+          <div class="piui-models__empty">{$t('No favorites yet')}</div>
         {/if}
-        {#if error}<p class="piui-models__error" role="alert">{error}</p>{/if}
+        {#if defaultOption}
+          <Command.Item
+            class="piui-models__item"
+            value={'\u0000default'}
+            keywords={[$t('Harness default')]}
+            data-current={value === '' ? '' : undefined}
+            onSelect={() => choose('', undefined)}
+          >
+            <span class="piui-models__mark" aria-hidden="true"><Sparkles size={13} /></span>
+            <span class="piui-models__main">
+              <span class="piui-models__name">{$t('Harness default')}</span>
+              <span class="piui-models__id piui-models__id--plain">{$t('Use the model configured in the harness')}</span>
+            </span>
+          </Command.Item>
+        {/if}
+        {#each groups as [group, items] (group)}
+          {@const title = heading(group)}
+          <Command.Group>
+            {#if title}<Command.GroupHeading class="piui-models__heading"><span>{title}</span></Command.GroupHeading>{/if}
+            <Command.GroupItems>
+              {#each items as model (model.key)}
+                {@const fav = favoriteSet.has(favoriteKey(model))}
+                <Command.Item
+                  class="piui-models__item"
+                  value={`${group}\u0000${model.key}`}
+                  keywords={[model.name, model.id]}
+                  data-current={model.key === value ? '' : undefined}
+                  data-fav={favoriteKey(model)}
+                  aria-keyshortcuts="Shift+Enter"
+                  onSelect={() => choose(model.key, model)}
+                >
+                  <span class="piui-models__mark" aria-hidden="true"></span>
+                  <span class="piui-models__main">
+                    <span class="piui-models__name">{model.name}</span>
+                    <span class="piui-models__id">{model.id}</span>
+                  </span>
+                  <span class="piui-models__caps">
+                    {#if model.reasoning}
+                      <span class="piui-models__cap" title={$t('Supports reasoning levels')}>
+                        <Brain size={12} aria-label={$t('reasoning')} />
+                      </span>
+                    {/if}
+                    {#if model.fast}
+                      <span class="piui-models__cap piui-models__cap--fast" title={$t('Supports fast mode')}>
+                        <Zap size={12} aria-label={$t('fast')} />
+                      </span>
+                    {/if}
+                  </span>
+                  {#if fav}<span class="visually-hidden">, {$t('favorite')}</span>{/if}
+                  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (Presentational inside an option, which cannot hold a button; the keyboard path is Shift+Enter on the row.) -->
+                  <span
+                    class="piui-models__fav"
+                    class:piui-models__fav--on={fav}
+                    aria-hidden="true"
+                    title={fav ? $t('Remove from favorites (Shift+Enter)') : $t('Add to favorites (Shift+Enter)')}
+                    onmousedown={(event) => event.preventDefault()}
+                    onclick={(event) => {
+                      event.stopPropagation();
+                      toggleFavorite(model);
+                    }}
+                  >
+                    <Heart size={14} fill={fav ? 'currentColor' : 'none'} />
+                  </span>
+                </Command.Item>
+              {/each}
+            </Command.GroupItems>
+          </Command.Group>
+        {/each}
+        {#if signInRow}
+          <Command.Item class="piui-models__item" value={'\u0000nano-sign-in'} keywords={[$t('Sign in to use Nano'), 'nano', 'account']} onSelect={openAccount}>
+            <span class="piui-models__mark" aria-hidden="true"><LogIn size={13} /></span>
+            <span class="piui-models__main">
+              <span class="piui-models__name">{$t('Sign in to use Nano')}</span>
+            </span>
+          </Command.Item>
+        {/if}
+        {#each lockedModes as mode (mode.id)}
+          <Command.Item class="piui-models__item" value={`nano-locked\u0000${mode.id}`} keywords={[mode.name, mode.id]} disabled>
+            <span class="piui-models__mark" aria-hidden="true"><Lock size={12} /></span>
+            <span class="piui-models__main">
+              <span class="piui-models__name">{mode.name}</span>
+              <span class="piui-models__id piui-models__id--plain">{$t(lockCopy(mode) ?? 'Disabled')}</span>
+            </span>
+          </Command.Item>
+        {/each}
+      </Command.Viewport>
+    </Command.List>
+  </Command.Root>
+
+  <div class="piui-models__tune">
+    {#await loadReasoning() then { default: ReasoningControl }}
+      <ReasoningControl {levels} {level} {levelDefault} {fastAvailable} {fast} {busy} {onLevel} {onFast} />
+    {/await}
+    {#if usesChatGpt && !remoteMode}
+      <div class="piui-models__row">
+        <span class="piui-models__label">{$t('Using ChatGPT plan')}</span>
+        <button type="button" class="manage-usage" onclick={async () => {
+          manageUsageError = false;
+          try { await nanoChatGpt({ type: 'manage-usage' }); } catch { manageUsageError = true; }
+        }}>{$t('Manage usage')}</button>
       </div>
-    </Popover.Content>
-  </Popover.Portal>
-</Popover.Root>
+      {#if manageUsageError}<p class="piui-models__error" role="alert">{$t('Could not open ChatGPT in your browser.')}</p>{/if}
+    {:else if !tuning}
+      <p class="piui-models__hint">{hint || $t('This model has no reasoning options.')}</p>
+    {/if}
+    {#if error}<p class="piui-models__error" role="alert">{error}</p>{/if}
+  </div>
+{/snippet}
+
+{#if inline}
+  <div class="piui-models piui-models--inline">{@render modelList()}</div>
+{:else}
+  <Popover.Root bind:open>
+    <Popover.Trigger>
+      {#snippet child({ props })}
+        {@render trigger(props)}
+      {/snippet}
+    </Popover.Trigger>
+    <Popover.Portal>
+      <Popover.Content class="piui-models" {align} {side} sideOffset={6} collisionPadding={8} style="width: {width}px">
+        {@render modelList()}
+      </Popover.Content>
+    </Popover.Portal>
+  </Popover.Root>
+{/if}
 
 <style>
   .manage-usage { color: var(--piui-text-muted); background: transparent; border: 0; text-decoration: underline; }

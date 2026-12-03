@@ -7,6 +7,13 @@
   import RemoteAccessDetails from '../nano/RemoteAccessDetails.svelte';
   import { remoteMode, remoteChatOnly } from '../nano/remoteMode';
 
+  import { remotePhone } from '../nano/remotePhone.svelte';
+  import { harnessMeta } from '../harnessMeta';
+  import Asterisk from '@lucide/svelte/icons/asterisk';
+
+  let composer = $state<NewChatComposer>();
+  const phoneHarness = $derived(composer?.currentHarness());
+
   interface Props {
     onTrust: (workspace: WorkspaceSummary) => void;
   }
@@ -18,14 +25,24 @@
   const noHarness = $derived(!store.catalogLoading && !store.catalog.harnesses.some((item) => item.status === 'available'));
 </script>
 
-<section class="home" class:home--remote={remoteMode} aria-labelledby="home-title">
+<section class="home" class:home--remote={remoteMode} class:home--phone={remotePhone?.current} aria-labelledby="home-title">
   <div class="home__inner">
     <div class="hero">
-      <h1 id="home-title">{$t('What should we work on?')}</h1>
+      {#if remotePhone?.current}
+        <span class="device-link" aria-hidden="true"></span>
+        <h1 id="home-title">{$t('New chat')}<span class="cursor" aria-hidden="true"></span></h1>
+        {#if phoneHarness}
+          <button type="button" class="hero__agent" aria-label={$t('Who answers') + ': ' + harnessMeta(phoneHarness).label} onclick={() => composer?.openAgentSettings()}>
+            <Asterisk size={16} />{harnessMeta(phoneHarness).label}
+          </button>
+        {/if}
+      {:else}
+        <h1 id="home-title">{$t('What should we work on?')}</h1>
+      {/if}
       {#if remoteChatOnly()}
         <p class="hero__hint">{$t('This computer shares chats. Update Nano Desktop on it to open pipelines and runs here.')}</p>
       {/if}
-      {#if remoteMode}
+      {#if remoteMode && !remotePhone?.current}
         <button type="button" class="link" onclick={() => (accessOpen = true)}>{$t('Remote access details')}</button>
         <RemoteAccessDetails bind:open={accessOpen} />
       {/if}
@@ -45,7 +62,7 @@
     {/if}
     <!-- A handoff replaces the draft: the composer remounts to read it. -->
     {#key newChatPlacement.epoch}
-      <NewChatComposer {onTrust} />
+      <NewChatComposer bind:this={composer} {onTrust} />
     {/key}
   </div>
 </section>
@@ -64,9 +81,6 @@
   /* A short window has no room to spare: the menu then shrinks or opens below the composer. */
   @media (max-height: 520px) {
     .home__inner { padding-top: clamp(24px, 14vh, 140px); }
-  }
-  @media (max-width: 640px) {
-    .home--remote .home__inner { width: calc(100% - 24px); padding-block: clamp(24px, 9dvh, 72px) var(--piui-space-6); }
   }
   .hero {
     display: grid;

@@ -1,8 +1,13 @@
 import { CHAT_LINK_MAX_BYTES, CHAT_LINK_ROUTE, type ChatOpenLinkRequestV1, type ChatOpenLinkResultV1 } from '../../../../contracts/chat-link-v1';
+import { SITE_BROWSER_OPEN_LINK, type SiteBrowserOpenLinkRequestV1, type SiteBrowserOpenLinkResultV1 } from '../../../../contracts/site-browser-v1';
 import { hostInvoke } from './transport';
 
 export type * from '../../../../contracts/chat-link-v1';
 export { CHAT_LINK_MAX_BYTES, CHAT_LINK_ROUTE } from '../../../../contracts/chat-link-v1';
+
+export function openSiteBrowserLink(request: SiteBrowserOpenLinkRequestV1): Promise<SiteBrowserOpenLinkResultV1> {
+  return hostInvoke(SITE_BROWSER_OPEN_LINK, { request });
+}
 
 /**
  * Client of chat links v1 (ADR-075). The host re-validates the address and asks the person in a

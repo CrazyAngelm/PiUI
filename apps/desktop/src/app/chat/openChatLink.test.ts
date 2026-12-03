@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { embedded, external } = vi.hoisted(() => ({ embedded: vi.fn(), external: vi.fn() }));
-vi.mock('../../host-api/siteBrowserClient', () => ({ openSiteBrowserLink: embedded }));
 vi.mock('../../host-api/chatLinkClient', async (original) => ({
   ...await original<typeof import('../../host-api/chatLinkClient')>(),
   openChatLink: external,
+  openSiteBrowserLink: embedded,
 }));
 import { setLanguage } from '../../features/locale/language';
 import { openLinkInHost } from './openChatLink';

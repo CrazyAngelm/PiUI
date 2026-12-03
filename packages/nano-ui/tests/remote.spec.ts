@@ -297,19 +297,72 @@ test('the same browser key is offered on every connection', async ({ page }) => 
   expect(two.code).not.toBe(one.code);
 });
 
-test('the gate and the shell fit a phone', async ({ page }) => {
+test('the paired phone fits both themes and keeps the draft when changing mobile sections', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 320, height: 640 });
+  const hostUrl = lab.url + '/mobile-device-host';
+  await page.route(hostUrl, route => route.fulfill({ contentType: 'text/html',
+    body: '<meta name="viewport" content="width=device-width,initial-scale=1"><iframe title="Device" style="position:fixed;inset:0;border:0;width:100%;height:100%"></iframe>' }));
+  await page.goto(hostUrl);
+  const host = page.locator('iframe');
+  const shell = page.frameLocator('iframe');
   const next = lab.nextViewer();
-  await page.goto(lab.launch('dark', 'ru'));
+  await host.evaluate((element, url) => { (element as HTMLIFrameElement).src = url; }, lab.launch('dark', 'ru'));
   const viewer = await next;
-  await expect(page.getByRole('status')).toContainText('Подтвердите подключение на компьютере');
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-
-  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(shell.getByRole('status')).toContainText('Подтвердите подключение на компьютере');
+  const fits = () => shell.locator('html').evaluate(el => el.scrollWidth <= el.clientWidth);
+  expect(await fits()).toBe(true);
   viewer.approve();
-  await page.locator('.narrow-bar').getByRole('button').first().click();
-  await expect(page.getByText(CHAT, { exact: true }).first()).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await expect(host).toHaveAttribute('data-nano-connected', '');
+  const proofs = lab.proofs;
+  const dock = shell.locator('.remote-dock');
+  const tab = (id: string) => dock.locator('[data-remote-tab="' + id + '"]');
+  const drawer = shell.locator('#remote-session-drawer');
+  const draft = shell.getByRole('textbox', { name: 'Сообщение', exact: true });
+  await expect(dock.locator('button')).toHaveCount(6);
+  await tab('sessions').click();
+  await drawer.getByRole('button', { name: 'Новый чат', exact: true }).click();
+  const colors: string[] = [];
+  for (const theme of ['dark', 'light']) {
+    await host.evaluate((frame, value) => frame.setAttribute('data-nano-theme', value), theme);
+    await expect(shell.locator('html')).toHaveAttribute('data-theme', theme);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(draft).toBeVisible();
+    await expect(draft).toHaveCSS('font-size', '16px');
+    await expect(shell.locator('.phone-composer [data-nano-composer="bar"]')).toHaveCSS('display', 'contents');
+    colors.push(await dock.evaluate(el => getComputedStyle(el).backgroundColor));
+    await testInfo.attach('phone-home-' + theme, { body: await page.screenshot({ animations: 'disabled' }), contentType: 'image/png' });
+    await tab('sessions').click();
+    const bounds = await drawer.boundingBox();
+    expect(bounds?.width).toBeCloseTo(260, 0);
+    await expect.poll(async () => (await drawer.boundingBox())?.x).toBe(0);
+    await expect(drawer.getByRole('button', { name: CHAT, exact: true })).toBeVisible();
+    await testInfo.attach('phone-sessions-' + theme, { body: await page.screenshot({ animations: 'disabled' }), contentType: 'image/png' });
+    await page.mouse.click(370, 300);
+    await expect(drawer).toBeHidden();
+    await tab('sessions').click();
+    await tab('sessions').click();
+    await expect(drawer).toBeHidden();
+    await draft.fill('Черновик с телефона');
+    await tab('sessions').click();
+    await tab('inbox').click();
+    await expect(drawer).toBeHidden();
+    await tab('home').click();
+    await expect(draft).toHaveValue('Черновик с телефона');
+    await shell.locator('button.phone-settings-toggle').click();
+    const settings = shell.locator('#new-chat-settings');
+    for (const label of ['Агент','Модель','Проект']) {
+      await settings.getByRole('button', { name: label, exact: true }).click();
+      await expect(settings.getByRole('button', { name: label, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    }
+    await shell.locator('button.phone-settings-toggle').click();
+    await draft.fill('');
+    await page.setViewportSize({ width: 320, height: 640 });
+    expect(await fits()).toBe(true);
+  }
+  expect(colors[0]).not.toBe(colors[1]);
+  expect(lab.proofs).toBe(proofs);
+  viewer.bye('kicked');
+  await expect(host).not.toHaveAttribute('data-nano-connected', '');
 });
 
 test('drafts and the open chat belong to one device: A, then B, then A again', async ({ page }) => {
@@ -364,7 +417,8 @@ test('a touch-only phone opens project actions, board cards, teammates and sched
   await page.goto(lab.launch('light', 'ru'));
   const viewer = await next;
   expect(await page.evaluate(() => matchMedia('(hover: none)').matches && navigator.maxTouchPoints > 0)).toBe(true);
-  await tap(page.getByRole('button', { name: 'Открыть навигацию' }));
+  await tap(page.locator('[data-remote-tab="more"]'));
+  await tap(page.locator('.remote-more').getByRole('button', { name: 'Проекты', exact: true }));
   const project = page.locator('.project__row').filter({ has: page.getByTitle('video-studio', { exact: true }) });
   await expect(project.locator('.project__actions')).toHaveCSS('opacity', '1');
   await tap(project.getByRole('button', { name: 'Параметры: video-studio', exact: true }));
@@ -391,7 +445,8 @@ test('a touch-only phone opens project actions, board cards, teammates and sched
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await testInfo.attach('phone-team', { body: await page.screenshot({ animations: 'disabled' }), contentType: 'image/png' });
 
-  await tap(page.getByRole('button', { name: 'Автоматизации', exact: true }).first());
+  await tap(page.locator('[data-remote-tab="more"]'));
+  await tap(page.locator('.remote-more').getByRole('button', { name: 'Автоматизации', exact: true }));
   const schedules = page.locator('.automations');
   await expect(schedules.getByText('Weekly trailer refresh')).toBeVisible();
   await expect(schedules.getByRole('switch')).toHaveCount(0);

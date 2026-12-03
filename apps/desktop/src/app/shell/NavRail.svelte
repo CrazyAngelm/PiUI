@@ -1,4 +1,10 @@
 <script lang="ts">
+  import MessageSquare from '@lucide/svelte/icons/message-square';
+  import PanelLeft from '@lucide/svelte/icons/panel-left';
+  import Folder from '@lucide/svelte/icons/folder';
+  import Info from '@lucide/svelte/icons/info';
+  import X from '@lucide/svelte/icons/x';
+  import { remotePhone } from '../nano/remotePhone.svelte';
   import SquarePen from '@lucide/svelte/icons/square-pen';
   import Search from '@lucide/svelte/icons/search';
   import InboxIcon from '@lucide/svelte/icons/inbox';
@@ -19,12 +25,15 @@
 
   interface Props {
     onSearch: () => void;
+    phonePanel?: 'sessions' | 'projects' | 'more';
+    onPanel?: (panel: 'sessions' | 'projects' | 'more') => void;
+    paletteOpen: boolean;
     onNavigate?: () => void;
     /** The sidebar is hidden: the first control brings it back. */
     sidebarHidden?: boolean;
     onShowSidebar?: () => void;
   }
-  let { onSearch, onNavigate = () => {}, sidebarHidden = false, onShowSidebar = undefined }: Props = $props();
+  let { onSearch, phonePanel, onPanel = () => {}, paletteOpen, onNavigate = () => {}, sidebarHidden = false, onShowSidebar = undefined }: Props = $props();
   const store = useWorkspace();
   const siteBrowserAvailable = !hostRemote && typeof navigator !== 'undefined'
     && (!desktopAvailable || /^(Win|Linux)/.test(navigator.platform));
@@ -37,6 +46,18 @@
   let locationAttempt = $state(0);
   const current = $derived(railCurrent(store.route));
   const inboxCount = $derived(store.inboxApprovals.length);
+  let lastChatId = $state('');
+  $effect(() => {
+    if (!remoteMode) return;
+    if (store.route.name === 'chat') lastChatId = store.route.sessionId;
+    else if (store.route.name === 'home') lastChatId = '';
+  });
+  function resumeChat(): void {
+    onNavigate();
+    if (store.route.name === 'chat' || store.route.name === 'home') return;
+    if (lastChatId && store.catalog.sessions.some(s => s.id === lastChatId)) void store.openSession(lastChatId);
+    else store.goHome();
+  }
   const running = $derived(store.runningSessions.some((session) => session.runId));
   /** Session history of the current project, else the first available folder (same rule as the palette). */
   const historyWorkspaceId = $derived(store.selectedWorkspaceId || (store.catalog.workspaces.find((item) => !item.missing)?.id ?? ''));
@@ -84,11 +105,24 @@
     return true;
   }));
 
+  const phoneItems = $derived(items.filter(item => item.id !== 'runs' && item.id !== 'automations'));
+  const phoneCurrent = $derived(phonePanel === 'sessions' ? 'sessions'
+    : phonePanel || accessOpen ? 'more' : paletteOpen ? 'search'
+    : store.route.name === 'home' || store.route.name === 'chat' ? 'home'
+    : store.route.name === 'inbox' ? 'inbox'
+    : store.route.name === 'pipelines' && store.route.section === 'systems' ? 'pipelines' : 'more');
+
   const more = $derived.by<MenuEntry[]>(() => {
     const entries: MenuEntry[] = (['agents', 'teams', 'pipelines'] as const).filter(pipelineSectionAvailable).map((section) => ({
       label: $t({ agents: 'Agents', teams: 'Teams', pipelines: 'Step lists' }[section]),
       onSelect: () => go(() => store.navigate({ name: 'pipelines', section })),
     }));
+    if (remotePhone?.current) {
+      entries.unshift(
+        { label: $t('Projects'), icon: Folder, onSelect: () => onPanel('projects') },
+        ...items.filter(item => item.id === 'runs' || item.id === 'automations').map(item => ({ label: item.label, icon: item.icon, onSelect: item.run })),
+      );
+    }
     const workspaceId = historyWorkspaceId;
     if (workspaceId) {
       if (entries.length) entries.push({ type: 'separator' });
@@ -96,13 +130,46 @@
     }
     if (remoteMode) {
       if (entries.length) entries.push({ type: 'separator' });
-      entries.push({ label: $t('Remote access details'), onSelect: () => (accessOpen = true) });
+      entries.push({ label: $t(remotePhone?.current ? 'About this connection' : 'Remote access details'), icon: Info, onSelect: () => { onNavigate(); accessOpen = true; } });
     }
     return entries;
   });
 </script>
 
-<nav class="rail" class:rail--remote={remoteMode} aria-label={$t('Main navigation')}>
+{#if remotePhone?.current}
+  <nav class="remote-dock" aria-label={$t('Main navigation')} style:--sections={phoneItems.length + 1}>
+    <button type="button" class="dock-button dock-sessions" class:active={phonePanel === 'sessions'}
+      aria-label={$t('Session list')} aria-expanded={phonePanel === 'sessions'} aria-controls={phonePanel === 'sessions' ? 'remote-session-drawer' : undefined}
+      data-remote-tab="sessions" onclick={() => onPanel('sessions')}><PanelLeft size={20} /></button>
+    {#each phoneItems as item (item.id)}
+      <button type="button" class="dock-button" data-remote-tab={item.id} class:active={phoneCurrent === item.id}
+        aria-current={phoneCurrent === item.id ? 'page' : undefined} aria-label={item.id === 'home' ? $t('Chat') : item.label}
+        onclick={item.id === 'home' ? resumeChat : item.id === 'search' ? () => go(onSearch) : item.run}>
+        {#if item.id === 'home'}<MessageSquare size={23} />{:else}<item.icon size={23} />{/if}
+        {#if item.id === 'inbox' && inboxCount > 0}<span class="rail__count" aria-hidden="true">{inboxCount}</span>{/if}
+      </button>
+    {/each}
+    <button type="button" class="dock-button" data-remote-tab="more" class:active={phoneCurrent === 'more'}
+      aria-label={$t('More')} aria-expanded={phonePanel === 'more'} aria-controls={phonePanel === 'more' ? 'remote-more' : undefined}
+      onclick={() => onPanel('more')}><Ellipsis size={23} /></button>
+  </nav>
+  {#if phonePanel === 'more'}
+    <section class="remote-more" id="remote-more" aria-labelledby="remote-more-title">
+      <header><h2 id="remote-more-title" tabindex="-1" data-remote-panel-heading>{$t('More')}</h2>
+        <button type="button" aria-label={$t('Close')} onclick={() => onPanel('more')}><X size={18} /></button>
+      </header>
+      {#each more as entry}
+        {#if entry.type === 'separator'}<hr />
+        {:else if entry.type !== 'label'}
+          <button type="button" disabled={entry.disabled} onclick={entry.onSelect}>
+            {#if entry.icon}<entry.icon size={17} />{/if}{entry.label}
+          </button>
+        {/if}
+      {/each}
+    </section>
+  {/if}
+{:else}
+<nav class="rail" aria-label={$t('Main navigation')}>
   {#if sidebarHidden}
     <span class="rail__cell">
       <IconButton size="lg" label={$t('Show sidebar')} shortcut="Mod+B" tooltipSide="right" onclick={() => onShowSidebar?.()}>
@@ -154,6 +221,7 @@
     </div>
   {/if}
 </nav>
+{/if}
 
 {#if accessOpen}
   {#await import('../nano/RemoteAccessDetails.svelte') then details}
@@ -174,15 +242,6 @@
     scrollbar-width: none;
     background: var(--piui-bg-raised);
     border-right: 1px solid var(--piui-border-subtle);
-  }
-  @media (max-width: 640px) {
-    .rail.rail--remote {
-      grid-column: 1; grid-row: 2; height: auto; flex-direction: row;
-      align-items: center; justify-content: space-evenly; gap: 0;
-      overflow-x: auto; overflow-y: hidden; border-right: 0; border-top: 1px solid var(--piui-border-subtle);
-      padding: var(--piui-space-1) env(safe-area-inset-right) max(var(--piui-space-1), env(safe-area-inset-bottom)) env(safe-area-inset-left);
-    }
-    .rail--remote :global(.icon-btn) { min-width: 40px; min-height: 44px; }
   }
   .rail__cell {
     position: relative;
