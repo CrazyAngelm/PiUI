@@ -122,3 +122,21 @@
     padding: var(--piui-space-6) var(--piui-space-4);
   }
 }
+
+/* The paired phone's palette also reaches menus portalled to the iframe body. */
+@media (max-width: 640px) {
+  body:has(.app--remote) {
+    --piui-bg: light-dark(#f3f4ef, #202321);
+    --piui-bg-raised: light-dark(#fafbf7, #292e28);
+    --piui-surface-1: light-dark(#f0f2e9, #2d332b);
+    --piui-surface-2: light-dark(#e5e9dd, #373d34);
+    --piui-border-subtle: light-dark(#dce1d3, #3b4138);
+    --piui-border: light-dark(#c8d0bd, #515d47);
+    --piui-text: light-dark(#23291f, #f4f3eb);
+    --piui-text-muted: light-dark(#596251, #bdc3b4);
+    --piui-text-faint: light-dark(#637059, #abb39f);
+    --piui-selected: light-dark(#dceac9, #3b492f);
+    --piui-accent-soft: var(--piui-selected);
+    --piui-accent: light-dark(#345b1b, #d7fb75);
+  }
+}

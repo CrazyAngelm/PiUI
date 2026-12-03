@@ -5,6 +5,7 @@ import type { Duplex } from 'node:stream';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer as createViteServer, type ViteDevServer } from 'vite';
+import { svelte } from '@sveltejs/vite-plugin-svelte';
 import {
   NANO_REMOTE_CHANNELS,
   NANO_REMOTE_COMMANDS,
@@ -450,6 +451,7 @@ export class RemoteLab {
     this.labHost ??= (async () => {
       this.vite = await createViteServer({
         configFile: false,
+        plugins: [svelte({ configFile: false })],
         root: join(root, 'apps', 'desktop'),
         logLevel: 'silent',
         appType: 'custom',

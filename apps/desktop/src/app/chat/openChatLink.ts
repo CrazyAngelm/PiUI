@@ -1,7 +1,6 @@
 import { get } from 'svelte/store';
 import { language } from '../../features/locale/language';
-import { isChatLink, openChatLink } from '../../host-api/chatLinkClient';
-import { openSiteBrowserLink } from '../../host-api/siteBrowserClient';
+import { isChatLink, openChatLink, openSiteBrowserLink } from '../../host-api/chatLinkClient';
 
 /** Opens a chat link in the local site browser. The caller offers to copy a refused link. */
 export async function openLinkInHost(url: string): Promise<boolean> {

@@ -9,6 +9,8 @@
   import HomeView from './HomeView.svelte';
   import NavRail from './NavRail.svelte';
   import Sidebar from './Sidebar.svelte';
+  import RemoteSessionList from './RemoteSessionList.svelte';
+  import { remotePhone } from '../nano/remotePhone.svelte';
   import { lazyViews, type LazyView } from './lazyViews.svelte';
   import { EmptyState, Skeleton } from '../../lib/ui';
   import { provideWorkspace } from './context';
@@ -38,6 +40,23 @@
   });
   let paletteOpen = $state(false);
   let drawerOpen = $state(false);
+  let phonePanel = $state<'sessions' | 'more' | 'projects'>();
+  $effect(() => { if (!remotePhone.current) phonePanel = undefined; });
+  function closeNavigation(): void {
+    drawerOpen = false;
+    phonePanel = undefined;
+  }
+  function dismissPhonePanel(): void {
+    const trigger = phonePanel === 'sessions' ? 'sessions' : 'more';
+    closeNavigation();
+    void tick().then(() => document.querySelector<HTMLElement>(`[data-remote-tab="${trigger}"]`)?.focus({ preventScroll: true }));
+  }
+  function togglePhonePanel(panel: 'sessions' | 'more' | 'projects'): void {
+    if (phonePanel === panel) { dismissPhonePanel(); return; }
+    paletteOpen = false;
+    phonePanel = panel;
+    void tick().then(() => document.querySelector<HTMLElement>('[data-remote-panel-heading]')?.focus({ preventScroll: true }));
+  }
   let narrow = $state(false);
   let trustTarget = $state<WorkspaceSummary | undefined>();
   let trustBusy = $state(false);
@@ -222,11 +241,18 @@
       cancelUnloadedConfirmation();
       return;
     }
+    if (remotePhone.current && phonePanel && event.key === 'Escape') {
+      event.preventDefault();
+      dismissPhonePanel();
+      return;
+    }
     if (matchesShortcut(event, 'Mod+N')) {
+      closeNavigation();
       event.preventDefault();
       store.goHome();
     } else if (matchesShortcut(event, 'Mod+K')) {
       event.preventDefault();
+      closeNavigation();
       paletteOpen = !paletteOpen;
     } else if (!remoteMode && matchesShortcut(event, 'Mod+,')) {
       event.preventDefault();
@@ -308,12 +334,20 @@
       </div>
     {/if}
     <div class="frame" style:--sidebar-width={sidebarWidth === undefined ? undefined : `${sidebarWidth}px`}>
-      <NavRail onSearch={() => (paletteOpen = true)} onNavigate={() => (drawerOpen = false)} sidebarHidden={!narrow && sidebarCollapsed} onShowSidebar={toggleSidebar} />
-      {#if narrow ? drawerOpen : !sidebarCollapsed}
+      <NavRail onSearch={() => (paletteOpen = true)} onNavigate={closeNavigation} {paletteOpen} {phonePanel} onPanel={togglePhonePanel} sidebarHidden={!narrow && sidebarCollapsed} onShowSidebar={toggleSidebar} />
+      {#if remotePhone.current && phonePanel === 'sessions'}
+        <div id="remote-session-drawer" class="remote-sessions">
+          <RemoteSessionList onNavigate={closeNavigation} />
+        </div>
+      {/if}
+      {#if remotePhone.current && phonePanel}
+        <button type="button" class="scrim phone-scrim" tabindex="-1" aria-label={$t('Close navigation')} onclick={dismissPhonePanel}></button>
+      {/if}
+      {#if remotePhone.current ? phonePanel === 'projects' : narrow ? drawerOpen : !sidebarCollapsed}
         <div id="workspace-sidebar" class="sidebar-slot" class:sidebar-slot--drawer={narrow}>
           <Sidebar
             onTrust={openTrust}
-            onNavigate={() => (drawerOpen = false)}
+            onNavigate={closeNavigation}
             onDeleteSession={(id) => (deleteTarget = id)}
             onMoveWork={(id) => (moveWorkTarget = id)}
             onCollapse={narrow ? undefined : toggleSidebar}
@@ -323,9 +357,9 @@
             {linkLoad}
           />
         </div>
-        {#if narrow}
+        {#if narrow && !remotePhone.current}
           <button type="button" class="scrim" aria-label={$t('Close navigation')} onclick={() => (drawerOpen = false)}></button>
-        {:else}
+        {:else if !narrow}
           {#await loadSidebarResize() then resize}
             <resize.default onWidth={(width) => (sidebarWidth = width)} />
           {:catch}
@@ -334,8 +368,8 @@
         {/if}
       {/if}
 
-      <main id="main" tabindex="-1" inert={narrow && drawerOpen}>
-        {#if narrow}
+      <main id="main" tabindex="-1" inert={remotePhone.current ? !!phonePanel : narrow && drawerOpen}>
+        {#if narrow && !remotePhone.current}
           <div class="narrow-bar">
             <IconButton label={$t('Open navigation')} onclick={() => (drawerOpen = true)}><Menu /></IconButton>
             <strong>{remoteMode ? mobileTitle : 'Nano Desktop'}</strong>
@@ -350,7 +384,7 @@
             <Button size="sm" variant="ghost" onclick={() => void store.retryCatalog()}>{$t('Retry')}</Button>
           </div>
         {/if}
-        {#if (store.route.name === 'home' || store.route.name === 'chat') && lazyViews.loaded.tabs}
+        {#if !remotePhone.current && (store.route.name === 'home' || store.route.name === 'chat') && lazyViews.loaded.tabs}
           {@const TabStrip = lazyViews.loaded.tabs}
           <TabStrip />
         {/if}
@@ -539,10 +573,18 @@
     min-height: 0;
   }
   @media (max-width: 640px) {
-    .app--remote.app--narrow .frame { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+    .app--remote .frame { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
     .app--remote main { grid-row: 1; grid-column: 1; }
-    .app--remote .sidebar-slot--drawer { left: 0; bottom: 0; width: min(88vw, 320px); }
-    .app--remote .scrim { left: 0; }
+    .app--remote .sidebar-slot--drawer { grid-area: 1 / 1 / 2 / 2; inset: 0 auto 0 0; width: min(88%, 320px); }
+    .app--remote .phone-scrim { grid-area: 1 / 1 / 2 / 2; inset: 0; background: color-mix(in srgb, #080d0a 35%, transparent); }
+    .remote-sessions {
+      position: absolute; grid-area: 1 / 1 / 2 / 2; inset: 0 auto 0 0; z-index: var(--piui-z-overlay);
+      width: calc(100% * 2 / 3); min-width: 0; overflow: hidden;
+      background: var(--piui-bg-raised); border-inline-end: 1px solid var(--piui-border);
+      box-shadow: var(--piui-shadow-2); animation: reveal-sessions var(--piui-duration) var(--piui-ease-out);
+    }
+    @keyframes reveal-sessions { from { transform: translateX(-100%); } }
+    @media (prefers-reduced-motion: reduce) { .remote-sessions { animation: none; } }
     .app--remote .narrow-bar strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   }
   .view-loading {
