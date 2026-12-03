@@ -1547,7 +1547,7 @@ impl WorkspaceHost {
                     if fs::canonicalize(&expected).map_err(|_| invalid_checkpoint())? != path {
                         return Err(invalid_checkpoint());
                     }
-                    work_checkpoint::verify_claude_transcript(&expected, native_id)
+                    work_checkpoint::verify_claude_transcript(&path, native_id)
                         .map_err(checkpoint_failure)?;
                     claude_work_installation(&root)
                         .await
@@ -1943,6 +1943,7 @@ impl WorkspaceHost {
         identity: &IdentityKey,
         incoming: IncomingNanoWork<'_>,
         publisher: WorkspaceEventPublisher,
+        operation: Option<tokio::sync::MutexGuard<'_, ()>>,
     ) -> Result<SessionSnapshot, WorkspaceError> {
         let id = incoming.offer.id.text();
         if let Some(route) = incoming.native_route()? {
@@ -1954,7 +1955,10 @@ impl WorkspaceHost {
             verified_project_directory(host, workspace, true).map_err(WorkspaceError::from)
         };
         let pending = {
-            let _operation = host.live_runtime_operation_gate.lock().await;
+            let _operation = match operation {
+                Some(gate) => gate,
+                None => host.live_runtime_operation_gate.lock().await,
+            };
             let approved = self.approved_journal_digest(&incoming)?;
             let directory = self
                 .adopt_approved_nano_work(host, identity.spki(), &incoming, approved.as_deref())
@@ -2092,7 +2096,7 @@ impl WorkspaceHost {
         let id = offer.id.text();
         let directory = verified_project_directory(host, local_workspace_id, true)
             .map_err(WorkspaceError::from)?;
-        let (mut native, files) =
+        let (native, files) =
             self.verify_prepared_nano_work(offer, prepared, directory.canonical_path())?;
         let harness = match prepared.native.as_ref().map(|producer| producer.format) {
             None => HarnessKind::Nano,
@@ -2118,23 +2122,7 @@ impl WorkspaceHost {
             .generation
             .checked_add(1)
             .ok_or_else(invalid_checkpoint)?;
-        if let Some(producer) = &prepared.native {
-            native = if producer.format == HistoryFormat::ClaudeTranscriptV1 {
-                work_checkpoint::install_claude_transcript(prepared).map_err(checkpoint_failure)?
-            } else {
-                let profile = work_checkpoint::managed_native_profile(
-                    &self.execution_host_root()?,
-                    producer.format,
-                )
-                .map_err(checkpoint_failure)?;
-                work_checkpoint::install_managed_native_transfer(
-                    prepared,
-                    &profile,
-                    managed_generation(&offer.work_id, generation)?,
-                )
-                .map_err(checkpoint_failure)?
-            };
-        }
+        let native = self.check_incoming_native_target(incoming, native, &files)?;
         if let Some(plan) = &plan {
             let existing_sidekick = match &plan.sidekick {
                 Some(row) => self.record(&row.id).ok(),
@@ -2164,16 +2152,26 @@ impl WorkspaceHost {
             generation,
             files,
         };
+        let native = if let Some(producer) = &prepared.native {
+            if producer.format == HistoryFormat::ClaudeTranscriptV1 {
+                work_checkpoint::install_claude_transcript(prepared).map_err(checkpoint_failure)?
+            } else {
+                let profile = work_checkpoint::managed_native_profile(
+                    &self.execution_host_root()?,
+                    producer.format,
+                )
+                .map_err(checkpoint_failure)?;
+                work_checkpoint::install_managed_native_transfer(
+                    prepared,
+                    &profile,
+                    managed_generation(&offer.work_id, generation)?,
+                )
+                .map_err(checkpoint_failure)?
+            }
+        } else {
+            native
+        };
         let native_path = native.to_str().ok_or_else(invalid_checkpoint)?.to_owned();
-        if let Some(existing) = &existing
-            && (existing.harness != harness
-                || existing.native_id.as_deref() != Some(&prepared.native_id)
-                || !matches_native_path(existing.native_path.as_deref(), &native)
-                || existing.workspace_id != local_workspace_id
-                || existing.permission_mode != permission_mode)
-        {
-            return Err(local_owner_required());
-        }
         self.inner.transfers.bind(&id, &binding)?;
         // The sidekick row gets the same signed work and generation, so one
         // ownership fence covers both rows.
@@ -2258,6 +2256,18 @@ impl WorkspaceHost {
         identity: &IdentityKey,
         incoming: &IncomingNanoWork<'_>,
     ) -> Result<(), WorkspaceError> {
+        let _operation = host.live_runtime_operation_gate.lock().await;
+        self.record_incoming_nano_intent_locked(host, identity, incoming)
+    }
+
+    /// The caller holds the operation gate from this recheck through receipt
+    /// of the signed release for a native offer.
+    pub(crate) fn record_incoming_nano_intent_locked(
+        &self,
+        host: &HostState,
+        identity: &IdentityKey,
+        incoming: &IncomingNanoWork<'_>,
+    ) -> Result<(), WorkspaceError> {
         if host.safe_mode {
             return Err(WorkspaceError::safe_mode());
         }
@@ -2266,17 +2276,87 @@ impl WorkspaceHost {
         {
             return Err(invalid_checkpoint());
         }
-        let _operation = host.live_runtime_operation_gate.lock().await;
         let directory = verified_project_directory(host, incoming.local_workspace_id, true)
             .map_err(WorkspaceError::from)?;
-        self.verify_prepared_nano_work(
+        let (native, files) = self.verify_prepared_nano_work(
             incoming.offer,
             incoming.prepared,
             directory.canonical_path(),
         )?;
+        if incoming.prepared.native.is_some() {
+            self.check_incoming_native_target(incoming, native, &files)?;
+            if self.has_other_project_writer(
+                host,
+                &[&incoming.offer.id.text()],
+                directory.canonical_path(),
+            )? {
+                return Err(unsettled());
+            }
+        }
         self.inner
             .transfers
             .record_intent(&IncomingIntent::new(identity, incoming)?)
+    }
+
+    fn check_incoming_native_target(
+        &self,
+        incoming: &IncomingNanoWork<'_>,
+        staged: PathBuf,
+        files: &[chat_files::TransferredFile],
+    ) -> Result<PathBuf, WorkspaceError> {
+        let IncomingNanoWork {
+            offer,
+            prepared,
+            local_workspace_id,
+        } = *incoming;
+        let generation = offer
+            .generation
+            .checked_add(1)
+            .ok_or_else(invalid_checkpoint)?;
+        let (harness, target) = match &prepared.native {
+            None => (HarnessKind::Nano, staged),
+            Some(provider) => {
+                let harness =
+                    native_work_harness(provider.format).map_err(|_| invalid_checkpoint())?;
+                let target = if provider.format == HistoryFormat::ClaudeTranscriptV1 {
+                    work_checkpoint::check_claude_transcript_target(prepared)
+                        .map_err(checkpoint_failure)?
+                } else {
+                    let profile = work_checkpoint::managed_native_profile(
+                        &self.execution_host_root()?,
+                        provider.format,
+                    )
+                    .map_err(checkpoint_failure)?;
+                    work_checkpoint::check_managed_native_transfer(
+                        prepared,
+                        &profile,
+                        managed_generation(&offer.work_id, generation)?,
+                    )
+                    .map_err(checkpoint_failure)?
+                };
+                (harness, target)
+            }
+        };
+        let id = offer.id.text();
+        target.to_str().ok_or_else(invalid_checkpoint)?;
+        if let Ok(existing) = self.record(&id)
+            && (existing.harness != harness
+                || existing.native_id.as_deref() != Some(&prepared.native_id)
+                || !matches_native_path(existing.native_path.as_deref(), &target)
+                || existing.workspace_id != local_workspace_id
+                || existing.permission_mode != incoming.local_mode())
+        {
+            return Err(local_owner_required());
+        }
+        if let Some(binding) = self.inner.transfers.read(&id, Some(&prepared.native_id))?
+            && (binding.work != offer.work_id
+                || binding.pin != offer.target
+                || binding.generation != generation
+                || binding.files != files)
+        {
+            return Err(local_owner_required());
+        }
+        Ok(target)
     }
 
     /// Drop the approval of an offer the source cancelled before this
@@ -2387,21 +2467,6 @@ impl WorkspaceHost {
                 .map_err(checkpoint_failure)?;
             work_checkpoint::verify_native_history(incoming.prepared)
                 .map_err(checkpoint_failure)?;
-            if route.format != HistoryFormat::ClaudeTranscriptV1 {
-                let profile = work_checkpoint::managed_native_profile(&root, route.format)
-                    .map_err(checkpoint_failure)?;
-                let generation = incoming
-                    .offer
-                    .generation
-                    .checked_add(1)
-                    .ok_or_else(invalid_checkpoint)?;
-                work_checkpoint::check_managed_native_transfer(
-                    incoming.prepared,
-                    &profile,
-                    managed_generation(&incoming.offer.work_id, generation)?,
-                )
-                .map_err(checkpoint_failure)?;
-            }
         }
         // A Fusion pair is judged before anything proves readiness: both
         // signed identities and modes, the sidekick ceiling, a settled and
@@ -2437,11 +2502,14 @@ impl WorkspaceHost {
         }
         let _operation = host.live_runtime_operation_gate.lock().await;
         let directory = verified_project_directory(host, incoming.local_workspace_id, true)?;
-        self.verify_prepared_nano_work(
+        let (native, files) = self.verify_prepared_nano_work(
             incoming.offer,
             incoming.prepared,
             directory.canonical_path(),
         )?;
+        if incoming.prepared.native.is_some() {
+            self.check_incoming_native_target(incoming, native, &files)?;
+        }
         // A retry of a pair this device already adopted finds its own
         // sidekick live. Only that exact row is exempt, never a stranger.
         let offer_id = incoming.offer.id.text();
@@ -2841,7 +2909,7 @@ mod tests {
             .unwrap();
         let error = host
             .workspace
-            .register_incoming_nano_work(&host, &identity, incoming(), Arc::new(|_| {}))
+            .register_incoming_nano_work(&host, &identity, incoming(), Arc::new(|_| {}), None)
             .await
             .unwrap_err();
         assert_eq!(error.code, NOT_LOCAL_OWNER);
@@ -2880,7 +2948,7 @@ mod tests {
         for _ in [0, 1] {
             let active = host
                 .workspace
-                .register_incoming_nano_work(&host, &identity, incoming(), Arc::new(|_| {}))
+                .register_incoming_nano_work(&host, &identity, incoming(), Arc::new(|_| {}), None)
                 .await
                 .unwrap();
             assert_eq!(active.session.id, offer.id.text());
@@ -4318,6 +4386,82 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn conflicting_native_catalog_row_refuses_readiness_and_publication() {
+        let scratch = tempfile::tempdir().unwrap();
+        let identity = IdentityKey::generate().unwrap();
+        let source = IdentityKey::generate().unwrap();
+        let host = HostState::open(scratch.path(), false).unwrap();
+        let id = "01992858-7a9b-7b51-8262-430a9956ea75";
+        let name = format!("rollout-2026-01-01T00-00-00-{id}.jsonl");
+        let producer = Producer {
+            format: HistoryFormat::CodexRolloutV1,
+            version: "0.169.0".to_owned(),
+            rollout_file_name: Some(name.clone()),
+        };
+        let history = format!("{{\"type\":\"session_meta\",\"payload\":{{\"id\":\"{id}\"}}}}\n");
+        let object = serde_json::json!({
+            "sha256": format!("{:x}", Sha256::digest(history.as_bytes())),
+            "size": history.len()
+        });
+        let manifest = serde_json::to_vec(&serde_json::json!({
+            "version": 4, "nativeId": id, "native": &producer, "permissionMode": "read-only",
+            "checkpoint": &object, "files": [], "attachments": [],
+            "git": { "head": "0".repeat(40), "branch": null, "indexSha256": "0".repeat(64),
+                "bundle": &object, "indexPatch": null }
+        }))
+        .unwrap();
+        let mut staged = staged_with(
+            &host,
+            scratch.path(),
+            &source,
+            &identity,
+            &manifest,
+            work_checkpoint::PermissionMode::ReadOnly,
+            false,
+        )
+        .await;
+        staged.prepared.native_id = id.to_owned();
+        staged.prepared.native_path.set_file_name(name);
+        fs::write(&staged.prepared.native_path, &history).unwrap();
+        staged.prepared.native = Some(producer);
+        let profile = work_checkpoint::managed_native_profile(
+            &host.workspace.execution_host_root().unwrap(),
+            HistoryFormat::CodexRolloutV1,
+        )
+        .unwrap();
+        let target = work_checkpoint::check_managed_native_transfer(
+            &staged.prepared,
+            &profile,
+            managed_generation(&staged.offer.work_id, 1).unwrap(),
+        )
+        .unwrap();
+        let mut existing = fixture_row(
+            &staged.offer.id.text(),
+            &staged.workspace_id,
+            id,
+            &staged.prepared.native_path,
+        );
+        existing.harness = HarnessKind::Codex;
+        existing.permission_mode = PermissionMode::FullAccess;
+        host.workspace.insert_record(existing).unwrap();
+        let error = host
+            .workspace
+            .record_incoming_nano_intent(&host, &identity, &staged.incoming())
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, NOT_LOCAL_OWNER);
+        assert!(!target.exists());
+        commit_acceptance(&host, scratch.path(), &source, &identity, &staged.offer);
+        assert!(
+            host.workspace
+                .adopt_incoming_nano_work(&host, identity.spki(), &staged.incoming())
+                .await
+                .is_err()
+        );
+        assert!(!target.exists());
+    }
+
+    #[tokio::test]
     async fn native_decision_trusts_only_the_exact_prepared_folder() {
         let scratch = tempfile::tempdir().unwrap();
         let identity = IdentityKey::generate().unwrap();
@@ -4448,7 +4592,13 @@ mod tests {
             }
         });
         host.workspace
-            .register_incoming_nano_work(&host, &identity, staged.incoming(), Arc::new(|_| {}))
+            .register_incoming_nano_work(
+                &host,
+                &identity,
+                staged.incoming(),
+                Arc::new(|_| {}),
+                None,
+            )
             .await
             .unwrap();
         assert_eq!(starts.load(std::sync::atomic::Ordering::Relaxed), 1);

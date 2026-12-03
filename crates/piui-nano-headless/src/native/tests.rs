@@ -10,6 +10,34 @@ use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, Buf
 use super::*;
 
 #[test]
+fn native_transport_requires_the_selected_workspace_and_legacy_requires_its_mode() {
+    let email = "owner@example.test";
+    let mut status: piui_nano::NanoAccountStatusV1 = serde_json::from_value(json!({
+        "protocol": 1, "revision": 0, "state": "signed-in",
+        "server": {"origin": "https://example.test", "development": false},
+        "user": {"displayName": "Owner", "email": email},
+        "workspaces": [], "selectedWorkspaceId": "expected",
+        "credentialStore": "os", "busy": false
+    }))
+    .unwrap();
+    assert!(verify_transport_status(&status, email, "expected").is_ok());
+    assert!(matches!(
+        workspace_modes(status.clone(), email, "expected", "auto"),
+        Err(Error::Workspace)
+    ));
+    status.selected_workspace_id = Some("switched".into());
+    assert!(matches!(
+        verify_transport_status(&status, email, "expected"),
+        Err(Error::Workspace)
+    ));
+    status.state = piui_nano::NanoAccountStateV1::SignedOut;
+    assert!(matches!(
+        verify_transport_status(&status, email, "switched"),
+        Err(Error::Account)
+    ));
+}
+
+#[test]
 fn login_requires_an_unambiguous_local_account_selection() {
     let args = |values: &[&str]| {
         values

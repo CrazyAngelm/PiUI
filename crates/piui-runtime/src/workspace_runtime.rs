@@ -3691,11 +3691,27 @@ pub fn claude_work_transcript(cwd: &Path, id: &str) -> Result<PathBuf, NativeRun
         }
         format!("{}-{digits}", &sanitized[..200])
     };
-    let home = match std::env::var_os("CLAUDE_CONFIG_DIR").filter(|home| !home.is_empty()) {
-        Some(home) => cwd.join(home),
-        None => native_home_dir()?.join(".claude"),
-    };
+    let home = claude_work_home()?;
     Ok(home.join("projects").join(key).join(format!("{id}.jsonl")))
+}
+
+pub(crate) fn claude_work_home() -> Result<PathBuf, NativeRuntimeError> {
+    let configured = std::env::var_os("CLAUDE_CONFIG_DIR").filter(|home| !home.is_empty());
+    let home = configured
+        .map(PathBuf::from)
+        .map_or_else(|| native_home_dir().map(|home| home.join(".claude")), Ok)?;
+    if !home.is_absolute() {
+        return Err(NativeRuntimeError::InvalidConfiguration);
+    }
+    let parent = home
+        .parent()
+        .ok_or(NativeRuntimeError::InvalidConfiguration)?;
+    let parent =
+        std::fs::canonicalize(parent).map_err(|_| NativeRuntimeError::InvalidConfiguration)?;
+    Ok(parent.join(
+        home.file_name()
+            .ok_or(NativeRuntimeError::InvalidConfiguration)?,
+    ))
 }
 
 fn native_sign_in_environment_with(

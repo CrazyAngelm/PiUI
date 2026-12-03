@@ -1,6 +1,9 @@
 //! Provider-owned files inside a dedicated local transfer profile. A native
 //! login belongs to that profile and never travels in a checkpoint.
-use super::native::{has_exact_prefix, private_directory, sync_directories, verify_artifact_hash};
+use super::native::{
+    antigravity_sidecars, checkpoint_antigravity_wal, has_exact_prefix, private_directory,
+    sync_directories, verify_artifact_hash,
+};
 use super::prepare::regular_path;
 use super::*;
 use piui_contracts::native_work::HistoryFormat;
@@ -77,24 +80,25 @@ fn slot_paths(
 }
 
 fn file_hash(path: &Path, provider: HistoryFormat) -> Result<Option<String>, CheckpointError> {
+    let sidecars = if provider == HistoryFormat::AntigravityConversationV1 {
+        let sidecars = antigravity_sidecars(path)?;
+        if sidecars[0].as_ref().is_some_and(|wal| wal.len() > 0) {
+            return Err(CheckpointError::Invalid);
+        }
+        sidecars
+    } else {
+        [None, None]
+    };
     let path = match regular_path(path, false) {
         Ok(path) => path,
         Err(CheckpointError::Io(error)) if error.kind() == io::ErrorKind::NotFound => {
+            if sidecars.into_iter().any(|file| file.is_some()) {
+                return Err(CheckpointError::Invalid);
+            }
             return Ok(None);
         }
         Err(error) => return Err(error),
     };
-    if provider == HistoryFormat::AntigravityConversationV1 {
-        let wal = path.with_extension("db-wal");
-        match fs::symlink_metadata(wal) {
-            Ok(meta) if !meta.is_file() || reparse(&meta) || meta.len() != 0 => {
-                return Err(CheckpointError::Invalid);
-            }
-            Ok(_) => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error.into()),
-        }
-    }
     Ok(Some(describe_file(&path, &mut io::sink())?.0.sha256))
 }
 
@@ -173,8 +177,8 @@ pub fn check_managed_native_transfer(
     prepared: &PreparedCheckpoint,
     profile: &Path,
     owner: ManagedGeneration,
-) -> Result<(), CheckpointError> {
-    managed_transfer(prepared, profile, owner, false).map(|_| ())
+) -> Result<PathBuf, CheckpointError> {
+    managed_transfer(prepared, profile, owner, false)
 }
 
 /// Performs the already-admitted import after durable acceptance. Native
@@ -212,6 +216,9 @@ fn managed_transfer(
             && record.file_name == requested.file_name)
     {
         regular_path(&target, false)?;
+        if producer.format == HistoryFormat::AntigravityConversationV1 {
+            antigravity_sidecars(&target)?;
+        }
         Some(requested.incoming.clone())
     } else {
         file_hash(&target, producer.format)?
@@ -278,8 +285,26 @@ fn managed_transfer(
             if file_hash(&target, producer.format)?.as_deref() != Some(prior.as_str()) {
                 return Err(CheckpointError::Invalid);
             }
+            if producer.format == HistoryFormat::AntigravityConversationV1 {
+                let [wal, shm] = antigravity_sidecars(&target)?;
+                if wal.as_ref().is_some_and(|file| file.len() != 0) {
+                    return Err(CheckpointError::Invalid);
+                }
+                for (extension, sidecar) in [("db-wal", wal), ("db-shm", shm)] {
+                    if sidecar.is_some() {
+                        fs::remove_file(target.with_extension(extension))?;
+                    }
+                }
+            }
             next.persist(&target).map_err(|error| error.error)?;
         } else {
+            if producer.format == HistoryFormat::AntigravityConversationV1
+                && antigravity_sidecars(&target)?
+                    .into_iter()
+                    .any(|file| file.is_some())
+            {
+                return Err(CheckpointError::Invalid);
+            }
             next.persist_noclobber(&target)
                 .map_err(|error| error.error)?;
         }
@@ -310,6 +335,134 @@ pub fn retire_managed_native_history(
     {
         return Err(CheckpointError::Invalid);
     }
+    if producer.format == HistoryFormat::AntigravityConversationV1 {
+        checkpoint_antigravity_wal(&target)?;
+    }
     record.retired = Some(file_hash(&target, producer.format)?.ok_or(CheckpointError::Invalid)?);
     persist(&state, &Slot::Active { record }, false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rusqlite::{Connection, config::DbConfig};
+
+    fn stage(root: &Path, source: &Path, producer: &Producer, id: &str) -> PreparedCheckpoint {
+        let transfer = uuid::Uuid::new_v4().hyphenated().to_string();
+        let stage = root.join("work").join(&transfer).join("native-test");
+        let project = stage.join("project");
+        let sessions = stage.join("sessions");
+        fs::create_dir_all(&project).unwrap();
+        fs::create_dir(&sessions).unwrap();
+        let native_path = sessions.join(format!("{id}.db"));
+        fs::copy(source, &native_path).unwrap();
+        let object = describe_file(&native_path, &mut io::sink()).unwrap().0;
+        let manifest = serde_json::to_vec(&serde_json::json!({
+            "version": 4,
+            "nativeId": id,
+            "native": producer,
+            "permissionMode": "native",
+            "checkpoint": &object,
+            "files": [],
+            "attachments": [],
+            "git": {
+                "head": "0".repeat(40), "branch": null, "indexSha256": "0".repeat(64),
+                "bundle": &object, "indexPatch": null
+            }
+        }))
+        .unwrap();
+        let inbox = root.join("inbox").join(transfer);
+        fs::create_dir_all(&inbox).unwrap();
+        fs::write(inbox.join("manifest.json"), &manifest).unwrap();
+        PreparedCheckpoint {
+            native_id: id.to_owned(),
+            native_path,
+            project_path: project,
+            attachments: vec![],
+            manifest_sha256: Sha256::digest(&manifest).into(),
+            permission_mode: PermissionMode::Native,
+            fusion: None,
+            native: Some(producer.clone()),
+        }
+    }
+
+    #[test]
+    fn antigravity_retires_nonempty_wal_and_replaces_with_a_later_signed_generation() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(scratch.path()).unwrap();
+        let id = "01992858-7a9b-7b51-8262-430a9956ea75";
+        let source = root.join(format!("{id}.db"));
+        let initial = Connection::open(&source).unwrap();
+        initial
+            .execute_batch(
+                "CREATE TABLE trajectory_meta(cascade_id TEXT);
+             CREATE TABLE steps(idx INTEGER, has_subtrajectory INTEGER, content TEXT);
+             INSERT INTO steps VALUES(1, 0, 'laptop');",
+            )
+            .unwrap();
+        initial
+            .execute("INSERT INTO trajectory_meta VALUES(?1)", [id])
+            .unwrap();
+        drop(initial);
+        let producer = Producer {
+            format: HistoryFormat::AntigravityConversationV1,
+            version: "1.5.22".into(),
+            rollout_file_name: None,
+        };
+        let profile = managed_native_profile(&root, producer.format).unwrap();
+        let owner = ManagedGeneration {
+            work: [9; 32],
+            generation: 1,
+        };
+        let target =
+            install_managed_native_transfer(&stage(&root, &source, &producer, id), &profile, owner)
+                .unwrap();
+        let headless = Connection::open(&target).unwrap();
+        headless
+            .set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)
+            .unwrap();
+        headless
+            .execute_batch("PRAGMA journal_mode=WAL; INSERT INTO steps VALUES(2, 0, 'headless');")
+            .unwrap();
+        drop(headless);
+        assert!(fs::metadata(target.with_extension("db-wal")).unwrap().len() > 0);
+        retire_managed_native_history(&profile, &producer, id, &target, owner).unwrap();
+        let outbound = private_directory(&root.join("outbound")).unwrap();
+        let snapshot = snapshot_antigravity_database(&target, id, &outbound).unwrap();
+        let laptop = Connection::open(&snapshot).unwrap();
+        laptop
+            .execute("INSERT INTO steps VALUES(3, 0, 'returned')", [])
+            .unwrap();
+        drop(laptop);
+        let returned = stage(&root, &snapshot, &producer, id);
+        fs::write(target.with_extension("db-wal"), []).unwrap();
+        fs::write(target.with_extension("db-shm"), b"stale index").unwrap();
+        let return_owner = ManagedGeneration {
+            generation: 3,
+            ..owner
+        };
+        assert_eq!(
+            check_managed_native_transfer(&returned, &profile, return_owner).unwrap(),
+            target
+        );
+        assert_eq!(
+            install_managed_native_transfer(&returned, &profile, return_owner).unwrap(),
+            target
+        );
+        assert!(!target.with_extension("db-wal").exists());
+        assert!(!target.with_extension("db-shm").exists());
+        let content = |path: &Path| {
+            Connection::open(path).unwrap().query_row(
+                "SELECT group_concat(content, ',') FROM (SELECT content FROM steps ORDER BY idx)",
+                [], |row| row.get::<_, String>(0)
+            ).unwrap()
+        };
+        assert_eq!(content(&target), "laptop,headless,returned");
+        let prior = returned
+            .project_path
+            .parent()
+            .unwrap()
+            .join("previous-native-checkpoint");
+        assert_eq!(content(&prior), "laptop,headless");
+    }
 }
