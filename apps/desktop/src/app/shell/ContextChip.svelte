@@ -27,10 +27,11 @@
      */
     permissionsApply?: boolean;
     disabled?: boolean;
+    inline?: boolean;
     onWorkspace: (id: string) => void;
     onPermission: (mode: PermissionMode) => void;
   }
-  let { workspaces, workspaceId, permissionMode, permissions, worktree = true, permissionsApply = true, disabled = false, onWorkspace, onPermission }: Props = $props();
+  let { workspaces, workspaceId, permissionMode, permissions, worktree = true, permissionsApply = true, disabled = false, inline = false, onWorkspace, onPermission }: Props = $props();
 
   let open = $state(false);
   let query = $state('');
@@ -66,24 +67,9 @@
   }
 </script>
 
-<Popover bind:open width={340} align="end" side="top" label={permissionsApply ? $t('Project and permissions') : $t('Project')}>
-  {#snippet trigger(props)}
-    <button
-      type="button"
-      class="chip"
-      class:chip--warn={permissionsApply && permissionMode === 'full-access'}
-      class:chip--on={Boolean(place)}
-      {...props}
-      {disabled}
-      aria-label={permissionsApply ? $t('Project and permissions: {0}', [summary]) : $t('Project: {0}', [summary])}
-    >
-      {#if permissionsApply && permissionMode === 'full-access'}<ShieldAlert size={14} />{:else if place}<GitBranch size={14} />{:else if workspace?.personal}<MessagesSquare size={14} />{:else}<Folder size={14} />{/if}
-      <span>{summary}</span>
-      <ChevronDown size={12} />
-    </button>
-  {/snippet}
+{#snippet contextOptions()}
   <div class="panel">
-    <fieldset>
+    <fieldset {disabled}>
       <legend>{$t('Project')}</legend>
       {#if workspaces.length > 8}
         <Input size="sm" bind:value={query} placeholder={$t('Search projects')} aria-label={$t('Search projects')} />
@@ -103,7 +89,7 @@
       </div>
     </fieldset>
     {#if permissionsApply}
-    <fieldset>
+    <fieldset {disabled}>
       <legend>{$t('Permissions')}</legend>
       <div class="options">
         {#each permissions as item (item.value)}
@@ -121,7 +107,7 @@
       <p class="fusion-note">{$t('Fusion roles take their permissions from the pair picker, not from this menu.')}</p>
     {/if}
     {#if worktrees}
-      <fieldset>
+      <fieldset {disabled}>
         <legend>{$t('Where the chat works')}</legend>
         <div class="options">
           <label class="option">
@@ -148,7 +134,30 @@
       </fieldset>
     {/if}
   </div>
-</Popover>
+{/snippet}
+
+{#if inline}
+  {@render contextOptions()}
+{:else}
+  <Popover bind:open width={340} align="end" side="top" label={permissionsApply ? $t('Project and permissions') : $t('Project')}>
+    {#snippet trigger(props)}
+      <button
+        type="button"
+        class="chip"
+        class:chip--warn={permissionsApply && permissionMode === 'full-access'}
+        class:chip--on={Boolean(place)}
+        {...props}
+        {disabled}
+        aria-label={permissionsApply ? $t('Project and permissions: {0}', [summary]) : $t('Project: {0}', [summary])}
+      >
+        {#if permissionsApply && permissionMode === 'full-access'}<ShieldAlert size={14} />{:else if place}<GitBranch size={14} />{:else if workspace?.personal}<MessagesSquare size={14} />{:else}<Folder size={14} />{/if}
+        <span>{summary}</span>
+        <ChevronDown size={12} />
+      </button>
+    {/snippet}
+    {@render contextOptions()}
+  </Popover>
+{/if}
 {#if worktreeDialog && workspace}
   {#await loadDialog() then module}
     <module.default workspaceId={workspace.id} onClose={() => (worktreeDialog = false)} />

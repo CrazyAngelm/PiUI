@@ -7,6 +7,13 @@
   import RemoteAccessDetails from '../nano/RemoteAccessDetails.svelte';
   import { remoteMode, remoteChatOnly } from '../nano/remoteMode';
 
+  import { remotePhone } from '../nano/remotePhone.svelte';
+  import { harnessMeta } from '../harnessMeta';
+  import Asterisk from '@lucide/svelte/icons/asterisk';
+
+  let composer = $state<NewChatComposer>();
+  const phoneHarness = $derived(composer?.currentHarness());
+
   interface Props {
     onTrust: (workspace: WorkspaceSummary) => void;
   }
@@ -18,14 +25,24 @@
   const noHarness = $derived(!store.catalogLoading && !store.catalog.harnesses.some((item) => item.status === 'available'));
 </script>
 
-<section class="home" class:home--remote={remoteMode} aria-labelledby="home-title">
+<section class="home" class:home--remote={remoteMode} class:home--phone={remotePhone.current} aria-labelledby="home-title">
   <div class="home__inner">
     <div class="hero">
-      <h1 id="home-title">{$t('What should we work on?')}</h1>
+      {#if remotePhone.current}
+        <span class="device-link" aria-hidden="true"></span>
+        <h1 id="home-title">{$t('New chat')}<span class="cursor" aria-hidden="true"></span></h1>
+        {#if phoneHarness}
+          <button type="button" class="hero__agent" aria-label={$t('Who answers') + ': ' + harnessMeta(phoneHarness).label} onclick={() => composer?.openAgentSettings()}>
+            <Asterisk size={16} />{harnessMeta(phoneHarness).label}
+          </button>
+        {/if}
+      {:else}
+        <h1 id="home-title">{$t('What should we work on?')}</h1>
+      {/if}
       {#if remoteChatOnly()}
         <p class="hero__hint">{$t('This computer shares chats. Update Nano Desktop on it to open pipelines and runs here.')}</p>
       {/if}
-      {#if remoteMode}
+      {#if remoteMode && !remotePhone.current}
         <button type="button" class="link" onclick={() => (accessOpen = true)}>{$t('Remote access details')}</button>
         <RemoteAccessDetails bind:open={accessOpen} />
       {/if}
@@ -45,7 +62,7 @@
     {/if}
     <!-- A handoff replaces the draft: the composer remounts to read it. -->
     {#key newChatPlacement.epoch}
-      <NewChatComposer {onTrust} />
+      <NewChatComposer bind:this={composer} {onTrust} />
     {/key}
   </div>
 </section>
@@ -85,5 +102,36 @@
     border: 0;
     background: transparent;
     color: var(--piui-accent);
+  }
+  .home--phone .home__inner {
+    display: flex; flex-direction: column; height: 100%; min-width: 0;
+    width: 100%; padding: 0 14px 9px; box-sizing: border-box;
+  }
+  .home--phone .hero {
+    display: flex; flex: 1; flex-direction: column; align-items: flex-start;
+    justify-content: safe center; min-height: 0; overflow: auto;
+    margin: 0; padding: 14px 10px; text-align: start; gap: 0;
+  }
+  .device-link {
+    display: block; flex: none; width: min(245px, 100%); height: clamp(58px, 15dvh, 102px);
+    background: var(--piui-accent); mask: url('../nano/remote-device-link.svg') left center / contain no-repeat;
+    margin-bottom: clamp(12px, 3dvh, 25px);
+  }
+  .home--phone h1 {
+    max-width: min-content; font-size: clamp(54px, 18vw, 84px); line-height: .94;
+    font-weight: 680; letter-spacing: -.075em;
+  }
+  .cursor { display: inline-block; width: .34em; height: .105em; margin-left: .08em; background: var(--piui-accent); }
+  .hero__agent {
+    display: inline-flex; align-items: center; gap: 6px; min-height: 40px;
+    margin-top: 7px; padding: 0; border: 0; background: none; color: var(--piui-text-muted);
+    font: 500 12px/1.3 var(--piui-font-mono); cursor: pointer;
+  }
+  .hero__agent :global(svg) { color: var(--piui-accent); }
+  .home--phone .hero__hint { margin: 6px 0; font-size: var(--piui-text-sm); }
+  @media (max-height: 520px) {
+    .home--phone .hero { padding-block: 6px; }
+    .device-link { display: none; }
+    .home--phone h1 { max-width: none; font-size: 32px; }
   }
 </style>

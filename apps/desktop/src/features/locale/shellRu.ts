@@ -78,6 +78,7 @@ export const shellRu: Readonly<Record<string, string>> = {
   "Could not start the chat": "Не удалось начать чат",
   "Dark": "Тёмная",
   "Default": "По умолчанию",
+  "Chat settings": "Параметры чата",
   "Default model": "Модель по умолчанию",
   "Delete chat": "Удалить чат",
   "Delete chat?": "Удалить чат?",

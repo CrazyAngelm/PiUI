@@ -1,4 +1,9 @@
 <script lang="ts">
+  import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
+  import Check from '@lucide/svelte/icons/check';
+  import HarnessMark from './HarnessMark.svelte';
+  import { remotePhone } from '../nano/remotePhone.svelte';
+  import '../nano/remotePhoneComposer.css';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Zap from '@lucide/svelte/icons/zap';
@@ -985,12 +990,81 @@
     void place(`${before}${lead}${references}${trail}${after}`, before.length + lead.length + references.length + trail.length);
   }
 
+  let phoneSettings = $state(false);
+  let phoneSection = $state<'Agent' | 'Model' | 'Project'>('Agent');
+  const phoneSections = ['Agent', 'Model', 'Project'] as const;
+
+  export function currentHarness(): HarnessKind | '' { return harness; }
+
+  export function openAgentSettings(): void {
+    phoneSection = 'Agent';
+    phoneSettings = true;
+  }
+
   export function focus(): void {
     textarea?.focus();
   }
 </script>
 
-<div data-nano-composer="root" class="new-composer">
+{#snippet modelControl(inline: boolean)}
+  <ModelPicker
+    {inline}
+    models={modelOptions}
+    {harness}
+    value={model ? modelSelectionKey(model) : modelKey}
+    defaultOption={canUseDefaultModel}
+    loading={modelsLoading}
+    error={modelsError}
+    {levels}
+    level={thinkingLevel}
+    levelDefault={true}
+    fastAvailable={Boolean(model?.supportsFast)}
+    {fast}
+    hint={model ? $t('This model has no reasoning options.') : $t('Pick a model to tune reasoning.')}
+    onModel={(value) => {
+      modelKey = value;
+      remember();
+    }}
+    onLevel={(value) => {
+      thinkingLevel = value;
+      remember();
+    }}
+    onFast={(value) => {
+      fast = value;
+      remember();
+    }}
+  >
+    {#snippet trigger(props)}
+      <button type="button" class="chip" {...props} aria-busy={modelsLoading || undefined}>
+        {#if modelsLoading}<Spinner size={12} />{:else}<Brain size={14} />{/if}
+        <span>{model?.name ?? (modelKey ? $t('Choose a model') : $t('Default model'))}</span>
+        {#if thinkingLevel}<span class="chip__sub">{$t(thinkingLevel)}</span>{/if}
+        {#if fast}<Zap size={12} />{/if}
+        <ChevronDown size={12} />
+      </button>
+    {/snippet}
+  </ModelPicker>
+{/snippet}
+
+{#snippet projectControl(inline: boolean)}
+  <ContextChip
+    {inline}
+    {workspaces}
+    {workspaceId}
+    {permissionMode}
+    permissions={permissionItems}
+    worktree={!usesPipeline && !fusionMode && !remoteMode}
+    permissionsApply={!fusionMode}
+    disabled={store.safeMode}
+    onWorkspace={(value) => (workspaceId = value)}
+    onPermission={(value) => {
+      permissionMode = value;
+      remember();
+    }}
+  />
+{/snippet}
+
+<div data-nano-composer="root" class="new-composer" class:phone-composer={remotePhone.current}>
 {#if !remoteMode}
   <FusionModeBar
     {workspaceId}
@@ -1052,6 +1126,36 @@
       {/await}
     {/if}
   {/if}
+  {#if remotePhone.current}
+    {#if phoneSettings}
+      <section id="new-chat-settings" class="phone-settings" aria-label={$t('Chat settings')}>
+        <h2>{$t('Chat settings')}</h2>
+        <div class="phone-sections" role="group" aria-label={$t('Chat settings')}>
+          {#each phoneSections as section}
+            <button type="button" aria-pressed={phoneSection === section} onclick={() => (phoneSection = section)}>{$t(section)}</button>
+          {/each}
+        </div>
+        <div class="phone-options">
+          {#if phoneSection === 'Agent'}
+            {#each available as item (item.kind)}
+              <button type="button" class="phone-option" disabled={busy || store.safeMode} aria-pressed={item.kind === harness} onclick={() => chooseExecutor({ kind: 'direct', harness: item.kind })}>
+                <HarnessMark kind={item.kind} size={20} /><span>{item.name}</span>{#if item.kind === harness}<Check size={16} />{/if}
+              </button>
+            {:else}
+              <p>{$t('No harness available')}</p>
+            {/each}
+          {:else if phoneSection === 'Model'}
+            {#if harness}{@render modelControl(true)}{:else}<p>{$t('No harness available')}</p>{/if}
+          {:else}
+            {@render projectControl(true)}
+          {/if}
+        </div>
+      </section>
+    {/if}
+    <button class="phone-settings-toggle" type="button" aria-label={$t('Chat settings')} aria-expanded={phoneSettings} aria-controls={phoneSettings ? 'new-chat-settings' : undefined} onclick={() => (phoneSettings = !phoneSettings)}>
+      <SlidersHorizontal size={20} />
+    </button>
+  {/if}
   <div class="composer__field">
     <ComposerTextarea
       bind:ref={textarea}
@@ -1069,7 +1173,7 @@
       }}
       onclick={syncCaret}
       onpaste={pasted}
-      minRows={3}
+      minRows={remotePhone.current ? 1 : 3}
       maxRows={14}
       placeholder={usesPipeline ? $t('Describe the task for the pipeline…') : remoteMode ? $t('Message') : $t('Describe a task, ask a question or @mention a file…')}
       aria-label={$t('Message')}
@@ -1091,6 +1195,7 @@
     {/await}
   {/if}
   <div data-nano-composer="bar">
+    {#if !remotePhone.current}
     <div class="chips">
       {#if !remoteMode}
         <AttachButton images={imageState} busy={attachments.busy} disabled={busy || store.safeMode || !workspaceId || (usesPipeline && !fusionMode)} onPick={pick} />
@@ -1112,61 +1217,14 @@
       {/if}
 
       {#if harness && !usesPipeline}
-        <ModelPicker
-          models={modelOptions}
-          {harness}
-          value={model ? modelSelectionKey(model) : modelKey}
-          defaultOption={canUseDefaultModel}
-          loading={modelsLoading}
-          error={modelsError}
-          {levels}
-          level={thinkingLevel}
-          levelDefault={true}
-          fastAvailable={Boolean(model?.supportsFast)}
-          {fast}
-          hint={model ? $t('This model has no reasoning options.') : $t('Pick a model to tune reasoning.')}
-          onModel={(value) => {
-            modelKey = value;
-            remember();
-          }}
-          onLevel={(value) => {
-            thinkingLevel = value;
-            remember();
-          }}
-          onFast={(value) => {
-            fast = value;
-            remember();
-          }}
-        >
-          {#snippet trigger(props)}
-            <button type="button" class="chip" {...props} aria-busy={modelsLoading || undefined}>
-              {#if modelsLoading}<Spinner size={12} />{:else}<Brain size={14} />{/if}
-              <span>{model?.name ?? (modelKey ? $t('Choose a model') : $t('Default model'))}</span>
-              {#if thinkingLevel}<span class="chip__sub">{$t(thinkingLevel)}</span>{/if}
-              {#if fast}<Zap size={12} />{/if}
-              <ChevronDown size={12} />
-            </button>
-          {/snippet}
-        </ModelPicker>
+        {@render modelControl(false)}
       {/if}
       {/if}
 
       <span class="chips__gap"></span>
-      <ContextChip
-        {workspaces}
-        {workspaceId}
-        {permissionMode}
-        permissions={permissionItems}
-        worktree={!usesPipeline && !fusionMode && !remoteMode}
-        permissionsApply={!fusionMode}
-        disabled={store.safeMode}
-        onWorkspace={(value) => (workspaceId = value)}
-        onPermission={(value) => {
-          permissionMode = value;
-          remember();
-        }}
-      />
+      {@render projectControl(false)}
     </div>
+    {/if}
     <div class="actions">
       {#if dictationSource.available && !remoteMode}
         {#await loadDictate() then { default: DictateButton }}

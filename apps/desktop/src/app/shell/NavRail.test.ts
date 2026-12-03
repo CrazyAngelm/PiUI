@@ -20,7 +20,7 @@ function html(route: Route, approvals = 0, running = false): string {
   } as unknown as WorkspaceStore;
   const children = createRawSnippet(() => ({
     render: () =>
-      `<div>${render(NavRail, { props: { onSearch: () => {} }, context: new Map([...getAllContexts(), [WORKSPACE_CONTEXT, store]]) }).body}</div>`,
+      `<div>${render(NavRail, { props: { onSearch: () => {}, onPanel: () => {}, paletteOpen: false }, context: new Map([...getAllContexts(), [WORKSPACE_CONTEXT, store]]) }).body}</div>`,
   }));
   return render(Tooltip.Provider, { props: { children } }).body;
 }
