@@ -53,6 +53,19 @@ export function createLabNanoExecution(state: LabState, account: LabNanoAccount,
   function incoming(payload: NanoExecutionIncomingPromptV1): void {
     bus.emit(NANO_EXECUTION_INCOMING_EVENT, payload);
   }
+  const moveWork: LabHandlers[string] = (args) => {
+    requireSignedIn();
+    const request = decodeArgument<NanoMoveWorkRequestV1>(args, 'request', object({ sessionId: string, target: string, grant: string, attachmentIds: arrayOf(string) }));
+    const harness = state.sessions.get(request.sessionId)?.harness;
+    if (harness !== 'nano' && harness !== 'codex' && harness !== 'claude-code' && harness !== 'acp:antigravity') throw 'invalid';
+    if (!devices.some((row) => row.id === request.target && row.online && row.grant === request.grant)) throw 'unpaired';
+    const previous = recovery.get(request.sessionId);
+    if (previous && (previous.target !== request.target || previous.grant !== request.grant)) throw 'unpaired';
+    moves.push(request);
+    const outcome = previous ? 'moved' : 'waiting-for-activation';
+    recovery.set(request.sessionId, { state: outcome, target: request.target, grant: request.grant });
+    return outcome;
+  };
   return {
     nano_execution_sign_in_v1: (args) => {
       requireAvailable();
@@ -144,18 +157,8 @@ export function createLabNanoExecution(state: LabState, account: LabNanoAccount,
         receiver.receive(sessionId);
       }
     },
-    nano_execution_move_v1: (args) => {
-      requireSignedIn();
-      const request = decodeArgument<NanoMoveWorkRequestV1>(args, 'request', object({ sessionId: string, target: string, grant: string, attachmentIds: arrayOf(string) }));
-      if (state.sessions.get(request.sessionId)?.harness !== 'nano') throw 'invalid';
-      if (!devices.some((row) => row.id === request.target && row.online && row.grant === request.grant)) throw 'unpaired';
-      const previous = recovery.get(request.sessionId);
-      if (previous && (previous.target !== request.target || previous.grant !== request.grant)) throw 'unpaired';
-      moves.push(request);
-      const outcome = previous ? 'moved' : 'waiting-for-activation';
-      recovery.set(request.sessionId, { state: outcome, target: request.target, grant: request.grant });
-      return outcome;
-    },
+    nano_execution_move_v1: moveWork,
+    nano_execution_move_v2: moveWork,
     nano_execution_cancel_checkpoint_v1: () => false,
   };
 }

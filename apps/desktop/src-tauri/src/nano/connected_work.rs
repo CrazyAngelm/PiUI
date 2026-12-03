@@ -45,6 +45,15 @@ pub enum ConnectedWorkError {
     NativeDestinationUnavailable,
 }
 
+impl ConnectedWorkError {
+    fn for_move_v1(self) -> Self {
+        match self {
+            Self::NativeDestinationUnavailable => Self::Unavailable,
+            other => other,
+        }
+    }
+}
+
 /// Official local login for the separate provider profile used by transfers.
 #[derive(Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -401,6 +410,17 @@ fn failed_send(cancelled: bool, recovery: Option<&OutgoingRecovery>) -> FailedSe
 
 #[tauri::command]
 pub async fn nano_execution_move_v1(
+    host: State<'_, Arc<NanoHost>>,
+    state: State<'_, HostState>,
+    request: MoveWork,
+) -> Result<MoveOutcome, ConnectedWorkError> {
+    nano_execution_move_v2(host, state, request)
+        .await
+        .map_err(ConnectedWorkError::for_move_v1)
+}
+
+#[tauri::command]
+pub async fn nano_execution_move_v2(
     host: State<'_, Arc<NanoHost>>,
     state: State<'_, HostState>,
     request: MoveWork,
@@ -808,6 +828,18 @@ fn relay_error(error: piui_nano::connected_host::ConnectedHostError) -> Connecte
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn native_preflight_error_uses_the_original_v1_error_vocabulary() {
+        use super::ConnectedWorkError;
+        assert!(matches!(
+            ConnectedWorkError::NativeDestinationUnavailable.for_move_v1(),
+            ConnectedWorkError::Unavailable
+        ));
+        assert!(matches!(
+            ConnectedWorkError::PeerWithoutFusion.for_move_v1(),
+            ConnectedWorkError::PeerWithoutFusion
+        ));
+    }
     use super::*;
 
     #[test]

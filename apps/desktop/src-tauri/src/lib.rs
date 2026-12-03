@@ -1122,6 +1122,7 @@ pub fn run() -> Result<(), tauri::Error> {
             nano::connected_work::nano_execution_pair_v1,
             nano::connected_work::nano_execution_pair_decision_v1,
             nano::connected_work::nano_execution_move_v1,
+            nano::connected_work::nano_execution_move_v2,
             nano::connected_work::nano_execution_cancel_checkpoint_v1,
             nano::connected_work::nano_execution_recovery_v1,
             nano::receive_work::nano_execution_receive_v1,
