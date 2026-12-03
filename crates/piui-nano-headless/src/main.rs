@@ -1011,17 +1011,22 @@ async fn receive_work(
     let mut ownership = host.owner_store()?;
     let fusion = accepts_fusion(settings.interactive, settings.permission);
     let incoming = match channel
-        .receive_offer_with_native(&mut ownership, fusion, |route| async move {
-            native::transport_gate(account, settings).is_ok()
-                && work_checkpoint::preflight_native_route(
-                    host.root(),
-                    route,
-                    settings.accept_antigravity_native,
-                )
-                .await
-                .is_ok()
-                && native::transport_gate(account, settings).is_ok()
-        })
+        .receive_offer_with_admission(
+            &mut ownership,
+            fusion,
+            || gate_incoming_account(account, settings, false).is_ok(),
+            |route| async move {
+                native::transport_gate(account, settings).is_ok()
+                    && work_checkpoint::preflight_native_route(
+                        host.root(),
+                        route,
+                        settings.accept_antigravity_native,
+                    )
+                    .await
+                    .is_ok()
+                    && native::transport_gate(account, settings).is_ok()
+            },
+        )
         .await?
     {
         IncomingWork::Offer(offer) => offer,
@@ -1128,7 +1133,12 @@ async fn receive_work(
     }
     gate_incoming_account(account, settings, prepared.native.is_some())?;
     let activation = channel
-        .accept_from_peer(&mut ownership, &incoming, prepared.manifest_sha256)
+        .accept_from_peer_with_admission(
+            &mut ownership,
+            &incoming,
+            prepared.manifest_sha256,
+            || gate_incoming_account(account, settings, prepared.native.is_some()).is_ok(),
+        )
         .await?;
     let owned = ownership
         .owns_received(offer)
@@ -1222,8 +1232,11 @@ async fn receive_pair(
         permission: Permission::ReadOnly,
     }
     .write(host.root())?;
+    gate_incoming_account(account, settings, false)?;
     let activation = channel
-        .accept_from_peer(ownership, incoming, prepared.manifest_sha256)
+        .accept_from_peer_with_admission(ownership, incoming, prepared.manifest_sha256, || {
+            gate_incoming_account(account, settings, false).is_ok()
+        })
         .await?;
     let owned = ownership
         .owns_received(offer)

@@ -470,11 +470,30 @@ impl<'a> WorkChannel<'a> {
     where
         F: std::future::Future<Output = bool>,
     {
+        self.receive_offer_with_admission(store, accept_fusion, || true, preflight)
+            .await
+    }
+
+    /// Runs the current legacy account check before advertising capabilities
+    /// and again before admitting an offer. Cancellation is always available.
+    pub async fn receive_offer_with_admission<F>(
+        &mut self,
+        store: &mut OwnershipStore<'_>,
+        accept_fusion: bool,
+        legacy_ready: impl Fn() -> bool,
+        preflight: impl FnOnce(NativeRoute) -> F,
+    ) -> Result<IncomingWork, WorkWireError>
+    where
+        F: std::future::Future<Output = bool>,
+    {
         let mut first = self.receive().await?;
         let mut native = None;
         if let Message::CapabilityRequest { channel } = first {
             if channel != self.connection.id() {
                 return Err(WorkWireError::Protocol);
+            }
+            if !legacy_ready() {
+                return Err(WorkWireError::UnsupportedPeer);
             }
             let mut versions = BASE_CHECKPOINT_VERSIONS.to_vec();
             if accept_fusion {
@@ -504,6 +523,9 @@ impl<'a> WorkChannel<'a> {
             Message::Offer { offer } => {
                 if offer.source != self.peer || offer.target != self.own {
                     return Err(WorkWireError::Protocol);
+                }
+                if native.is_none() && !legacy_ready() {
+                    return Err(WorkWireError::UnsupportedPeer);
                 }
                 let mut history = Vec::new();
                 for _ in 0..offer.generation {
@@ -579,12 +601,30 @@ impl<'a> WorkChannel<'a> {
         incoming: &IncomingOffer,
         prepared_digest: [u8; 32],
     ) -> Result<Activation, WorkWireError> {
+        self.accept_from_peer_with_admission(store, incoming, prepared_digest, || true)
+            .await
+    }
+
+    /// Rechecks local authority immediately before sending signed Ready.
+    pub async fn accept_from_peer_with_admission(
+        &mut self,
+        store: &mut OwnershipStore<'_>,
+        incoming: &IncomingOffer,
+        prepared_digest: [u8; 32],
+        ready_to_release: impl Fn() -> bool,
+    ) -> Result<Activation, WorkWireError> {
+        if !ready_to_release() {
+            return Err(WorkWireError::UnsupportedPeer);
+        }
         let ready = store.prepare(
             &incoming.offer,
             &self.peer,
             prepared_digest,
             &incoming.history,
         )?;
+        if !ready_to_release() {
+            return Err(WorkWireError::UnsupportedPeer);
+        }
         self.send(Message::Ready { ready }).await?;
         let Message::Released { release } = self.receive().await? else {
             return Err(WorkWireError::Protocol);

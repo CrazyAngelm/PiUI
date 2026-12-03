@@ -731,6 +731,93 @@ async fn legacy_versions_cross_with_and_without_a_probe_and_with_either_receiver
 }
 
 #[tokio::test]
+async fn legacy_admission_checks_entitlement_without_a_probe_and_rechecks_after_fusion_probe() {
+    for fusion in [false, true] {
+        let (source_still_owns, rejected, rig) = run_pair(
+            async |mut channel, owner, rig| {
+                if fusion {
+                    assert!(
+                        channel
+                            .probe_capabilities()
+                            .await
+                            .unwrap()
+                            .supports_fusion()
+                    );
+                }
+                let sealed = synthetic(rig.source(), if fusion { 3 } else { 1 }, fusion).await;
+                let offer = owner
+                    .offer(&rig.work, rig.target_key.spki(), digest(&sealed.manifest))
+                    .unwrap();
+                assert!(
+                    channel
+                        .stage_on_peer(owner, &offer, rig.source())
+                        .await
+                        .is_err()
+                );
+                owner.can_execute(&rig.work).unwrap()
+            },
+            async |mut channel, owner, _| {
+                let admitted = std::cell::Cell::new(fusion);
+                let result = channel
+                    .receive_offer_with_admission(
+                        owner,
+                        fusion,
+                        || admitted.replace(false),
+                        |_| async { false },
+                    )
+                    .await;
+                channel.close().await.unwrap();
+                matches!(result, Err(WorkWireError::UnsupportedPeer))
+            },
+        )
+        .await;
+        assert!(source_still_owns && rejected);
+        assert!(!rig.target().join("inbox").exists());
+    }
+}
+
+#[tokio::test]
+async fn revocation_during_local_preparation_never_sends_signed_ready() {
+    let (source_still_owns, rejected, _) = run_pair(
+        async |mut channel, owner, rig| {
+            let sealed = synthetic(rig.source(), 1, false).await;
+            let offer = owner
+                .offer(&rig.work, rig.target_key.spki(), digest(&sealed.manifest))
+                .unwrap();
+            assert!(
+                channel
+                    .stage_on_peer(owner, &offer, rig.source())
+                    .await
+                    .is_err()
+            );
+            owner.can_execute(&rig.work).unwrap()
+        },
+        async |mut channel, owner, rig| {
+            let IncomingWork::Offer(incoming) = channel.receive_offer(owner).await.unwrap() else {
+                panic!("expected legacy offer");
+            };
+            channel
+                .receive_checkpoint(&incoming, rig.target())
+                .await
+                .unwrap();
+            let authorized = std::cell::Cell::new(true);
+            let result = channel
+                .accept_from_peer_with_admission(
+                    owner,
+                    &incoming,
+                    incoming.handover().manifest_sha256,
+                    || authorized.replace(false),
+                )
+                .await;
+            channel.close().await.unwrap();
+            matches!(result, Err(WorkWireError::UnsupportedPeer))
+        },
+    )
+    .await;
+    assert!(source_still_owns && rejected);
+}
+
+#[tokio::test]
 async fn the_legacy_receiver_entry_still_reads_an_unprobed_offer_first() {
     // `receive_offer` is the fail-closed wrapper over the explicit entry.
     let (cancelled, (), _) = run_pair(
