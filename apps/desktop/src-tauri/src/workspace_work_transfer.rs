@@ -2179,7 +2179,6 @@ impl WorkspaceHost {
         let (native, preserve_claude) =
             self.check_incoming_native_target(incoming, native, &files)?;
         if let Some(plan) = &plan {
-            self.check_incoming_sidekick_binding(offer, plan)?;
             let existing_sidekick = match &plan.sidekick {
                 Some(row) => self.record(&row.id).ok(),
                 None => None,
@@ -2385,6 +2384,22 @@ impl WorkspaceHost {
                 files: files.to_vec(),
             },
         )?;
+        if let Some(sidekick) = prepared
+            .fusion
+            .as_ref()
+            .and_then(|pair| pair.sidekick.as_ref())
+        {
+            self.inner.transfers.incoming_binding(
+                &derive_session_id(&id, "fusion-sidekick"),
+                &Binding {
+                    work: offer.work_id.clone(),
+                    pin: offer.target.clone(),
+                    native_id: sidekick.native_id.clone(),
+                    generation,
+                    files: Vec::new(),
+                },
+            )?;
+        }
         let (harness, target, preserve_claude) = match &prepared.native {
             None => (HarnessKind::Nano, staged, false),
             Some(provider) => {
@@ -2434,29 +2449,6 @@ impl WorkspaceHost {
             return Err(local_owner_required());
         }
         Ok((target, preserve_claude))
-    }
-
-    fn check_incoming_sidekick_binding(
-        &self,
-        offer: &Handover,
-        plan: &FusionPlan,
-    ) -> Result<(), WorkspaceError> {
-        if let Some(row) = &plan.sidekick {
-            self.inner.transfers.incoming_binding(
-                &row.id,
-                &Binding {
-                    work: offer.work_id.clone(),
-                    pin: offer.target.clone(),
-                    native_id: row.native_id.clone(),
-                    generation: offer
-                        .generation
-                        .checked_add(1)
-                        .ok_or_else(invalid_checkpoint)?,
-                    files: Vec::new(),
-                },
-            )?;
-        }
-        Ok(())
     }
 
     /// Drop the approval of an offer the source cancelled before this
@@ -2608,9 +2600,6 @@ impl WorkspaceHost {
             directory.canonical_path(),
         )?;
         self.check_incoming_native_target(incoming, native, &files)?;
-        if let Some(plan) = &plan {
-            self.check_incoming_sidekick_binding(incoming.offer, plan)?;
-        }
         // A retry of a pair this device already adopted finds its own
         // sidekick live. Only that exact row is exempt, never a stranger.
         let offer_id = incoming.offer.id.text();
@@ -3205,6 +3194,17 @@ mod tests {
             local_workspace_id: &workspace_id,
         };
         let operation = host.live_runtime_operation_gate.lock().await;
+        // The previous generation cannot authorize retaining a longer
+        // local transcript for this new offer.
+        let divergent_local = format!("{returned}{original}");
+        fs::write(&target, &divergent_local).unwrap();
+        assert!(
+            workspace
+                .record_incoming_nano_intent_locked(&host, &local, &incoming)
+                .is_err()
+        );
+        assert_eq!(fs::read_to_string(&target).unwrap(), divergent_local);
+        fs::write(&target, &original).unwrap();
         // The final admission check runs under the receiver's operation gate
         // before signed Ready, with provider login checked separately.
         workspace
@@ -3250,6 +3250,32 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(fs::read_to_string(&target).unwrap(), advanced);
+        for conflict in [
+            Binding {
+                generation: 2,
+                ..original_binding.clone()
+            },
+            Binding {
+                work: local_owner.create_work().unwrap(),
+                ..original_binding.clone()
+            },
+        ] {
+            let alias = Uuid::new_v4().to_string();
+            workspace.inner.transfers.bind(&alias, &conflict).unwrap();
+            let error = workspace
+                .record_incoming_nano_intent_locked(&host, &local, &incoming)
+                .unwrap_err();
+            assert_eq!(error.code, NOT_LOCAL_OWNER);
+            let cache = workspace.inner.transfers.connection.lock().unwrap();
+            cache
+                .as_ref()
+                .unwrap()
+                .execute(
+                    "DELETE FROM workspace_binding WHERE session_id=?1",
+                    [&alias],
+                )
+                .unwrap();
+        }
         drop(operation);
     }
 
