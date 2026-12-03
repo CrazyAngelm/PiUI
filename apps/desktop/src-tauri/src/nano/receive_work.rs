@@ -404,10 +404,22 @@ async fn accept_work(
     // Local trust and preflight are done. Make the approval durable before
     // the ownership store can commit the accepted release: a crash after
     // that commit must still find what this device agreed to.
-    host.workspace
-        .record_incoming_nano_intent(host, connected.identity(), &request)
-        .await
-        .map_err(|_| ConnectedWorkError::Unavailable)?;
+    let native_gate = if prepared.native.is_some() {
+        let gate = host.live_runtime_operation_gate.lock().await;
+        if !nano.can_launch() {
+            return Err(ConnectedWorkError::SignInRequired);
+        }
+        host.workspace
+            .record_incoming_nano_intent_locked(host, connected.identity(), &request)
+            .map_err(|_| ConnectedWorkError::Unavailable)?;
+        Some(gate)
+    } else {
+        host.workspace
+            .record_incoming_nano_intent(host, connected.identity(), &request)
+            .await
+            .map_err(|_| ConnectedWorkError::Unavailable)?;
+        None
+    };
     channel
         .accept_from_peer(&mut store, &incoming, prepared.manifest_sha256)
         .await
@@ -419,6 +431,7 @@ async fn accept_work(
             connected.identity(),
             request,
             event_publisher(app.clone()),
+            native_gate,
         )
         .await
         .map_err(|_| ConnectedWorkError::Unavailable)?;

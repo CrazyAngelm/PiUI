@@ -460,12 +460,19 @@ fn is_link(metadata: &fs::Metadata) -> bool {
 }
 
 fn expect_account(account: &NanoAccount, expected: &str) -> Result<(), Error> {
-    let status = account.status();
+    expect_account_status(&account.status(), expected)
+}
+
+fn expect_account_status(
+    status: &piui_nano::NanoAccountStatusV1,
+    expected: &str,
+) -> Result<(), Error> {
     if status.state != NanoAccountStateV1::SignedIn
         || status.credential_store != Some(NanoCredentialStoreV1::Os)
         || !status
             .user
-            .and_then(|user| user.email)
+            .as_ref()
+            .and_then(|user| user.email.as_deref())
             .is_some_and(|email| email.eq_ignore_ascii_case(expected))
     {
         return Err(Error::Account);
@@ -1005,13 +1012,15 @@ async fn receive_work(
     let fusion = accepts_fusion(settings.interactive, settings.permission);
     let incoming = match channel
         .receive_offer_with_native(&mut ownership, fusion, |route| async move {
-            work_checkpoint::preflight_native_route(
-                host.root(),
-                route,
-                settings.accept_antigravity_native,
-            )
-            .await
-            .is_ok()
+            native::transport_gate(account, settings).is_ok()
+                && work_checkpoint::preflight_native_route(
+                    host.root(),
+                    route,
+                    settings.accept_antigravity_native,
+                )
+                .await
+                .is_ok()
+                && native::transport_gate(account, settings).is_ok()
         })
         .await?
     {
@@ -1022,6 +1031,8 @@ async fn receive_work(
         }
     };
     let offer = incoming.handover();
+    let native_route = incoming.native_route();
+    gate_incoming_account(account, settings, native_route.is_some())?;
     let existing = can_resume_existing(&ownership, offer, running)?;
     let existing_pair = can_resume_pair(&ownership, offer, pairs)?;
     // The exact admission already recorded for this exact offer needs no new
@@ -1039,7 +1050,12 @@ async fn receive_work(
     // earlier local admission already is the decision. Otherwise ask now.
     let ask = !admitted_before && !unattended && settings.transfer.as_ref() != Some(&offer.id);
     if ask
-        && !terminal::approve_transfer(offer.id, settings.permission, console.as_deref_mut()).await
+        && !terminal::approve_transfer(
+            offer.id,
+            settings.ceiling(native_route.map(|route| route.format)),
+            console.as_deref_mut(),
+        )
+        .await
     {
         return Err(Error::Refused);
     }
@@ -1095,6 +1111,7 @@ async fn receive_work(
     {
         return Err(Error::Refused);
     }
+    gate_incoming_account(account, settings, prepared.native.is_some())?;
     Admission {
         handover: offer.clone(),
         account: host.registration().account_id.clone(),
@@ -1109,6 +1126,7 @@ async fn receive_work(
     if prepared.native.is_some() {
         native::preflight_received_native(host.root(), offer, &prepared, mode).await?;
     }
+    gate_incoming_account(account, settings, prepared.native.is_some())?;
     let activation = channel
         .accept_from_peer(&mut ownership, &incoming, prepared.manifest_sha256)
         .await?;
@@ -1142,6 +1160,18 @@ async fn receive_work(
         .acknowledge_active(&mut ownership, &incoming)
         .await?;
     Ok(())
+}
+
+fn gate_incoming_account(
+    account: &NanoAccount,
+    settings: &Settings,
+    native: bool,
+) -> Result<(), Error> {
+    if native {
+        native::transport_gate(account, settings).map(|_| ())
+    } else {
+        native::workspace_gate(account, settings).map(|_| ())
+    }
 }
 
 /// What receiving a pair needs besides the channel.

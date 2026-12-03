@@ -194,8 +194,8 @@ pub use mode::{
     PermissionMode, manifest_admission, manifest_permission_mode,
 };
 pub use native::{
-    install_claude_transcript, snapshot_antigravity_database, verify_antigravity_database,
-    verify_claude_transcript, verify_codex_rollout,
+    check_claude_transcript_target, install_claude_transcript, snapshot_antigravity_database,
+    verify_antigravity_database, verify_claude_transcript, verify_codex_rollout,
 };
 
 pub async fn preflight_native_route(
@@ -207,7 +207,10 @@ pub async fn preflight_native_route(
         antigravity_work_installation, claude_work_installation, codex_work_installation,
     };
     match route.format {
-        NativeHistoryFormat::ClaudeTranscriptV1 => claude_work_installation(root).await,
+        NativeHistoryFormat::ClaudeTranscriptV1 => {
+            native::check_claude_home()?;
+            claude_work_installation(root).await
+        }
         NativeHistoryFormat::CodexRolloutV1 => {
             let profile = managed_native_profile(root, route.format)?;
             codex_work_installation(root, Some(&profile)).await

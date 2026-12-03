@@ -634,6 +634,7 @@ async fn accept_in_background(
             connected.identity(),
             request,
             event_publisher(app.clone()),
+            None,
         )
         .await
         .map_err(unavailable)?;

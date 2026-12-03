@@ -133,7 +133,44 @@ pub fn resolve_work_vendor_login(
 }
 
 pub fn antigravity_work_home() -> Result<PathBuf, NativeRuntimeError> {
-    Ok(native_home_dir()?.join(".gemini"))
+    let home = native_home_dir()?;
+    canonical_gemini_home(&home)
+}
+
+fn canonical_gemini_home(home: &Path) -> Result<PathBuf, NativeRuntimeError> {
+    let gemini = home.join(".gemini");
+    match std::fs::canonicalize(&gemini) {
+        Ok(path) => Ok(path),
+        Err(error)
+            if error.kind() == std::io::ErrorKind::NotFound
+                && std::fs::symlink_metadata(&gemini)
+                    .is_err_and(|err| err.kind() == std::io::ErrorKind::NotFound) =>
+        {
+            std::fs::canonicalize(home)
+                .map(|path| path.join(".gemini"))
+                .map_err(|_| NativeRuntimeError::InvalidConfiguration)
+        }
+        Err(_) => Err(NativeRuntimeError::InvalidConfiguration),
+    }
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn relative_antigravity_profile_uses_the_real_home_depth() {
+    let root = tempfile::tempdir().unwrap();
+    let actual = root.path().join("volume").join("accounts").join("home");
+    std::fs::create_dir_all(&actual).unwrap();
+    let alias = root.path().join("short");
+    std::os::unix::fs::symlink(&actual, &alias).unwrap();
+    let profile = actual.join("host").join("native-profile");
+    std::fs::create_dir_all(&profile).unwrap();
+    let profile = std::fs::canonicalize(profile).unwrap();
+    let gemini = canonical_gemini_home(&alias).unwrap();
+    assert_eq!(gemini, actual.canonicalize().unwrap().join(".gemini"));
+    std::fs::create_dir(&gemini).unwrap();
+    assert_eq!(canonical_gemini_home(&alias).unwrap(), gemini);
+    let relative = relative_profile(&gemini, &profile).unwrap();
+    assert_eq!(gemini.join(relative).canonicalize().unwrap(), profile);
 }
 
 fn relative_profile(home: &Path, profile: &Path) -> Result<String, NativeRuntimeError> {

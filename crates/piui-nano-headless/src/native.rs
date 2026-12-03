@@ -29,7 +29,7 @@ use tokio::task::JoinHandle;
 
 use crate::permission::Permission;
 use crate::web_send;
-use crate::{Error, Settings, expect_account, is_link, private_directory};
+use crate::{Error, Settings, expect_account, expect_account_status, is_link, private_directory};
 
 #[derive(Clone)]
 pub(crate) struct Installed {
@@ -115,32 +115,51 @@ pub(crate) fn workspace_gate(
     account: &NanoAccount,
     settings: &Settings,
 ) -> Result<(AccountGeneration, Vec<NanoModeV1>), Error> {
-    transport_gate(account, settings)?;
     let (generation, status) = account.status_with_generation();
-    if status.selected_workspace_id.as_deref() != Some(&settings.workspace) {
-        return Err(Error::Workspace);
-    }
+    let modes = workspace_modes(status, &settings.email, &settings.workspace, &settings.mode)?;
+    Ok((generation, modes))
+}
+
+fn workspace_modes(
+    status: piui_nano::NanoAccountStatusV1,
+    email: &str,
+    workspace: &str,
+    mode: &str,
+) -> Result<Vec<NanoModeV1>, Error> {
+    verify_transport_status(&status, email, workspace)?;
     let entitlements = status
         .entitlements
         .filter(|entitled| {
-            entitled.workspace_id == settings.workspace
+            entitled.workspace_id == workspace
                 && entitled.features.local_agent
                 && entitled
                     .modes
                     .iter()
-                    .any(|mode| mode.available && mode.id.as_str() == settings.mode)
+                    .any(|entry| entry.available && entry.id.as_str() == mode)
         })
         .ok_or(Error::Workspace)?;
-    Ok((generation, entitlements.modes))
+    Ok(entitlements.modes)
 }
 
-fn transport_gate(account: &NanoAccount, settings: &Settings) -> Result<AccountGeneration, Error> {
-    expect_account(account, &settings.email)?;
+pub(crate) fn transport_gate(
+    account: &NanoAccount,
+    settings: &Settings,
+) -> Result<AccountGeneration, Error> {
     let (generation, status) = account.status_with_generation();
-    if status.selected_workspace_id.as_deref() != Some(&settings.workspace) {
+    verify_transport_status(&status, &settings.email, &settings.workspace)?;
+    Ok(generation)
+}
+
+fn verify_transport_status(
+    status: &piui_nano::NanoAccountStatusV1,
+    email: &str,
+    workspace: &str,
+) -> Result<(), Error> {
+    expect_account_status(status, email)?;
+    if status.selected_workspace_id.as_deref() != Some(workspace) {
         return Err(Error::Workspace);
     }
-    Ok(generation)
+    Ok(())
 }
 
 pub(crate) fn managed_generation(
@@ -177,6 +196,8 @@ pub(crate) async fn preflight_received_native(
         )?;
         work_checkpoint::check_managed_native_transfer(prepared, &profile, owner)
             .map_err(|_| Error::Startup)?;
+    } else {
+        work_checkpoint::check_claude_transcript_target(prepared).map_err(|_| Error::Startup)?;
     }
     Ok(())
 }

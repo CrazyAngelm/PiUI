@@ -113,6 +113,7 @@ pub fn verify_codex_rollout(
 
 fn antigravity_database(path: &Path, native_id: &str) -> Result<Connection, CheckpointError> {
     let path = regular_path(path, false)?;
+    antigravity_sidecars(&path)?;
     if path.file_name().and_then(OsStr::to_str) != Some(format!("{native_id}.db").as_str()) {
         return Err(CheckpointError::Invalid);
     }
@@ -201,16 +202,11 @@ fn antigravity_database(path: &Path, native_id: &str) -> Result<Connection, Chec
 }
 
 pub fn verify_antigravity_database(path: &Path, native_id: &str) -> Result<(), CheckpointError> {
+    verify_antigravity_dependencies(path, native_id)?;
     antigravity_database(path, native_id).map(drop)
 }
 
-/// Capture the SQLite view rather than copying a live database and WAL
-/// independently. Unknown collaboration/artifact layouts fail closed.
-pub fn snapshot_antigravity_database(
-    source: &Path,
-    native_id: &str,
-    directory: &Path,
-) -> Result<PathBuf, CheckpointError> {
+fn verify_antigravity_dependencies(source: &Path, native_id: &str) -> Result<(), CheckpointError> {
     let conversations = source.parent().ok_or(CheckpointError::Invalid)?;
     let profile = conversations.parent().ok_or(CheckpointError::Invalid)?;
     for candidate in [
@@ -224,6 +220,58 @@ pub fn snapshot_antigravity_database(
             Err(error) => return Err(error.into()),
         }
     }
+    Ok(())
+}
+
+pub(super) fn antigravity_sidecars(
+    path: &Path,
+) -> Result<[Option<fs::Metadata>; 2], CheckpointError> {
+    let inspect = |extension| -> Result<Option<fs::Metadata>, CheckpointError> {
+        match fs::symlink_metadata(path.with_extension(extension)) {
+            Ok(meta) if meta.is_file() && !reparse(&meta) => Ok(Some(meta)),
+            Ok(_) => Err(CheckpointError::Invalid),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error.into()),
+        }
+    };
+    // This provider uses SQLite WAL. An unexpected rollback journal must
+    // never be replayed against a newly published checkpoint.
+    match fs::symlink_metadata(path.with_extension("db-journal")) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+        Ok(_) => return Err(CheckpointError::Invalid),
+    }
+    Ok([inspect("db-wal")?, inspect("db-shm")?])
+}
+
+pub(super) fn checkpoint_antigravity_wal(path: &Path) -> Result<(), CheckpointError> {
+    antigravity_sidecars(path)?;
+    let db = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+    )
+    .map_err(|_| CheckpointError::Invalid)?;
+    let (busy, log, checkpointed): (u32, i64, i64) = db
+        .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })
+        .map_err(|_| CheckpointError::Invalid)?;
+    if busy != 0 || log != checkpointed {
+        return Err(CheckpointError::Invalid);
+    }
+    drop(db);
+    fs::OpenOptions::new().write(true).open(path)?.sync_all()?;
+    Ok(())
+}
+
+/// Capture the SQLite view rather than copying a live database and WAL
+/// independently. Unknown collaboration/artifact layouts fail closed.
+pub fn snapshot_antigravity_database(
+    source: &Path,
+    native_id: &str,
+    directory: &Path,
+) -> Result<PathBuf, CheckpointError> {
+    verify_antigravity_dependencies(source, native_id)?;
     let source = antigravity_database(source, native_id)?;
     let target = regular_path(directory, true)?.join(format!("{native_id}.db"));
     File::create_new(&target)?;
@@ -245,22 +293,11 @@ pub fn snapshot_antigravity_database(
 pub fn install_claude_transcript(
     prepared: &PreparedCheckpoint,
 ) -> Result<PathBuf, CheckpointError> {
-    if prepared.native.as_ref().map(|producer| producer.format)
-        != Some(HistoryFormat::ClaudeTranscriptV1)
-    {
-        return Err(CheckpointError::Invalid);
-    }
-    verify_artifact_hash(prepared)?;
-    verify_claude_transcript(&prepared.native_path, &prepared.native_id)?;
-    let target = crate::workspace_runtime::claude_work_transcript(
-        &prepared.project_path,
-        &prepared.native_id,
-    )
-    .map_err(|_| CheckpointError::Invalid)?;
+    let target = check_claude_transcript_target(prepared)?;
     let key = target.parent().ok_or(CheckpointError::Invalid)?;
     let projects = key.parent().ok_or(CheckpointError::Invalid)?;
     let home = projects.parent().ok_or(CheckpointError::Invalid)?;
-    let home = regular_path(home, true)?;
+    let home = private_directory(home)?;
     let projects = private_directory(&home.join("projects"))?;
     let key = private_directory(&projects.join(key.file_name().ok_or(CheckpointError::Invalid)?))?;
     let target = key.join(target.file_name().ok_or(CheckpointError::Invalid)?);
@@ -283,6 +320,58 @@ pub fn install_claude_transcript(
         return Err(CheckpointError::Invalid);
     }
     Ok(target)
+}
+
+pub(super) fn check_claude_home() -> Result<PathBuf, CheckpointError> {
+    let home =
+        crate::workspace_runtime::claude_work_home().map_err(|_| CheckpointError::Invalid)?;
+    optional_direct(&home, true)?;
+    optional_direct(&home.join("projects"), true)?;
+    Ok(home)
+}
+
+fn optional_direct(path: &Path, directory: bool) -> Result<Option<PathBuf>, CheckpointError> {
+    match regular_path(path, directory) {
+        Ok(path) => Ok(Some(path)),
+        Err(CheckpointError::Io(error)) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// Checks the full eventual provider path without creating directories or files.
+pub fn check_claude_transcript_target(
+    prepared: &PreparedCheckpoint,
+) -> Result<PathBuf, CheckpointError> {
+    if prepared.native.as_ref().map(|provider| provider.format)
+        != Some(HistoryFormat::ClaudeTranscriptV1)
+    {
+        return Err(CheckpointError::Invalid);
+    }
+    verify_artifact_hash(prepared)?;
+    verify_claude_transcript(&prepared.native_path, &prepared.native_id)?;
+    let target = crate::workspace_runtime::claude_work_transcript(
+        &prepared.project_path,
+        &prepared.native_id,
+    )
+    .map_err(|_| CheckpointError::Invalid)?;
+    check_claude_target_path(&check_claude_home()?, &target, &prepared.native_path)?;
+    Ok(target)
+}
+
+fn check_claude_target_path(
+    home: &Path,
+    target: &Path,
+    staged: &Path,
+) -> Result<(), CheckpointError> {
+    optional_direct(home, true)?;
+    optional_direct(&home.join("projects"), true)?;
+    optional_direct(target.parent().ok_or(CheckpointError::Invalid)?, true)?;
+    if let Some(existing) = optional_direct(target, false)?
+        && !has_exact_prefix(File::open(staged)?, File::open(existing)?)?
+    {
+        return Err(CheckpointError::Invalid);
+    }
+    Ok(())
 }
 
 pub(super) fn has_exact_prefix(source: File, target: File) -> io::Result<bool> {
@@ -719,6 +808,39 @@ mod tests {
     use super::*;
 
     #[test]
+    fn claude_target_preflight_accepts_a_fresh_home_and_rejects_a_conflicting_file() {
+        let base = tempfile::tempdir().unwrap();
+        let base = fs::canonicalize(base.path()).unwrap();
+        let home = base.join(".claude");
+        let target = home
+            .join("projects")
+            .join("project-key")
+            .join("session.jsonl");
+        let staged = base.join("native.jsonl");
+        fs::write(&staged, b"original\n").unwrap();
+        check_claude_target_path(&home, &target, &staged).unwrap();
+        assert!(!home.exists());
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+        fs::write(&target, b"original\nnext\n").unwrap();
+        check_claude_target_path(&home, &target, &staged).unwrap();
+        fs::write(&target, b"unrelated\n").unwrap();
+        assert!(check_claude_target_path(&home, &target, &staged).is_err());
+        assert_eq!(fs::read(&target).unwrap(), b"unrelated\n");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn antigravity_sidecars_reject_links_without_touching_their_targets() {
+        let root = tempfile::tempdir().unwrap();
+        let db = root.path().join("chat.db");
+        let unrelated = root.path().join("unrelated");
+        fs::write(&unrelated, b"preserve").unwrap();
+        std::os::unix::fs::symlink(&unrelated, db.with_extension("db-shm")).unwrap();
+        assert!(antigravity_sidecars(&db).is_err());
+        assert_eq!(fs::read(unrelated).unwrap(), b"preserve");
+    }
+
+    #[test]
     fn antigravity_backup_relates_the_vendored_uuid_and_sees_wal_records() {
         let base = tempfile::tempdir().unwrap();
         let base = fs::canonicalize(base.path()).unwrap();
@@ -753,6 +875,10 @@ mod tests {
         assert_eq!(marker, "transfer-marker");
         db.execute("INSERT INTO parent_references VALUES (1)", [])
             .unwrap();
+        assert!(verify_antigravity_database(&history, id).is_err());
+        db.execute("DELETE FROM parent_references", []).unwrap();
+        verify_antigravity_database(&history, id).unwrap();
+        fs::create_dir_all(base.join("brain").join(id)).unwrap();
         assert!(verify_antigravity_database(&history, id).is_err());
     }
 }
