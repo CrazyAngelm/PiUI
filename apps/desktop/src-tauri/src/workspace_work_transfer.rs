@@ -629,6 +629,7 @@ fn file_digest(path: &Path) -> Result<String, WorkspaceError> {
 const fn catalog_mode(mode: work_checkpoint::PermissionMode) -> PermissionMode {
     match mode {
         work_checkpoint::PermissionMode::ReadOnly => PermissionMode::ReadOnly,
+        work_checkpoint::PermissionMode::WorkspaceWrite => PermissionMode::WorkspaceWrite,
         work_checkpoint::PermissionMode::Native => PermissionMode::Native,
         work_checkpoint::PermissionMode::FullAccess => PermissionMode::FullAccess,
     }

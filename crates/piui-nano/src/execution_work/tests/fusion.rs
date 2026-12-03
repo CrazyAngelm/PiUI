@@ -510,26 +510,38 @@ async fn a_peer_that_predates_the_probe_closes_and_the_source_rejects_before_fre
         Cancelled { cancellation: Cancelled },
     }
 
-    let (outcome, closed, rig) = run_pair(
-        async |mut channel, owner, rig| {
-            let outcome = channel.probe_capabilities().await;
-            assert!(owner.can_execute(&rig.work).unwrap());
-            outcome.map(|_| ())
-        },
-        async |mut channel, _, _| {
-            let message = channel.receive().await.unwrap();
-            let bytes = serde_json::to_vec(&message).unwrap();
-            // The old decoder fails, so the old receiver closes its channel.
-            assert!(serde_json::from_slice::<OldMessage>(&bytes).is_err());
-            channel.close().await.unwrap();
-            true
-        },
-    )
-    .await;
-    assert!(closed);
-    assert!(matches!(outcome, Err(WorkWireError::UnsupportedPeer)));
-    let owner = OwnershipStore::open(&rig.source().join("owner.sqlite"), &rig.source_key).unwrap();
-    assert!(owner.can_execute(&rig.work).unwrap());
+    for native in [
+        None,
+        Some(NativeRoute {
+            format: native_work::HistoryFormat::AntigravityConversationV1,
+            permission_mode: native_work::Permission::Native,
+        }),
+    ] {
+        let (outcome, closed, rig) = run_pair(
+            async |mut channel, owner, rig| {
+                let outcome = match native {
+                    Some(route) => channel.probe_native(route).await,
+                    None => channel.probe_capabilities().await.map(|_| ()),
+                };
+                assert!(owner.can_execute(&rig.work).unwrap());
+                outcome
+            },
+            async |mut channel, _, _| {
+                let message = channel.receive().await.unwrap();
+                let bytes = serde_json::to_vec(&message).unwrap();
+                // The old decoder fails, so the old receiver closes its channel.
+                assert!(serde_json::from_slice::<OldMessage>(&bytes).is_err());
+                channel.close().await.unwrap();
+                true
+            },
+        )
+        .await;
+        assert!(closed);
+        assert!(matches!(outcome, Err(WorkWireError::UnsupportedPeer)));
+        let owner =
+            OwnershipStore::open(&rig.source().join("owner.sqlite"), &rig.source_key).unwrap();
+        assert!(owner.can_execute(&rig.work).unwrap());
+    }
 }
 
 #[tokio::test]

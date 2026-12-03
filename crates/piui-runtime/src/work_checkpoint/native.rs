@@ -518,6 +518,8 @@ pub(super) async fn prepare(
         )?;
     }
     sync_directories(directories.iter().rev().map(PathBuf::as_path))?;
+    #[cfg(unix)]
+    sync_git_directory_tree(&project.join(".git"))?;
     sync_directories([&project, &attachments, &sessions, &stage_path].map(PathBuf::as_path))?;
     let receipt = Receipt {
         manifest_sha256: format!("{:x}", sha2::digest::Output::<Sha256>::from(digest)),
@@ -632,6 +634,18 @@ pub(super) fn sync_directories<'a>(
     }
     #[cfg(not(unix))]
     let _ = directories;
+    Ok(())
+}
+
+#[cfg(unix)]
+fn sync_git_directory_tree(path: &Path) -> Result<(), CheckpointError> {
+    for entry in fs::read_dir(path)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            sync_git_directory_tree(&entry.path())?;
+        }
+    }
+    File::open(path)?.sync_all()?;
     Ok(())
 }
 
