@@ -627,8 +627,7 @@ pub async fn nano_execution_move_v2(
                     &request.session_id,
                     &target.identity_spki,
                     &request.attachment_ids,
-                    fusion,
-                    native_route,
+                    (fusion, native_route),
                 )
                 .await;
             match sealed {

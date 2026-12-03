@@ -907,7 +907,7 @@ impl WorkspaceHost {
         &self,
         record: &PersistedSession,
     ) -> Result<(), WorkspaceError> {
-        if records_transfer_ownership(&record) {
+        if records_transfer_ownership(record) {
             self.inner
                 .transfers
                 .require_owner(&record.id, record.native_id.as_deref())?;
@@ -1446,9 +1446,9 @@ impl WorkspaceHost {
         session_id: &str,
         target: &Spki,
         approved_attachment_ids: &[String],
-        fusion: Option<FusionMove>,
-        native_route: Option<Route>,
+        checkpoint: (Option<FusionMove>, Option<Route>),
     ) -> Result<SealedNanoWork, WorkspaceError> {
+        let (fusion, native_route) = checkpoint;
         if host.safe_mode {
             return Err(WorkspaceError::safe_mode());
         }
@@ -2344,14 +2344,14 @@ impl WorkspaceHost {
             directory.canonical_path(),
         )?;
         self.check_incoming_native_target(incoming, native, &files)?;
-        if incoming.prepared.native.is_some() {
-            if self.has_other_project_writer(
+        if incoming.prepared.native.is_some()
+            && self.has_other_project_writer(
                 host,
                 &[&incoming.offer.id.text()],
                 directory.canonical_path(),
-            )? {
-                return Err(unsettled());
-            }
+            )?
+        {
+            return Err(unsettled());
         }
         self.inner
             .transfers
@@ -4914,7 +4914,7 @@ mod tests {
 
         let refused = host
             .workspace
-            .seal_nano_work(&host, &identity, &id, target.spki(), &[], None, None)
+            .seal_nano_work(&host, &identity, &id, target.spki(), &[], (None, None))
             .await
             .err()
             .expect("a merge in progress cannot be sealed");
