@@ -37,7 +37,7 @@
   import { chatTree } from './chatTree';
   import { dictationSource } from '../nano/dictationSource.svelte';
   import { nanoAccount } from '../nano/nanoAccount.svelte';
-  import { nanoWorkRecovery } from '../nano/nanoWorkRecovery.svelte';
+  import { isNativeWorkHarness, nanoWorkRecovery } from '../nano/nanoWorkRecovery.svelte';
   import { remoteMode, hostSupports, pipelineSectionAvailable } from '../nano/remoteMode';
   import { remoteShell } from '../nano/remoteShell.svelte';
   import { chipFor, creditsText } from '../nano/nanoView';
@@ -199,7 +199,7 @@
     const project = projects.find((row) => row.id === session.workspaceId);
     const canMove = !remoteMode && !store.safeMode && nanoAccount.signedIn
       && nanoAccount.status?.capabilities?.executionHosts === true && !session.runId
-      && (session.harness === 'claude-code' || session.harness === 'codex' || session.harness === 'acp:antigravity' || (session.harness === 'nano'
+      && (isNativeWorkHarness(session.harness) || (session.harness === 'nano'
         && (session.model?.provider === undefined || session.model.provider === 'nano')))
       && (fusionMembership.peek(session.id)?.role === null || fusionMembership.isMovableLead(session.id)) && !linkParentOf?.(session.id)
       && project?.trust === 'trusted' && !project.missing;

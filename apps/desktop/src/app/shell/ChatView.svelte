@@ -56,7 +56,7 @@
   import SidekickOfBadge from '../fusion/SidekickOfBadge.svelte';
   import { fusionMembership } from '../fusion/fusionMembership.svelte';
   import NanoPetStatus from '../nano/NanoPetStatus.svelte';
-  import { NANO_WORK_STATUS_COPY, nanoWorkRecovery } from '../nano/nanoWorkRecovery.svelte';
+  import { isNativeWorkHarness, NANO_WORK_STATUS_COPY, nanoWorkRecovery } from '../nano/nanoWorkRecovery.svelte';
   import { remoteMode } from '../nano/remoteMode';
   import type { InteractiveAppTarget, InteractiveReplyBlock } from '../interactive/decorate';
   import Mark from '../marks/Mark.svelte';
@@ -80,7 +80,8 @@
   const store = useWorkspace();
 
   const session = $derived(store.catalog.sessions.find((item) => item.id === sessionId));
-  const canReadWorkRecovery = $derived(!remoteMode && !store.safeMode && session?.harness === 'nano');
+  const canReadWorkRecovery = $derived(!remoteMode && !store.safeMode
+    && (session?.harness === 'nano' || isNativeWorkHarness(session?.harness)));
   const workRecovery = $derived(canReadWorkRecovery ? nanoWorkRecovery.get(sessionId) : undefined);
   $effect(() => {
     if (active && canReadWorkRecovery) void nanoWorkRecovery.load(sessionId).catch(() => {});

@@ -1,7 +1,12 @@
 import { SvelteMap } from 'svelte/reactivity';
 import type { NanoExecutionRecoveryV1 } from '../../../../../contracts/nano-execution-ui-v1';
+import type { WorkspaceSession } from '../../../../../contracts/workspace-v15';
 /** The host client loads with its first use, not with the first paint. */
 const loadExecution = () => import('../../host-api/nanoExecutionClient');
+
+export function isNativeWorkHarness(harness: WorkspaceSession['harness'] | undefined): boolean {
+  return harness === 'claude-code' || harness === 'codex' || harness === 'acp:antigravity';
+}
 
 export const NANO_WORK_STATUS_COPY: Readonly<Record<NanoExecutionRecoveryV1['state'], string>> = {
   'waiting-for-activation': 'Paused here. Destination confirmation is still pending.',

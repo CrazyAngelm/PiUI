@@ -105,7 +105,9 @@ test('hand off a Codex conversation and wait for destination activation', async 
   expect(calls[1]).toEqual({ ...calls[0], attachmentIds: [] });
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
+  await expect(lab.main.getByText('Active on the destination. You can close this device.')).toBeVisible();
   await expect(lab.main.getByRole('textbox', { name: 'Message' })).toHaveCount(0);
+  await expect(lab.main.getByRole('button', { name: 'Resume' })).toHaveCount(0);
 });
 
 test('hide connected work when the server capability is unavailable', async ({ lab, page }) => {

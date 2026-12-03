@@ -6,7 +6,7 @@
   import { NANO_EXECUTION_ERROR_COPY, nanoExecution, nanoExecutionError } from '../../host-api/nanoExecutionClient';
   import { Button, Dialog } from '../../lib/ui';
   import { fusionMembership } from '../fusion/fusionMembership.svelte';
-  import { NANO_WORK_STATUS_COPY, nanoWorkRecovery } from '../nano/nanoWorkRecovery.svelte';
+  import { isNativeWorkHarness, NANO_WORK_STATUS_COPY, nanoWorkRecovery } from '../nano/nanoWorkRecovery.svelte';
   import { nanoAccount } from '../nano/nanoAccount.svelte';
   import ContinueInNanoWebDialog from './ContinueInNanoWebDialog.svelte';
   import { useWorkspace } from './context';
@@ -20,7 +20,7 @@
   const workspace = useWorkspace();
   const session = $derived(workspace.catalog.sessions.find((item) => item.id === sessionId));
   const turnRunning = $derived(session?.status === 'running');
-  const native = $derived(session?.harness === 'claude-code' || session?.harness === 'codex' || session?.harness === 'acp:antigravity');
+  const native = $derived(isNativeWorkHarness(session?.harness));
   /** A Fusion lead moves together with its sidekick; the host decides whether the pair can. */
   const pair = $derived(fusionMembership.isLead(sessionId));
   let cancelledWait = $state(false);
