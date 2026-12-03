@@ -2166,10 +2166,10 @@ impl NativeRuntime {
         acp: Option<AcpLaunch>,
     ) -> Result<(Self, NativeEventReceiver), NativeRuntimeError> {
         if !matches!(config.harness, HarnessKind::ClaudeCode | HarnessKind::Codex)
-            && !config
+            && config
                 .harness
                 .acp_agent()
-                .is_some_and(|agent| agent.as_str() == "antigravity")
+                .is_none_or(|agent| agent.as_str() != "antigravity")
         {
             return Err(NativeRuntimeError::InvalidConfiguration);
         }
