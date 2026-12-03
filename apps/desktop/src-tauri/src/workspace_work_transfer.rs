@@ -4636,9 +4636,10 @@ mod tests {
                 PermissionMode::Native,
             ),
         ] {
-            let staged =
+            let mut staged =
                 staged_with_manifest(&host, scratch.path(), &source, &identity, manifest, derived)
                     .await;
+            staged.prepared.native_id = Uuid::new_v4().to_string();
             // An approval saved as Native by an older build cannot raise a
             // read-only manifest: the row follows the signed manifest.
             let mut intent = IncomingIntent::new(&identity, &staged.incoming()).unwrap();
@@ -4666,7 +4667,8 @@ mod tests {
         assert_eq!(seen.len(), 2);
 
         // An approval of ReadOnly stays ReadOnly even under a native manifest.
-        let staged = staged_transfer(&host, scratch.path(), &source, &identity).await;
+        let mut staged = staged_transfer(&host, scratch.path(), &source, &identity).await;
+        staged.prepared.native_id = Uuid::new_v4().to_string();
         let mut intent = IncomingIntent::new(&identity, &staged.incoming()).unwrap();
         intent.data.permission_mode = PermissionMode::ReadOnly;
         host.workspace
