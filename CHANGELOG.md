@@ -4,6 +4,13 @@ All notable changes to Nano Desktop (formerly PiUI) are documented here.
 
 Nano Desktop is currently a developer preview. Versions before 1.0 may change without a stable migration promise; changes to typed host contracts remain versioned under `contracts/`.
 
+## [0.3.19] - 2026-12-03
+
+### Added
+
+- Open existing local Claude Code, Codex and Antigravity conversations in each project's **Open existing session…** menu. Nano Desktop opens the provider's original chat with its history.
+- Move a conversation to a connected Nano Harness 0.1.8 server and return it with its original provider, session ID, history, Git checkpoint and selected attachments. Sign into the provider on the receiving machine.
+
 ## [0.3.18] - 2026-12-01
 
 ### Added
@@ -476,7 +483,8 @@ PiUI is now a desktop workbench for native agent harnesses and multi-agent pipel
 - Added cache-first session discovery, bounded transcript rendering, explicit project trust, personal chats, and typed local Pi RPC streaming.
 - Added safe rebuildable indexing, versioned host contracts, extension manifest validation, fake runtime scenarios, and platform/security foundations.
 
-[Unreleased]: https://github.com/CrazyAngelm/PiUI/compare/v0.3.16...HEAD
+[Unreleased]: https://github.com/CrazyAngelm/PiUI/compare/v0.3.19...HEAD
+[0.3.19]: https://github.com/CrazyAngelm/PiUI/compare/v0.3.18...v0.3.19
 [0.3.16]: https://github.com/CrazyAngelm/PiUI/compare/v0.3.15...v0.3.16
 [0.3.15]: https://github.com/CrazyAngelm/PiUI/compare/v0.3.14...v0.3.15
 [0.3.14]: https://github.com/CrazyAngelm/PiUI/compare/v0.3.13...v0.3.14

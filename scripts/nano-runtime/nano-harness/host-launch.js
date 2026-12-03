@@ -7,9 +7,11 @@ const usage = [
   "Nano Harness connected host",
   "  nano-harness host login --email <account-email>",
   "  nano-harness host logout --email <account-email>",
+  "  nano-harness host native-login <codex|antigravity>",
   "  nano-harness host serve --email <account-email> --workspace <id> --mode <mode> [--pair <dev_id>]",
   "      [--accept-controller <dev_id> | --accept-transfer <uuid>] [--resume <uuid>]",
   "      [--permission <read-only|native|full-access>] [--interactive]",
+  "      [--accept-codex-workspace-write] [--accept-antigravity-native]",
   "  With --interactive, type: prompt <uuid> <text> | pair-return <uuid> | return <uuid> | cancel-return <uuid>",
   "  To continue a Nano Web dialog: web-inbox | web-accept <ctr_id> | web-prompt <ctr_id> <text>",
   "  To copy an idle chat to Nano Web: web-send <uuid or ctr_id> [--file <relative-path>]... [--attachment <id>]...",
@@ -33,7 +35,8 @@ export function runConnectedHost(args) {
     console.log(usage);
     return 0;
   }
-  if (!["login", "logout", "serve", "fusion"].includes(operation)
+  if (!["login", "logout", "native-login", "serve", "fusion"].includes(operation)
+    || (operation === "native-login" && (options.length !== 1 || !["codex", "antigravity"].includes(options[0])))
     || options.some(option => /^--(?:node|package)(?:=|$)/.test(option))) {
     throw new Error("Invalid connected host command. Use nano-harness host --help.");
   }

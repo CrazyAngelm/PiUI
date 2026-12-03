@@ -125,6 +125,22 @@ Install it with `npm install --global --ignore-scripts ./nano-harness-<version>-
 hosting uses the local operating-system credential store. Run
 `nano-harness host --help` for the account, pairing and transfer options.
 
+### Receive Claude Code, Codex and Antigravity conversations
+
+Use the service account that runs `nano-harness host serve`. Claude Code uses
+that account's existing Claude subscription sign-in. Run
+`nano-harness host native-login codex` or
+`nano-harness host native-login antigravity` to sign into a receiving profile on
+the server. For Antigravity, start the host with `--accept-antigravity-native`
+to accept its native review mode. Use `--accept-codex-workspace-write` to
+preserve workspace write access when the Codex conversation requests it.
+
+In Nano Desktop, open the existing conversation under its own harness and
+choose **Move work to another device**. Once the server confirms the move, type
+`prompt <uuid> <text>` in its interactive host to continue the same native
+conversation. To return it, use `pair-return <uuid>` and `return <uuid>`.
+Close the conversation in the provider's other clients before moving it.
+
 ### Continue a Nano Web dialog on the host
 
 Start `nano-harness host serve --interactive` with your account, workspace and
