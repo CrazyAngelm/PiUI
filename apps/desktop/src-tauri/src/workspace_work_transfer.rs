@@ -373,6 +373,80 @@ impl Bindings {
         session_id: &str,
         native_id: Option<&str>,
     ) -> Result<Option<Binding>, WorkspaceError> {
+        self.read_with(|connection| {
+            let binding = exact_binding(connection, session_id)?;
+            if let Some(binding) = binding {
+                // A supplied native identity must stay associated with this row.
+                if native_id.is_some_and(|native_id| native_id != binding.native_id) {
+                    return Err(local_owner_required());
+                }
+                return Ok(Some(binding));
+            }
+            if let Some(native_id) = native_id {
+                let alias: bool = connection
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM workspace_binding WHERE native_id = ?1)",
+                        [native_id],
+                        |row| row.get(0),
+                    )
+                    .map_err(|_| local_owner_required())?;
+                if alias {
+                    return Err(local_owner_required());
+                }
+            }
+            Ok(None)
+        })
+    }
+
+    // Old catalog rows stay fenced by their own generation. An incoming
+    // transfer may supersede those rows without opening an execution alias.
+    fn incoming_binding(
+        &self,
+        session_id: &str,
+        expected: &Binding,
+    ) -> Result<Option<Binding>, WorkspaceError> {
+        self.read_with(|connection| {
+            let exact = exact_binding(connection, session_id)?;
+            if exact.as_ref().is_some_and(|binding| binding != expected) {
+                return Err(local_owner_required());
+            }
+            let mut aliases = connection
+                .prepare(
+                    "SELECT work, pin, generation FROM workspace_binding
+                     WHERE native_id = ?1 AND session_id != ?2",
+                )
+                .map_err(|_| local_owner_required())?;
+            let pin = expected.pin.to_text();
+            let work = serde_json::to_string(&expected.work).map_err(|_| local_owner_required())?;
+            let mut rows = aliases
+                .query(params![expected.native_id, session_id])
+                .map_err(|_| local_owner_required())?;
+            while let Some(row) = rows.next().map_err(|_| local_owner_required())? {
+                let generation: String = row.get(2).map_err(|_| local_owner_required())?;
+                if row
+                    .get::<_, String>(0)
+                    .map_err(|_| local_owner_required())?
+                    != work
+                    || row
+                        .get::<_, String>(1)
+                        .map_err(|_| local_owner_required())?
+                        != pin
+                    || generation
+                        .parse::<u64>()
+                        .map_err(|_| local_owner_required())?
+                        >= expected.generation
+                {
+                    return Err(local_owner_required());
+                }
+            }
+            Ok(exact)
+        })
+    }
+
+    fn read_with(
+        &self,
+        query: impl FnOnce(&Connection) -> Result<Option<Binding>, WorkspaceError>,
+    ) -> Result<Option<Binding>, WorkspaceError> {
         let cached = lock(&self.connection)?;
         let local_connection;
         let connection = if let Some(connection) = cached.as_ref() {
@@ -393,27 +467,7 @@ impl Bindings {
             local_connection = open_bindings(&root, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
             &local_connection
         };
-        let binding = exact_binding(connection, session_id)?;
-        if let Some(binding) = binding {
-            // A supplied native identity must stay associated with this row.
-            if native_id.is_some_and(|native_id| native_id != binding.native_id) {
-                return Err(local_owner_required());
-            }
-            return Ok(Some(binding));
-        }
-        if let Some(native_id) = native_id {
-            let alias: bool = connection
-                .query_row(
-                    "SELECT EXISTS(SELECT 1 FROM workspace_binding WHERE native_id = ?1)",
-                    [native_id],
-                    |row| row.get(0),
-                )
-                .map_err(|_| local_owner_required())?;
-            if alias {
-                return Err(local_owner_required());
-            }
-        }
-        Ok(None)
+        query(connection)
     }
 
     fn bind(&self, session_id: &str, binding: &Binding) -> Result<(), WorkspaceError> {
@@ -2125,6 +2179,7 @@ impl WorkspaceHost {
         let (native, preserve_claude) =
             self.check_incoming_native_target(incoming, native, &files)?;
         if let Some(plan) = &plan {
+            self.check_incoming_sidekick_binding(offer, plan)?;
             let existing_sidekick = match &plan.sidekick {
                 Some(row) => self.record(&row.id).ok(),
                 None => None,
@@ -2289,8 +2344,8 @@ impl WorkspaceHost {
             incoming.prepared,
             directory.canonical_path(),
         )?;
+        self.check_incoming_native_target(incoming, native, &files)?;
         if incoming.prepared.native.is_some() {
-            self.check_incoming_native_target(incoming, native, &files)?;
             if self.has_other_project_writer(
                 host,
                 &[&incoming.offer.id.text()],
@@ -2320,15 +2375,16 @@ impl WorkspaceHost {
             .checked_add(1)
             .ok_or_else(invalid_checkpoint)?;
         let id = offer.id.text();
-        let binding = self.inner.transfers.read(&id, Some(&prepared.native_id))?;
-        if let Some(binding) = &binding
-            && (binding.work != offer.work_id
-                || binding.pin != offer.target
-                || binding.generation != generation
-                || binding.files != files)
-        {
-            return Err(local_owner_required());
-        }
+        let binding = self.inner.transfers.incoming_binding(
+            &id,
+            &Binding {
+                work: offer.work_id.clone(),
+                pin: offer.target.clone(),
+                native_id: prepared.native_id.clone(),
+                generation,
+                files: files.to_vec(),
+            },
+        )?;
         let (harness, target, preserve_claude) = match &prepared.native {
             None => (HarnessKind::Nano, staged, false),
             Some(provider) => {
@@ -2378,6 +2434,29 @@ impl WorkspaceHost {
             return Err(local_owner_required());
         }
         Ok((target, preserve_claude))
+    }
+
+    fn check_incoming_sidekick_binding(
+        &self,
+        offer: &Handover,
+        plan: &FusionPlan,
+    ) -> Result<(), WorkspaceError> {
+        if let Some(row) = &plan.sidekick {
+            self.inner.transfers.incoming_binding(
+                &row.id,
+                &Binding {
+                    work: offer.work_id.clone(),
+                    pin: offer.target.clone(),
+                    native_id: row.native_id.clone(),
+                    generation: offer
+                        .generation
+                        .checked_add(1)
+                        .ok_or_else(invalid_checkpoint)?,
+                    files: Vec::new(),
+                },
+            )?;
+        }
+        Ok(())
     }
 
     /// Drop the approval of an offer the source cancelled before this
@@ -2528,8 +2607,9 @@ impl WorkspaceHost {
             incoming.prepared,
             directory.canonical_path(),
         )?;
-        if incoming.prepared.native.is_some() {
-            self.check_incoming_native_target(incoming, native, &files)?;
+        self.check_incoming_native_target(incoming, native, &files)?;
+        if let Some(plan) = &plan {
+            self.check_incoming_sidekick_binding(incoming.offer, plan)?;
         }
         // A retry of a pair this device already adopted finds its own
         // sidekick live. Only that exact row is exempt, never a stranger.
@@ -2993,6 +3073,184 @@ mod tests {
                 .is_err(),
             "a different closer cannot lend its shutdown to a transfer"
         );
+    }
+
+    #[tokio::test]
+    async fn returned_claude_preflights_and_adopts_with_a_fenced_original_row() {
+        // Set the provider's home only in this test subprocess, away from
+        // both the real account and other tests sharing the parent's env.
+        const ISOLATED: &str = "PIUI_TEST_RETURNED_CLAUDE";
+        let scratch = tempfile::tempdir().unwrap();
+        if std::env::var_os(ISOLATED).is_none() {
+            let name = module_path!().split_once("::").unwrap().1;
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    &format!(
+                        "{name}::returned_claude_preflights_and_adopts_with_a_fenced_original_row"
+                    ),
+                    "--nocapture",
+                ])
+                .env(ISOLATED, "1")
+                .env("CLAUDE_CONFIG_DIR", scratch.path().join(".claude"))
+                .output()
+                .unwrap();
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            assert!(
+                output.status.success() && stdout.contains("1 passed"),
+                "{stdout}\n{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
+
+        let host = HostState::open(scratch.path(), false).unwrap();
+        let workspace = &host.workspace;
+        let root = workspace.execution_host_root().unwrap();
+        let local = IdentityKey::generate().unwrap();
+        let remote = IdentityKey::generate().unwrap();
+        let mut local_owner = workspace.execution_owner_store(&local).unwrap();
+        let mut remote_owner =
+            OwnershipStore::open(&scratch.path().join("remote.sqlite3"), &remote).unwrap();
+        let work = local_owner.create_work().unwrap();
+        let native_id = Uuid::new_v4().to_string();
+        let origin = Uuid::new_v4().to_string();
+        let original_binding = Binding {
+            work: work.clone(),
+            pin: local.spki().clone(),
+            native_id: native_id.clone(),
+            generation: 0,
+            files: Vec::new(),
+        };
+        workspace
+            .inner
+            .transfers
+            .bind(&origin, &original_binding)
+            .unwrap();
+        let outbound = local_owner.offer(&work, remote.spki(), [11; 32]).unwrap();
+        let ready = remote_owner
+            .prepare(&outbound, local.spki(), [11; 32], &[])
+            .unwrap();
+        let release = local_owner.release_after_stop(&outbound, &ready).unwrap();
+        remote_owner.accept(&release, local.spki()).unwrap();
+
+        let original = format!(
+            "{}\n",
+            serde_json::json!({
+                "type": "user", "sessionId": native_id, "message": {"content": "first turn"},
+            })
+        );
+        let returned = format!(
+            "{original}{}\n",
+            serde_json::json!({
+                "type": "user", "sessionId": native_id, "message": {"content": "server turn"},
+            })
+        );
+        let producer = Producer {
+            format: HistoryFormat::ClaudeTranscriptV1,
+            version: "2.1.332".into(),
+            rollout_file_name: None,
+        };
+        let manifest = serde_json::to_vec(&serde_json::json!({
+            "version": 4, "nativeId": native_id, "permissionMode": "read-only",
+            "native": producer, "files": [], "attachments": [],
+            "checkpoint": {"sha256": format!("{:x}", Sha256::digest(&returned)), "size": returned.len()},
+            "git": {
+                "head": "a".repeat(40), "branch": null, "indexPatch": null,
+                "indexSha256": "a".repeat(64),
+                "bundle": {"sha256": "b".repeat(64), "size": 1},
+            },
+        })).unwrap();
+        let digest = Sha256::digest(&manifest).into();
+        let offer = remote_owner.offer(&work, local.spki(), digest).unwrap();
+        let inbox = root.join("inbox").join(offer.id.text());
+        fs::create_dir_all(&inbox).unwrap();
+        fs::write(inbox.join("manifest.json"), &manifest).unwrap();
+        let stage = root
+            .join("work")
+            .join(offer.id.text())
+            .join("stage-fixture");
+        fs::create_dir_all(stage.join("project")).unwrap();
+        fs::create_dir(stage.join("sessions")).unwrap();
+        let staged = stage.join("sessions").join(format!("{native_id}.jsonl"));
+        fs::write(&staged, &returned).unwrap();
+        let prepared = PreparedCheckpoint {
+            native_id: native_id.clone(),
+            native_path: staged,
+            project_path: stage.join("project"),
+            attachments: Vec::new(),
+            manifest_sha256: digest,
+            permission_mode: work_checkpoint::PermissionMode::ReadOnly,
+            fusion: None,
+            native: Some(producer),
+        };
+        let workspace_id = workspace
+            .register_prepared_nano_project(&host, &offer, &prepared)
+            .await
+            .unwrap();
+        host.index
+            .lock()
+            .unwrap()
+            .update_project_trust(&workspace_id, TrustState::Trusted)
+            .unwrap();
+        let target = claude_work_transcript(&prepared.project_path, &native_id).unwrap();
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+        fs::write(&target, &original).unwrap();
+        let mut row = fixture_row(&origin, &workspace_id, &native_id, &target);
+        row.harness = HarnessKind::ClaudeCode;
+        workspace.insert_record(row).unwrap();
+        let incoming = IncomingNanoWork {
+            offer: &offer,
+            prepared: &prepared,
+            local_workspace_id: &workspace_id,
+        };
+        let operation = host.live_runtime_operation_gate.lock().await;
+        // The final admission check runs under the receiver's operation gate
+        // before signed Ready, with provider login checked separately.
+        workspace
+            .record_incoming_nano_intent_locked(&host, &local, &incoming)
+            .unwrap();
+        let lineage = remote_owner.ownership_history(&offer).unwrap();
+        let ready = local_owner
+            .prepare(&offer, remote.spki(), digest, &lineage)
+            .unwrap();
+        let released = remote_owner.release_after_stop(&offer, &ready).unwrap();
+        local_owner.accept(&released, remote.spki()).unwrap();
+        workspace
+            .adopt_incoming_nano_work(&host, local.spki(), &incoming)
+            .await
+            .unwrap();
+
+        let active = workspace.record(&offer.id.text()).unwrap();
+        assert_eq!(active.harness, HarnessKind::ClaudeCode);
+        assert_eq!(active.native_id.as_deref(), Some(native_id.as_str()));
+        assert_eq!(fs::read_to_string(&target).unwrap(), returned);
+        assert!(
+            workspace
+                .inner
+                .transfers
+                .require_owner(&active.id, Some(&native_id))
+                .is_ok()
+        );
+        assert!(
+            workspace
+                .inner
+                .transfers
+                .require_owner(&origin, Some(&native_id))
+                .is_err()
+        );
+
+        let advanced = format!("{returned}{original}");
+        fs::write(&target, &advanced).unwrap();
+        workspace
+            .record_incoming_nano_intent_locked(&host, &local, &incoming)
+            .unwrap();
+        workspace
+            .adopt_incoming_nano_work(&host, local.spki(), &incoming)
+            .await
+            .unwrap();
+        assert_eq!(fs::read_to_string(&target).unwrap(), advanced);
+        drop(operation);
     }
 
     #[test]
