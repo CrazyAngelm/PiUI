@@ -3250,16 +3250,14 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(fs::read_to_string(&target).unwrap(), advanced);
-        for conflict in [
-            Binding {
-                generation: 2,
-                ..original_binding.clone()
-            },
-            Binding {
-                work: local_owner.create_work().unwrap(),
-                ..original_binding.clone()
-            },
-        ] {
+        for (work, generation) in [(work, 2), (local_owner.create_work().unwrap(), 0)] {
+            let conflict = Binding {
+                work,
+                generation,
+                pin: local.spki().clone(),
+                native_id: native_id.clone(),
+                files: Vec::new(),
+            };
             let alias = Uuid::new_v4().to_string();
             workspace.inner.transfers.bind(&alias, &conflict).unwrap();
             let error = workspace
