@@ -566,6 +566,34 @@ chats that browser opens. Frames are not end-to-end encrypted in version 1.
 access") and can host the remote shell with `--remote-ui`. Its evidence is
 synthetic and is reported separately from a real server.
 
+### Manage Linux remote access from a terminal
+
+The Linux Desktop exposes terminal commands to the same OS user that runs the
+app. Start Desktop normally, or use a virtual X display on a server without a
+desktop session. The terminal controls the existing Desktop process and shares
+its account and chats. The user session needs a working Secret Service for Nano
+sign-in to persist after Desktop restarts.
+
+- Run `nano-desktop login` to print the normal Nano sign-in URL. When
+  connecting over SSH, forward a loopback port to the same loopback port on the
+  server, then pass that port to `nano-desktop login <port>` before opening the
+  URL in a browser. For example, with `ssh -L 1456:127.0.0.1:1456 user@host`,
+  run `nano-desktop login 1456` as the Desktop user. Run
+  `nano-desktop status` to check the result, or `nano-desktop logout` to sign out.
+- Run `nano-desktop remote on` to enable discovery from Nano Web. Start a
+  browser connection, then check `nano-desktop remote status`. After comparing the
+  code shown in both places, use `nano-desktop remote allow <code>` to approve
+  once or `nano-desktop remote remember <code>` to remember the browser.
+  Use `nano-desktop remote deny <code>` to refuse it or
+  `nano-desktop remote off` to disconnect remote access.
+
+The terminal channel uses a Linux abstract Unix socket named
+`dev.piui.desktop.terminal-v1.<uid>`. Both ends verify the peer UID before
+exchanging one UTF-8 JSON request and one JSON result. It is available only
+while Desktop runs, and uses the same account and remote-access handlers as
+the window. Remote access and sign-in retain their safe-mode checks.
+
+
 ## Move work between connected devices
 
 In Settings → Nano account, select **Sign in for connected work** while signed out. On the receiving desktop, open **Receive work…**. The receiver is available while that dialog is open and the signed-in server advertises connected execution hosts.

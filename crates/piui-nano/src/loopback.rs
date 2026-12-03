@@ -56,7 +56,11 @@ impl CallbackListener {
     /// # Errors
     /// [`NanoError::SignInFailed`] when no loopback port can be bound.
     pub async fn bind() -> Result<Self, NanoError> {
-        let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
+        Self::bind_port(0).await
+    }
+
+    pub(crate) async fn bind_port(port: u16) -> Result<Self, NanoError> {
+        let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))
             .await
             .map_err(|_| NanoError::SignInFailed)?;
         let port = listener

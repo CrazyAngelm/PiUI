@@ -4,6 +4,10 @@
 mod goose_nano_shell;
 
 fn main() -> Result<(), tauri::Error> {
+    #[cfg(target_os = "linux")]
+    if let Some(code) = piui_desktop_lib::run_terminal_command() {
+        std::process::exit(code);
+    }
     #[cfg(windows)]
     goose_nano_shell::dispatch(
         piui_runtime::acp_nano::GOOSE_NANO_SHELL_ENV,

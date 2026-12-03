@@ -37,6 +37,8 @@ pub(crate) mod remote_native_proof;
 #[cfg(test)]
 mod remote_tests;
 mod remote_workbench;
+#[cfg(target_os = "linux")]
+pub(crate) mod terminal_cli;
 pub(crate) mod web_dialog;
 pub(crate) mod web_dialog_transfer;
 pub(crate) mod web_send;
