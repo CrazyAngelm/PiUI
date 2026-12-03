@@ -30,6 +30,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
+use piui_contracts::native_work::{HistoryFormat, Permission, Route};
 use piui_remote_host::identity::{IdentityKey, Spki};
 use piui_remote_host::ids::{DeviceId, GrantId};
 use piui_remote_host::tls::PeerKeyPolicy;
@@ -52,7 +53,9 @@ use crate::execution_hosts::{
 use crate::execution_pairing::{
     ControllerPairingPrompt, ExecutionPairingRelay, ExecutionPairingStore, TargetPairingPrompt,
 };
-use crate::execution_work::{IncomingWork, WorkChannel, WorkWireError, verify_checkpoint};
+use crate::execution_work::{
+    IncomingWork, WorkChannel, WorkWireError, verify_checkpoint, verify_native_checkpoint,
+};
 use crate::net::MAX_API_BODY;
 use crate::status::NanoAccountStateV1;
 use crate::store::{CredentialStore, MemoryStore};
@@ -64,12 +67,22 @@ const A_UNTRACKED: &[u8] = b"untracked note from A";
 const B_UNTRACKED: &[u8] = b"untracked note from B";
 const EDITED: &[u8] = b"edited on B";
 const PI_REPLY: &str = "A synthetic response from the local fixture.";
+const CLAUDE_ROUTE: Route = Route {
+    format: HistoryFormat::ClaudeTranscriptV1,
+    permission_mode: Permission::ReadOnly,
+};
 const STEP: Duration = Duration::from_secs(90);
 
 #[tokio::test]
 #[ignore = "set PIUI_TEST_NANO_NODE to the verified Node executable that runs the dev server"]
 async fn a_b_a_over_the_dev_relay_with_synthetic_checkpoints() {
-    scenario(&env_path("PIUI_TEST_NANO_NODE"), None).await;
+    scenario(&env_path("PIUI_TEST_NANO_NODE"), None, None).await;
+}
+
+#[tokio::test]
+#[ignore = "set PIUI_TEST_NANO_NODE to the verified Node executable that runs the dev server"]
+async fn a_b_a_over_the_dev_relay_with_synthetic_claude_history() {
+    scenario(&env_path("PIUI_TEST_NANO_NODE"), None, Some(CLAUDE_ROUTE)).await;
 }
 
 #[tokio::test]
@@ -88,6 +101,7 @@ async fn a_b_a_over_the_dev_relay_with_the_real_nano_harness() {
             node: node.clone(),
             cli,
         }),
+        None,
     )
     .await;
 }
@@ -472,7 +486,13 @@ struct Pulled {
 
 /// The controller: finds the target in the relay directory, opens its grant
 /// channel pinned to the local pairing record, then stages and releases.
-async fn push(src: &mut Peer, dst_key: &Spki, offer: &Handover, staging: &Path) -> Pushed {
+async fn push(
+    src: &mut Peer,
+    dst_key: &Spki,
+    offer: &Handover,
+    staging: &Path,
+    native: Option<Route>,
+) -> Pushed {
     let relay = &src.relay;
     let key = &src.key;
     let events = &mut src.events;
@@ -494,9 +514,7 @@ async fn push(src: &mut Peer, dst_key: &Spki, offer: &Handover, staging: &Path) 
         .expect("a local pin")
         .clone();
     assert_eq!(&pin, dst_key);
-    verify_checkpoint(staging, &offer.manifest_sha256)
-        .await
-        .expect("sealed checkpoint");
+    verify_staged_format(staging, &offer.manifest_sha256, native).await;
     let mut owner = OwnershipStore::open(&src.root.join("ownership.sqlite3"), key).expect("owner");
     owner
         .remember_destination(
@@ -526,6 +544,12 @@ async fn push(src: &mut Peer, dst_key: &Spki, offer: &Handover, staging: &Path) 
     let mut ignored = |_: RelayEvent| {};
     let mut channel =
         WorkChannel::new(connection, relay, events, grant, &mut ignored).expect("work channel");
+    if let Some(route) = native {
+        channel
+            .probe_native(route)
+            .await
+            .expect("approved Claude route");
+    }
     let ready = match channel.stage_on_peer(&mut owner, offer, staging).await {
         Ok(ready) => ready,
         Err(error) => {
@@ -554,6 +578,7 @@ async fn pull(
     manifest: &[u8],
     ack: Ack,
     installed: Option<&Installed>,
+    native: Option<Route>,
 ) -> Pulled {
     let relay = &dst.relay;
     let key = &dst.key;
@@ -590,7 +615,14 @@ async fn pull(
     let mut channel =
         WorkChannel::new(connection, relay, events, grant_id, &mut ignored).expect("work channel");
     let mut owner = OwnershipStore::open(&dst.root.join("ownership.sqlite3"), key).expect("owner");
-    let IncomingWork::Offer(incoming) = channel.receive_offer(&mut owner).await.expect("offer")
+    let IncomingWork::Offer(incoming) = channel
+        .receive_offer_with_native(
+            &mut owner,
+            false,
+            |route| async move { native == Some(route) },
+        )
+        .await
+        .expect("offer")
     else {
         panic!("an offer");
     };
@@ -605,9 +637,7 @@ async fn pull(
             .expect("manifest"),
         manifest
     );
-    verify_checkpoint(&stage, &offer.manifest_sha256)
-        .await
-        .expect("staged checkpoint");
+    verify_staged_format(&stage, &offer.manifest_sha256, native).await;
     let prepared = match installed {
         Some(installed) => Some(
             prepare_installed_checkpoint(
@@ -651,6 +681,7 @@ async fn transfer(
     staging: &Path,
     ack: Ack,
     installed: Option<&Installed>,
+    native: Option<Route>,
 ) -> (Pushed, Pulled) {
     assert_eq!(offer.source, *src.key.spki());
     assert_eq!(offer.target, *dst.key.spki());
@@ -662,8 +693,8 @@ async fn transfer(
         .expect("sealed manifest");
     tokio::time::timeout(STEP, async {
         tokio::join!(
-            push(src, &dst_key, offer, staging),
-            pull(dst, &src_key, offer, &manifest, ack, installed)
+            push(src, &dst_key, offer, staging, native),
+            pull(dst, &src_key, offer, &manifest, ack, installed, native)
         )
     })
     .await
@@ -707,20 +738,50 @@ fn hash(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
-/// A sealed version-1 checkpoint without Git: only the relay and ownership
-/// are exercised. Objects are stored by digest, the manifest is written last.
-async fn write_synthetic(staging: &Path, parts: &Parts) -> Vec<u8> {
+async fn verify_staged_format(path: &Path, digest: &[u8; 32], native: Option<Route>) {
+    if let Some(route) = native {
+        assert_eq!(
+            verify_native_checkpoint(path, digest)
+                .await
+                .expect("native checkpoint"),
+            route
+        );
+    } else {
+        verify_checkpoint(path, digest)
+            .await
+            .expect("Pi checkpoint");
+    }
+}
+
+fn claude_history(cwd: &Path, include_reply: bool) -> Vec<u8> {
+    let prompt = json!({"type":"user", "sessionId":NATIVE_ID, "cwd":cwd, "message":{"role":"user", "content":"Continue this work."}});
+    let mut text = format!("{prompt}\n");
+    if include_reply {
+        let reply = json!({"type":"assistant", "sessionId":NATIVE_ID, "message":{"role":"assistant", "content":[{"type":"text", "text": PI_REPLY}]}});
+        text.push_str(&format!("{reply}\n"));
+    }
+    text.into_bytes()
+}
+
+/// A sealed checkpoint without Git. Only the relay and ownership are exercised.
+async fn write_synthetic(staging: &Path, parts: &Parts, native: Option<Route>) -> Vec<u8> {
     let describe = |bytes: &[u8]| json!({ "sha256": hash(bytes), "size": bytes.len() });
     let mut file = describe(&parts.file);
     file["path"] = json!("project/file.txt");
     let mut attachment = describe(&parts.report);
     attachment["id"] = json!("report");
     attachment["path"] = json!("report.bin");
-    let manifest = serde_json::to_vec(&json!({
+    let mut manifest = json!({
         "version": 1, "nativeId": NATIVE_ID, "checkpoint": describe(&parts.history),
         "files": [file], "attachments": [attachment],
-    }))
-    .expect("manifest");
+    });
+    if let Some(route) = native {
+        assert_eq!(route, CLAUDE_ROUTE);
+        manifest["version"] = json!(4);
+        manifest["permissionMode"] = json!(route.permission_mode);
+        manifest["native"] = json!({ "format": route.format, "version": "2.1.332" });
+    }
+    let manifest = serde_json::to_vec(&manifest).expect("manifest");
     fs::create_dir(staging.join("objects"))
         .await
         .expect("objects");
@@ -1036,7 +1097,7 @@ fn digest_of(manifest: &[u8]) -> [u8; 32] {
     Sha256::digest(manifest).into()
 }
 
-async fn scenario(node: &Path, installed: Option<Installed>) {
+async fn scenario(node: &Path, installed: Option<Installed>, native: Option<Route>) {
     let server = DevServer::start(node).await;
     let mut a = Peer::start("A", &server.origin).await;
     let mut b = Peer::start("B", &server.origin).await;
@@ -1086,11 +1147,15 @@ async fn scenario(node: &Path, installed: Option<Installed>) {
         )
     } else {
         let parts = Parts {
-            history: native_history(&workspace_path, None).into_bytes(),
+            history: if native.is_some() {
+                claude_history(&workspace_path, false)
+            } else {
+                native_history(&workspace_path, None).into_bytes()
+            },
             file: b"worktree".to_vec(),
             report: report.clone(),
         };
-        (None, write_synthetic(&stage0, &parts).await)
+        (None, write_synthetic(&stage0, &parts, native).await)
     };
     // Only this test's own directory goes; nothing else is touched.
     workspace
@@ -1116,6 +1181,7 @@ async fn scenario(node: &Path, installed: Option<Installed>) {
         &stage0,
         Ack::Lose,
         installed.as_ref(),
+        native,
     )
     .await;
     assert!(sent.release.is_err(), "A never saw Active");
@@ -1152,7 +1218,8 @@ async fn scenario(node: &Path, installed: Option<Installed>) {
         .offer(&work, &b_spki, digest0)
         .expect("same offer");
     assert_eq!(again, offer0);
-    let (sent, replayed) = transfer(&mut a, &mut b, &offer0, &stage0, Ack::Confirm, None).await;
+    let (sent, replayed) =
+        transfer(&mut a, &mut b, &offer0, &stage0, Ack::Confirm, None, native).await;
     sent.release.expect("the replay settles the release");
     assert_eq!(replayed.activation, Activation::AlreadyAccepted);
     assert_eq!(replayed.stage, received.stage);
@@ -1206,11 +1273,15 @@ async fn scenario(node: &Path, installed: Option<Installed>) {
         std::fs::read(stage1.join("manifest.json")).expect("manifest")
     } else {
         let parts = Parts {
-            history: native_history(&b.root, Some(PI_REPLY)).into_bytes(),
+            history: if native.is_some() {
+                claude_history(&workspace_path, true)
+            } else {
+                native_history(&b.root, Some(PI_REPLY)).into_bytes()
+            },
             file: EDITED.to_vec(),
             report: report.clone(),
         };
-        write_synthetic(&stage1, &parts).await
+        write_synthetic(&stage1, &parts, native).await
     };
     let digest1 = digest_of(&manifest1);
     let offer1 = b
@@ -1236,6 +1307,7 @@ async fn scenario(node: &Path, installed: Option<Installed>) {
         &stage1,
         Ack::Confirm,
         installed.as_ref(),
+        native,
     )
     .await;
     sent.release.expect("B saw Active");
@@ -1277,6 +1349,18 @@ async fn scenario(node: &Path, installed: Option<Installed>) {
                 std::fs::read(back.stage.join("objects").join(parts_edited)).expect("edited file"),
                 EDITED
             );
+            if native.is_some() {
+                for (stage, expected) in [
+                    (&received.stage, claude_history(&workspace_path, false)),
+                    (&back.stage, claude_history(&workspace_path, true)),
+                ] {
+                    assert_eq!(
+                        std::fs::read(stage.join("objects").join(hash(&expected)))
+                            .expect("Claude history"),
+                        expected
+                    );
+                }
+            }
         }
     }
 
