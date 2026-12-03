@@ -1129,7 +1129,11 @@ async fn receive_work(
         .mode
         .min(Admission::load(host.root(), offer.id)?.permission);
     if prepared.native.is_some() {
-        native::preflight_received_native(host.root(), offer, &prepared, mode).await?;
+        let already_owned = ownership
+            .owns_received(offer)
+            .map_err(ConnectedHostError::from)?;
+        native::preflight_received_native(host.root(), offer, &prepared, mode, already_owned)
+            .await?;
     }
     gate_incoming_account(account, settings, prepared.native.is_some())?;
     let activation = channel

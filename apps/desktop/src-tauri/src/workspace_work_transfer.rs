@@ -2122,7 +2122,8 @@ impl WorkspaceHost {
             .generation
             .checked_add(1)
             .ok_or_else(invalid_checkpoint)?;
-        let native = self.check_incoming_native_target(incoming, native, &files)?;
+        let (native, preserve_claude) =
+            self.check_incoming_native_target(incoming, native, &files)?;
         if let Some(plan) = &plan {
             let existing_sidekick = match &plan.sidekick {
                 Some(row) => self.record(&row.id).ok(),
@@ -2154,7 +2155,12 @@ impl WorkspaceHost {
         };
         let native = if let Some(producer) = &prepared.native {
             if producer.format == HistoryFormat::ClaudeTranscriptV1 {
-                work_checkpoint::install_claude_transcript(prepared).map_err(checkpoint_failure)?
+                if preserve_claude {
+                    native
+                } else {
+                    work_checkpoint::install_claude_transcript(prepared)
+                        .map_err(checkpoint_failure)?
+                }
             } else {
                 let profile = work_checkpoint::managed_native_profile(
                     &self.execution_host_root()?,
@@ -2303,7 +2309,7 @@ impl WorkspaceHost {
         incoming: &IncomingNanoWork<'_>,
         staged: PathBuf,
         files: &[chat_files::TransferredFile],
-    ) -> Result<PathBuf, WorkspaceError> {
+    ) -> Result<(PathBuf, bool), WorkspaceError> {
         let IncomingNanoWork {
             offer,
             prepared,
@@ -2313,31 +2319,54 @@ impl WorkspaceHost {
             .generation
             .checked_add(1)
             .ok_or_else(invalid_checkpoint)?;
-        let (harness, target) = match &prepared.native {
-            None => (HarnessKind::Nano, staged),
+        let id = offer.id.text();
+        let binding = self.inner.transfers.read(&id, Some(&prepared.native_id))?;
+        if let Some(binding) = &binding
+            && (binding.work != offer.work_id
+                || binding.pin != offer.target
+                || binding.generation != generation
+                || binding.files != files)
+        {
+            return Err(local_owner_required());
+        }
+        let (harness, target, preserve_claude) = match &prepared.native {
+            None => (HarnessKind::Nano, staged, false),
             Some(provider) => {
                 let harness =
                     native_work_harness(provider.format).map_err(|_| invalid_checkpoint())?;
                 let target = if provider.format == HistoryFormat::ClaudeTranscriptV1 {
-                    work_checkpoint::check_claude_transcript_target(prepared)
-                        .map_err(checkpoint_failure)?
+                    if binding.is_some()
+                        && self.inner.transfers.owns_received(&offer.target, offer)?
+                        && let Some(path) = work_checkpoint::owned_claude_transcript(prepared)
+                            .map_err(checkpoint_failure)?
+                    {
+                        (path, true)
+                    } else {
+                        (
+                            work_checkpoint::check_claude_transcript_target(prepared)
+                                .map_err(checkpoint_failure)?,
+                            false,
+                        )
+                    }
                 } else {
                     let profile = work_checkpoint::managed_native_profile(
                         &self.execution_host_root()?,
                         provider.format,
                     )
                     .map_err(checkpoint_failure)?;
-                    work_checkpoint::check_managed_native_transfer(
-                        prepared,
-                        &profile,
-                        managed_generation(&offer.work_id, generation)?,
+                    (
+                        work_checkpoint::check_managed_native_transfer(
+                            prepared,
+                            &profile,
+                            managed_generation(&offer.work_id, generation)?,
+                        )
+                        .map_err(checkpoint_failure)?,
+                        false,
                     )
-                    .map_err(checkpoint_failure)?
                 };
-                (harness, target)
+                (harness, target.0, target.1)
             }
         };
-        let id = offer.id.text();
         target.to_str().ok_or_else(invalid_checkpoint)?;
         if let Ok(existing) = self.record(&id)
             && (existing.harness != harness
@@ -2348,15 +2377,7 @@ impl WorkspaceHost {
         {
             return Err(local_owner_required());
         }
-        if let Some(binding) = self.inner.transfers.read(&id, Some(&prepared.native_id))?
-            && (binding.work != offer.work_id
-                || binding.pin != offer.target
-                || binding.generation != generation
-                || binding.files != files)
-        {
-            return Err(local_owner_required());
-        }
-        Ok(target)
+        Ok((target, preserve_claude))
     }
 
     /// Drop the approval of an offer the source cancelled before this

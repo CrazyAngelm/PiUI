@@ -192,7 +192,7 @@ async fn handover(confirm_activation: bool, cli: Option<PathBuf>) {
     drop(target_owner);
     let mut source_owner =
         OwnershipStore::open(&source_path.join("owner.sqlite"), &source_key).unwrap();
-    let target_owner =
+    let mut target_owner =
         OwnershipStore::open(&target_path.join("owner.sqlite"), &target_key).unwrap();
     assert!(!source_owner.can_execute(&work).unwrap());
     assert!(source_owner.cancel_outgoing(&offer).is_err());
@@ -206,6 +206,25 @@ async fn handover(confirm_activation: bool, cli: Option<PathBuf>) {
     .unwrap()
     .expect("recover this exact sent offer");
     assert_eq!(recovered.activated, confirm_activation);
+    if !confirm_activation {
+        // The receiver has restarted after accepting a release whose Active
+        // was lost. Only the byte-for-byte accepted offer can resume it.
+        assert!(target_owner.owns_received(&offer).unwrap());
+        let mut other = offer.clone();
+        other.manifest_sha256 = [3; 32];
+        assert!(!target_owner.owns_received(&other).unwrap());
+        let ready = target_owner
+            .prepare(&offer, source_key.spki(), digest, &[])
+            .unwrap();
+        let release = source_owner.release_after_stop(&offer, &ready).unwrap();
+        assert_eq!(
+            target_owner.accept(&release, source_key.spki()).unwrap(),
+            Activation::AlreadyAccepted
+        );
+        source_owner
+            .acknowledge_activation(&offer, target_key.spki())
+            .unwrap();
+    }
 }
 
 async fn synthetic_source(root: &Path, contents: &[u8], sha256: &str, many_files: bool) -> Vec<u8> {

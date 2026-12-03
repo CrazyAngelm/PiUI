@@ -194,8 +194,9 @@ pub use mode::{
     PermissionMode, manifest_admission, manifest_permission_mode,
 };
 pub use native::{
-    check_claude_transcript_target, install_claude_transcript, snapshot_antigravity_database,
-    verify_antigravity_database, verify_claude_transcript, verify_codex_rollout,
+    check_claude_transcript_target, install_claude_transcript, owned_claude_transcript,
+    snapshot_antigravity_database, verify_antigravity_database, verify_claude_transcript,
+    verify_codex_rollout,
 };
 
 pub async fn preflight_native_route(

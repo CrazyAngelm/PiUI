@@ -373,6 +373,33 @@ fn optional_direct(path: &Path, directory: bool) -> Result<Option<PathBuf>, Chec
 pub fn check_claude_transcript_target(
     prepared: &PreparedCheckpoint,
 ) -> Result<PathBuf, CheckpointError> {
+    let target = verified_claude_target(prepared)?;
+    check_claude_target_path(&check_claude_home()?, &target, &prepared.native_path)?;
+    Ok(target)
+}
+
+/// Reconciles an already accepted, exact signed generation. Call only with
+/// that ownership proof. A locally extended transcript stays untouched.
+pub fn owned_claude_transcript(
+    prepared: &PreparedCheckpoint,
+) -> Result<Option<PathBuf>, CheckpointError> {
+    let target = verified_claude_target(prepared)?;
+    owned_claude_target(&target, &prepared.native_path)
+}
+
+fn owned_claude_target(target: &Path, staged: &Path) -> Result<Option<PathBuf>, CheckpointError> {
+    let Some(existing) = optional_direct(target, false)? else {
+        return Ok(None);
+    };
+    if has_exact_prefix(File::open(staged)?, File::open(&existing)?)? {
+        return Ok(Some(existing));
+    }
+    // An accepted transfer may still need to install its original extension.
+    claude_target_state(target, staged)?;
+    Ok(None)
+}
+
+fn verified_claude_target(prepared: &PreparedCheckpoint) -> Result<PathBuf, CheckpointError> {
     if prepared.native.as_ref().map(|provider| provider.format)
         != Some(HistoryFormat::ClaudeTranscriptV1)
     {
@@ -380,12 +407,13 @@ pub fn check_claude_transcript_target(
     }
     verify_artifact_hash(prepared)?;
     verify_claude_transcript(&prepared.native_path, &prepared.native_id)?;
+    check_claude_home()?;
     let target = crate::workspace_runtime::claude_work_transcript(
         &prepared.project_path,
         &prepared.native_id,
     )
     .map_err(|_| CheckpointError::Invalid)?;
-    check_claude_target_path(&check_claude_home()?, &target, &prepared.native_path)?;
+    optional_direct(target.parent().ok_or(CheckpointError::Invalid)?, true)?;
     Ok(target)
 }
 
@@ -859,10 +887,16 @@ mod tests {
         let hash = format!("{:x}", Sha256::digest(b"original\n"));
         assert!(check_claude_target_path(&home, &target, &staged).is_err());
         assert!(publish_claude_transcript(&staged, &target, &hash).is_err());
+        // Only the caller with exact accepted ownership can use this path.
+        assert_eq!(
+            owned_claude_target(&target, &staged).unwrap(),
+            Some(target.clone())
+        );
         assert_eq!(fs::read(&target).unwrap(), b"original\nnext\n");
         fs::write(&target, b"unrelated\n").unwrap();
         assert!(check_claude_target_path(&home, &target, &staged).is_err());
         assert!(publish_claude_transcript(&staged, &target, &hash).is_err());
+        assert!(owned_claude_target(&target, &staged).is_err());
         assert_eq!(fs::read(&target).unwrap(), b"unrelated\n");
     }
 

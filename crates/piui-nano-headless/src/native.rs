@@ -178,6 +178,7 @@ pub(crate) async fn preflight_received_native(
     offer: &Handover,
     prepared: &PreparedCheckpoint,
     permission: Permission,
+    already_owned: bool,
 ) -> Result<(), Error> {
     let producer = prepared.native.as_ref().ok_or(Error::Startup)?;
     let mode =
@@ -196,6 +197,8 @@ pub(crate) async fn preflight_received_native(
         )?;
         work_checkpoint::check_managed_native_transfer(prepared, &profile, owner)
             .map_err(|_| Error::Startup)?;
+    } else if already_owned {
+        work_checkpoint::owned_claude_transcript(prepared).map_err(|_| Error::Startup)?;
     } else {
         work_checkpoint::check_claude_transcript_target(prepared).map_err(|_| Error::Startup)?;
     }
@@ -425,13 +428,23 @@ impl Sessions {
         let (runtime, mut events, lease_probe) = if let Some(format) =
             prepared.native.as_ref().map(|provider| provider.format)
         {
-            if !owns_transferred_generation(&root.join("ownership.sqlite3"), offer) {
+            if !OwnershipStore::owns_received_at(
+                &root.join("ownership.sqlite3"),
+                &offer.target,
+                offer,
+            )
+            .map_err(|_| Error::Startup)?
+            {
                 return Err(Error::Startup);
             }
-            preflight_received_native(root, offer, &prepared, permission).await?;
+            preflight_received_native(root, offer, &prepared, permission, true).await?;
             let profile = if format == NativeHistoryFormat::ClaudeTranscriptV1 {
-                prepared.native_path =
-                    install_claude_transcript(&prepared).map_err(|_| Error::Startup)?;
+                prepared.native_path = match work_checkpoint::owned_claude_transcript(&prepared)
+                    .map_err(|_| Error::Startup)?
+                {
+                    Some(path) => path,
+                    None => install_claude_transcript(&prepared).map_err(|_| Error::Startup)?,
+                };
                 None
             } else {
                 let profile = work_checkpoint::managed_native_profile(root, format)
