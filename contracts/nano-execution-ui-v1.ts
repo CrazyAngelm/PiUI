@@ -52,7 +52,10 @@ export interface NanoExecutionRecoveryV1 {
  */
 export type NanoExecutionErrorV1 =
   | 'safe-mode' | 'sign-in-required' | 'unavailable' | 'unpaired' | 'busy' | 'invalid' | 'git-state'
-  | 'unsupported-pair' | 'peer-without-fusion' | 'native-destination-unavailable';
+  | 'unsupported-pair' | 'peer-without-fusion';
+
+/** The v2 move command retains the v1 request and adds a native preflight error. */
+export type NanoExecutionErrorV2 = NanoExecutionErrorV1 | 'native-destination-unavailable';
 
 export type NanoTransferNativeProviderV1 = 'codex' | 'antigravity';
 

@@ -5,7 +5,7 @@ import {
   type NanoBackgroundReceiveV1,
   type NanoBackgroundReceivedV1,
   type NanoExecutionDeviceV1,
-  type NanoExecutionErrorV1,
+  type NanoExecutionErrorV2,
   type NanoExecutionIncomingDecisionV1,
   type NanoExecutionIncomingPromptV1,
   type NanoExecutionPairingPromptV1,
@@ -18,7 +18,7 @@ import { decodeNanoAccountStatus, NanoAccountOperationError, type NanoAccountSta
 import { hostInvoke, hostListen } from './transport';
 
 /** English source copy for each connected-work failure that has a specific instruction. */
-export const NANO_EXECUTION_ERROR_COPY: Readonly<Partial<Record<NanoExecutionErrorV1, string>>> = {
+export const NANO_EXECUTION_ERROR_COPY: Readonly<Partial<Record<NanoExecutionErrorV2, string>>> = {
   'safe-mode': 'Safe mode is on: Nano is not available.',
   'sign-in-required': 'Sign in for connected work to continue.',
   unpaired: 'Pair this device again to continue.',
@@ -29,7 +29,7 @@ export const NANO_EXECUTION_ERROR_COPY: Readonly<Partial<Record<NanoExecutionErr
   'native-destination-unavailable': 'The destination could not verify a compatible native harness and its sign-in.',
 };
 
-export function nanoExecutionError(failure: unknown): NanoExecutionErrorV1 {
+export function nanoExecutionError(failure: unknown): NanoExecutionErrorV2 {
   switch (failure) {
     case 'safe-mode': case 'sign-in-required': case 'unpaired': case 'busy': case 'invalid': case 'git-state': case 'unsupported-pair': case 'peer-without-fusion': case 'native-destination-unavailable': return failure;
     default: return 'unavailable';
@@ -54,7 +54,7 @@ export const nanoExecution = {
   onIncoming: (handler: (prompt: NanoExecutionIncomingPromptV1) => void) =>
     hostListen(NANO_EXECUTION_INCOMING_EVENT, handler),
   move: (request: NanoMoveWorkRequestV1) =>
-    hostInvoke<NanoMoveWorkOutcomeV1>('nano_execution_move_v1', { request }),
+    hostInvoke<NanoMoveWorkOutcomeV1>('nano_execution_move_v2', { request }),
   /** Reads the local switch. This command makes no relay request. */
   background: () => hostInvoke<NanoBackgroundReceiveV1>('nano_execution_background_v1'),
   /** `language` only chooses the wording of the host's native question. */
