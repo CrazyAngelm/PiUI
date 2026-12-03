@@ -4,6 +4,7 @@
 //! used by the managed-runtime verifier to reject an executable bundle entry
 //! that is writable through an alias outside the managed bundle.
 
+#[cfg(windows)]
 use std::fs::File;
 use std::io;
 #[cfg(windows)]
