@@ -102,8 +102,7 @@ pub(crate) fn decide_checkpoint(
             Permission::Native
         }
         Some(NativeHistoryFormat::CodexRolloutV1)
-            if signed == Permission::WorkspaceWrite
-                && matches!(ceiling, Permission::WorkspaceWrite | Permission::FullAccess) =>
+            if signed == Permission::WorkspaceWrite && ceiling == Permission::WorkspaceWrite =>
         {
             Permission::WorkspaceWrite
         }

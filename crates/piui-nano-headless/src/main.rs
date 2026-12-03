@@ -49,6 +49,7 @@ const USAGE: &str = "Nano Harness connected host
   nano-harness host fusion --email <account-email> --workspace <id> --mode <mode> --project <absolute-dir> [--permission <read-only|full-access>]
   (host serve --fusion ... is the same command; transfer options are refused)
   Add --accept-antigravity-native to serve to accept native-review Antigravity transfers.
+  Add --accept-codex-workspace-write to serve to accept signed Codex workspace-write transfers.
 
 With --interactive:
   pair                  allow one pairing attempt and enter the code shown on the sending device
@@ -133,19 +134,24 @@ struct Settings {
     permission: Permission,
     interactive: bool,
     accept_antigravity_native: bool,
+    accept_codex_workspace_write: bool,
     native: native::Installed,
 }
 
 impl Settings {
     fn ceiling(&self, format: Option<work_checkpoint::NativeHistoryFormat>) -> Permission {
-        if format == Some(work_checkpoint::NativeHistoryFormat::AntigravityConversationV1) {
-            if self.accept_antigravity_native {
+        use work_checkpoint::NativeHistoryFormat;
+        match format {
+            Some(NativeHistoryFormat::AntigravityConversationV1)
+                if self.accept_antigravity_native =>
+            {
                 Permission::Native
-            } else {
-                Permission::ReadOnly
             }
-        } else {
-            self.permission
+            Some(NativeHistoryFormat::CodexRolloutV1) if self.accept_codex_workspace_write => {
+                Permission::WorkspaceWrite
+            }
+            Some(_) => Permission::ReadOnly,
+            None => self.permission,
         }
     }
 }
@@ -244,6 +250,7 @@ fn command(args: impl IntoIterator<Item = OsString>, is_terminal: bool) -> Resul
     let mut interactive = false;
     let mut fusion = false;
     let mut accept_antigravity_native = false;
+    let mut accept_codex_workspace_write = false;
     let mut resume = Vec::new();
     while let Some(name) = args.next() {
         let name = name.into_string().map_err(|_| Error::Usage)?;
@@ -261,11 +268,16 @@ fn command(args: impl IntoIterator<Item = OsString>, is_terminal: bool) -> Resul
             fusion = true;
             continue;
         }
-        if name == "--accept-antigravity-native" {
-            if accept_antigravity_native || operation != "serve" {
+        let native_opt_in = match name.as_str() {
+            "--accept-antigravity-native" => Some(&mut accept_antigravity_native),
+            "--accept-codex-workspace-write" => Some(&mut accept_codex_workspace_write),
+            _ => None,
+        };
+        if let Some(enabled) = native_opt_in {
+            if *enabled || operation != "serve" {
                 return Err(Error::Usage);
             }
-            accept_antigravity_native = true;
+            *enabled = true;
             continue;
         }
         let value = args.next().ok_or(Error::Usage)?;
@@ -313,12 +325,12 @@ fn command(args: impl IntoIterator<Item = OsString>, is_terminal: bool) -> Resul
                 || accept_controller.is_some()
                 || transfer.is_some()
                 || accept_antigravity_native
+                || accept_codex_workspace_write
                 || !resume.is_empty())
         {
             return Err(Error::FusionTransfer);
         }
         let ceiling = match text_option(&mut options, "--permission")? {
-            Some(text) if text == "workspace-write" => Permission::WorkspaceWrite,
             Some(text) => Permission::parse(&text).ok_or(Error::Usage)?,
             None => Permission::ReadOnly,
         };
@@ -345,6 +357,7 @@ fn command(args: impl IntoIterator<Item = OsString>, is_terminal: bool) -> Resul
             permission: ceiling,
             interactive: interactive || fusion,
             accept_antigravity_native,
+            accept_codex_workspace_write,
             native: native::Installed::open(node, package)?,
         };
         match project {

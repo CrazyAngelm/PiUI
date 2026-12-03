@@ -15,6 +15,8 @@ files.
 - Add `--accept-antigravity-native` to `host serve` to receive Antigravity
   in native default review mode. The host declines approval requests it
   cannot route to an operator.
+- Add `--accept-codex-workspace-write` to `host serve` to retain workspace
+  writes for a Codex session whose signed checkpoint requests that mode.
 
 Close the same conversation in other clients before moving it. Nano enforces
 ownership for its own runtime. Each provider retains control over its other
