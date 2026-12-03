@@ -754,6 +754,8 @@ async fn legacy_admission_checks_entitlement_without_a_probe_and_rechecks_after_
                         .await
                         .is_err()
                 );
+                // Match the production sender's recovery for a refused offer.
+                owner.cancel_outgoing(&offer).unwrap();
                 owner.can_execute(&rig.work).unwrap()
             },
             async |mut channel, owner, _| {
@@ -790,6 +792,8 @@ async fn revocation_during_local_preparation_never_sends_signed_ready() {
                     .await
                     .is_err()
             );
+            // Match the production sender's recovery for a refused offer.
+            owner.cancel_outgoing(&offer).unwrap();
             owner.can_execute(&rig.work).unwrap()
         },
         async |mut channel, owner, rig| {
