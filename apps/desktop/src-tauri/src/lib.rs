@@ -794,6 +794,9 @@ mod tests {
     }
 }
 
+#[cfg(target_os = "linux")]
+pub use nano::terminal_cli::run_terminal_command;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() -> Result<(), tauri::Error> {
     let agent_server = agent_api::Server::from_environment()?;
@@ -1046,6 +1049,10 @@ pub fn run() -> Result<(), tauri::Error> {
                 std::sync::Arc::clone(&nano_host),
                 safe_mode,
             );
+            #[cfg(target_os = "linux")]
+            if !e2e_isolated {
+                nano::terminal_cli::install(app.handle().clone());
+            }
             state.workspace.set_nano_host(nano_host);
             #[cfg(debug_assertions)]
             let chrome_profile = e2e_directories

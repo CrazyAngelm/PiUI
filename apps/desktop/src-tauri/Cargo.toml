@@ -69,6 +69,7 @@ enigo = "=0.6.1"
 png = "=0.18.1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1", features = ["process"] }
 gtk = "=0.18.2"
 x11rb = { version = "=0.13.2", features = ["xtest", "composite", "shape"] }
 # The main window answers WebKitGTK's microphone permission request for

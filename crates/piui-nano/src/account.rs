@@ -967,7 +967,16 @@ impl NanoAccount {
         &self,
         open_browser: OpenBrowser,
     ) -> Result<NanoAccountStatusV1, NanoError> {
-        self.begin_sign_in_with_roles(open_browser, false)
+        self.begin_sign_in_with_roles(open_browser, false, 0)
+    }
+
+    /// Starts the usual desktop sign-in on a specified IPv4 loopback port for SSH forwarding.
+    pub fn begin_terminal_sign_in(
+        &self,
+        open_browser: OpenBrowser,
+        callback_port: u16,
+    ) -> Result<NanoAccountStatusV1, NanoError> {
+        self.begin_sign_in_with_roles(open_browser, false, callback_port)
     }
 
     /// Request execution host/control OAuth scopes after an explicit local
@@ -976,13 +985,14 @@ impl NanoAccount {
         &self,
         open_browser: OpenBrowser,
     ) -> Result<NanoAccountStatusV1, NanoError> {
-        self.begin_sign_in_with_roles(open_browser, true)
+        self.begin_sign_in_with_roles(open_browser, true, 0)
     }
 
     fn begin_sign_in_with_roles(
         &self,
         open_browser: OpenBrowser,
         execution_host: bool,
+        callback_port: u16,
     ) -> Result<NanoAccountStatusV1, NanoError> {
         let (generation, cancel) = {
             let (tx, rx) = oneshot::channel();
@@ -1008,7 +1018,13 @@ impl NanoAccount {
         let account = self.clone();
         tokio::spawn(async move {
             if let Err(error) = account
-                .sign_in_flow(generation, cancel, open_browser, execution_host)
+                .sign_in_flow(
+                    generation,
+                    cancel,
+                    open_browser,
+                    execution_host,
+                    callback_port,
+                )
                 .await
             {
                 account.finish_sign_in_failure(generation, error);
@@ -1023,13 +1039,14 @@ impl NanoAccount {
         cancel: oneshot::Receiver<()>,
         open_browser: OpenBrowser,
         execution_host: bool,
+        callback_port: u16,
     ) -> Result<(), NanoError> {
         let server = self.server().await?;
         self.ensure_generation(generation)?;
         if execution_host && !server.meta.capabilities.execution_hosts {
             return Err(NanoError::FeatureUnavailable);
         }
-        let listener = CallbackListener::bind().await?;
+        let listener = CallbackListener::bind_port(callback_port).await?;
         let pkce = PkcePair::generate()?;
         let state = random_token()?;
         let redirect_uri = listener.redirect_uri();
