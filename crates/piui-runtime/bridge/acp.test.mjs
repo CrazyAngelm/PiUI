@@ -234,6 +234,27 @@ test('resume replays history through session/load and never substitutes a new se
   try { assert.equal(fresh.snapshot().capabilities.resume.supported, false); } finally { await fresh.dispose(); }
 });
 
+test('restored Antigravity work loads its managed native history before it has a local catalog row', async () => {
+  const nativeId = '59b22d4d-e667-429a-ae08-868db1710fa8';
+  const agentDir = resolve('managed-app-data');
+  const nativePath = join(agentDir, 'conversations', nativeId + '.db');
+  const launch = config(['--config-options', '--app-data-dir', agentDir, '--native-session-id=' + nativeId], {
+    harness: 'acp:antigravity',
+    acp: { id: 'antigravity', displayName: 'Antigravity', disable: {} },
+    nativeId, nativePath,
+  });
+  const e = events();
+  const restored = await createAcpAdapter({ ...launch, agentDir }, e.emit);
+  try {
+    assert.equal(restored.snapshot().nativeId, nativeId);
+    assert.equal(restored.snapshot().nativePath, nativePath);
+    assert.ok(restored.snapshot().blocks.some(block => block.text === 'earlier answer'));
+    assert.equal(restored.snapshot().modes.current, 'default');
+    assert.deepEqual(e.values.filter(event => event.type === 'binding'), [{ type: 'binding', nativeId, nativePath }]);
+  } finally { await restored.dispose(); }
+  await assert.rejects(createAcpAdapter(launch, () => {}), { bridgeCode: 'resume-unsupported' });
+});
+
 test('managed sessions route the workspace tool over HTTP MCP or refuse before starting', async () => {
   const calls = [];
   const a = await createAcpAdapter(config([], { coordination: true }), () => {}, async request => { calls.push(request); return { members: [] }; });

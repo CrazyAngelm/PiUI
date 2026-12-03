@@ -81,6 +81,22 @@ test('receive work by keyboard and explicitly trust the exact received folder', 
   await expect(page.getByRole('heading', { name: 'Received Nano work' })).toBeVisible();
 });
 
+test('open device handoff for a Codex conversation without a Nano Web copy option', async ({ lab, page }) => {
+  await lab.open('demo', '&nano=signed-in&execution=on');
+  const title = 'Investigate crash on startup';
+  await lab.chat(title).click();
+  await lab.sidebar.getByRole('button', { name: `Options for ${title}` }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('menuitem', { name: 'Move work to another device…' }).focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Move work' });
+  const destination = dialog.getByRole('radio', { name: /Desktop PC/ });
+  await destination.focus();
+  await page.keyboard.press('Space');
+  await expect(dialog.getByText(/Close this conversation in any other client/)).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Continue in Nano Web' })).toHaveCount(0);
+});
+
 test('hide connected work when the server capability is unavailable', async ({ lab, page }) => {
   await lab.open('demo', '&execution=disabled');
   const settings = await lab.openSettings();

@@ -8,7 +8,8 @@ use std::fs::{self, File};
 use std::io::{self, Read, Write as _};
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use piui_contracts::native_work::{self, Producer};
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 
@@ -53,6 +54,8 @@ pub struct PreparedCheckpoint {
     /// The active Fusion pair of a version 3 manifest; `None` for version 1
     /// and 2. Preparing never launches either session.
     pub fusion: Option<PreparedFusion>,
+    /// Present only for an ordinary native provider checkpoint.
+    pub native: Option<Producer>,
 }
 
 /// The pair payload restored beside the lead session, bound by the signed
@@ -137,6 +140,40 @@ pub async fn prepare_installed_checkpoint(
     prepare::run(&node, &cli, private_root, transfer_id, digest).await
 }
 
+/// Native manifests use the checked Git restore shared with Nano, then keep
+/// the provider's backing bytes in private staging until native admission.
+pub async fn prepare_native_checkpoint(
+    node: &Path,
+    private_root: &Path,
+    transfer_id: &str,
+    digest: [u8; 32],
+) -> Result<PreparedCheckpoint, CheckpointError> {
+    let node = prepare::regular_path(node, false)?;
+    native::prepare(&node, private_root, transfer_id, digest).await
+}
+
+pub async fn prepare_desktop_native_checkpoint(
+    cache: &Path,
+    private_root: &Path,
+    transfer_id: &str,
+    digest: [u8; 32],
+) -> Result<PreparedCheckpoint, CheckpointError> {
+    #[cfg(bundled_nano_runtime)]
+    let node = {
+        let cache = cache.to_owned();
+        let bundle = tokio::task::spawn_blocking(move || crate::bundled_nano::prepare(&cache))
+            .await
+            .map_err(|_| CheckpointError::Preparation)??;
+        bundle.join(crate::bundled_nano::NODE)
+    };
+    #[cfg(not(bundled_nano_runtime))]
+    let node = {
+        let _ = cache;
+        crate::workspace_runtime::resolve_node().map_err(|_| CheckpointError::Preparation)?
+    };
+    prepare_native_checkpoint(&node, private_root, transfer_id, digest).await
+}
+
 pub(crate) fn installed_nano_paths(
     node: &Path,
     cli: &Path,
@@ -147,12 +184,69 @@ pub(crate) fn installed_nano_paths(
     ))
 }
 
+mod managed;
 mod mode;
+mod native;
 mod prepare;
 
 pub use mode::{
     FUSION_MANIFEST_VERSION, FUSION_PROTOCOL, LEGACY_MANIFEST_VERSION, MANIFEST_VERSION,
-    PermissionMode, manifest_permission_mode,
+    PermissionMode, manifest_admission, manifest_permission_mode,
+};
+pub use native::{
+    install_claude_transcript, snapshot_antigravity_database, verify_antigravity_database,
+    verify_claude_transcript, verify_codex_rollout,
+};
+
+pub async fn preflight_native_route(
+    root: &Path,
+    route: NativeWorkRoute,
+    antigravity_native_approval: bool,
+) -> Result<(), CheckpointError> {
+    use crate::workspace_runtime::{
+        antigravity_work_installation, claude_work_installation, codex_work_installation,
+    };
+    match route.format {
+        NativeHistoryFormat::ClaudeTranscriptV1 => claude_work_installation(root).await,
+        NativeHistoryFormat::CodexRolloutV1 => {
+            let profile = managed_native_profile(root, route.format)?;
+            codex_work_installation(root, Some(&profile)).await
+        }
+        NativeHistoryFormat::AntigravityConversationV1
+            if antigravity_native_approval
+                && route.permission_mode == NativeWorkPermission::Native =>
+        {
+            let profile = managed_native_profile(root, route.format)?;
+            antigravity_work_installation(&profile).await
+        }
+        NativeHistoryFormat::AntigravityConversationV1 => return Err(CheckpointError::Invalid),
+    }
+    .map(|_| ())
+    .map_err(|_| CheckpointError::Preparation)
+}
+
+pub fn verify_native_history(prepared: &PreparedCheckpoint) -> Result<(), CheckpointError> {
+    let producer = prepared.native.as_ref().ok_or(CheckpointError::Invalid)?;
+    native::verify_artifact_hash(prepared)?;
+    match producer.format {
+        NativeHistoryFormat::ClaudeTranscriptV1 => {
+            verify_claude_transcript(&prepared.native_path, &prepared.native_id)
+        }
+        NativeHistoryFormat::CodexRolloutV1 => {
+            verify_codex_rollout(&prepared.native_path, producer, &prepared.native_id)
+        }
+        NativeHistoryFormat::AntigravityConversationV1 => {
+            verify_antigravity_database(&prepared.native_path, &prepared.native_id)
+        }
+    }
+}
+pub use managed::{
+    ManagedGeneration, check_managed_native_transfer, install_managed_native_transfer,
+    managed_native_profile, retire_managed_native_history,
+};
+pub use piui_contracts::native_work::{
+    HistoryFormat as NativeHistoryFormat, Permission as NativeWorkPermission,
+    Route as NativeWorkRoute,
 };
 
 #[derive(Serialize)]
@@ -160,7 +254,7 @@ pub use mode::{
 struct Manifest<'a> {
     version: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
-    permission_mode: Option<PermissionMode>,
+    permission_mode: Option<&'static str>,
     native_id: &'a str,
     checkpoint: Object,
     files: Vec<ProjectFile>,
@@ -168,6 +262,8 @@ struct Manifest<'a> {
     git: GitSnapshot,
     #[serde(skip_serializing_if = "Option::is_none")]
     fusion: Option<FusionManifest<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    native: Option<&'a Producer>,
 }
 
 #[derive(Serialize)]
@@ -186,7 +282,8 @@ struct FusionSidekickManifest<'a> {
     permission_mode: PermissionMode,
 }
 
-#[derive(Serialize, PartialEq, Eq)]
+#[derive(Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 struct Object {
     sha256: String,
     size: u64,
@@ -209,8 +306,8 @@ struct Attachment<'a> {
     object: Object,
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct GitSnapshot {
     head: String,
     branch: Option<String>,
@@ -246,6 +343,7 @@ pub async fn capture_git_work(
         staging,
         None,
         None,
+        None,
     )
     .await
 }
@@ -261,6 +359,9 @@ pub async fn capture_git_work_v2(
     staging: &Path,
     mode: PermissionMode,
 ) -> Result<CapturedCheckpoint, CheckpointError> {
+    if mode == PermissionMode::WorkspaceWrite {
+        return Err(CheckpointError::Invalid);
+    }
     capture(
         git,
         project,
@@ -268,7 +369,8 @@ pub async fn capture_git_work_v2(
         history,
         attachments,
         staging,
-        Some(mode),
+        Some(mode.as_str()),
+        None,
         None,
     )
     .await
@@ -290,6 +392,14 @@ pub async fn capture_git_fusion_work(
     mode: PermissionMode,
     fusion: &FusionCapture<'_>,
 ) -> Result<CapturedCheckpoint, CheckpointError> {
+    if mode == PermissionMode::WorkspaceWrite
+        || fusion
+            .sidekick
+            .as_ref()
+            .is_some_and(|side| side.permission_mode == PermissionMode::WorkspaceWrite)
+    {
+        return Err(CheckpointError::Invalid);
+    }
     capture(
         git,
         project,
@@ -297,8 +407,48 @@ pub async fn capture_git_fusion_work(
         history,
         attachments,
         staging,
-        Some(mode),
+        Some(mode.as_str()),
         Some(fusion),
+        None,
+    )
+    .await
+}
+
+/// Captures a quiescent native provider history without altering its bytes.
+/// The host must verify that the history is complete for this format before
+/// calling this function and verify the receiving route before quiescing it.
+pub struct NativeCapture<'a> {
+    pub producer: &'a Producer,
+    pub permission_mode: native_work::Permission,
+    pub native_id: &'a str,
+    pub history: &'a Path,
+}
+
+pub async fn capture_git_native_work(
+    git: &GitRunner,
+    project: &Path,
+    native: NativeCapture<'_>,
+    attachments: &[AttachmentSource<'_>],
+    staging: &Path,
+) -> Result<CapturedCheckpoint, CheckpointError> {
+    if !native.producer.supports_layout()
+        || native
+            .producer
+            .checkpoint_filename(native.native_id)
+            .is_none()
+    {
+        return Err(CheckpointError::Invalid);
+    }
+    capture(
+        git,
+        project,
+        native.native_id,
+        native.history,
+        attachments,
+        staging,
+        Some(native.permission_mode.as_str()),
+        None,
+        Some(native.producer),
     )
     .await
 }
@@ -338,8 +488,9 @@ async fn capture(
     history: &Path,
     attachments: &[AttachmentSource<'_>],
     staging: &Path,
-    mode: Option<PermissionMode>,
+    mode: Option<&'static str>,
     fusion: Option<&FusionCapture<'_>>,
+    native: Option<&Producer>,
 ) -> Result<CapturedCheckpoint, CheckpointError> {
     if !valid_opaque(native_id)
         || !project.is_absolute()
@@ -453,10 +604,12 @@ async fn capture(
         _ => None,
     };
     let manifest = Manifest {
-        version: match (mode, fusion.is_some()) {
-            (Some(_), true) => FUSION_MANIFEST_VERSION,
-            (Some(_), false) => MANIFEST_VERSION,
-            (None, _) => LEGACY_MANIFEST_VERSION,
+        version: match (mode, fusion.is_some(), native.is_some()) {
+            (Some(_), false, true) => native_work::MANIFEST_VERSION,
+            (Some(_), true, false) => FUSION_MANIFEST_VERSION,
+            (Some(_), false, false) => MANIFEST_VERSION,
+            (None, false, false) => LEGACY_MANIFEST_VERSION,
+            _ => return Err(CheckpointError::Invalid),
         },
         permission_mode: mode,
         native_id,
@@ -471,6 +624,7 @@ async fn capture(
             index_sha256: format!("{:x}", Sha256::digest(&candidates.index)),
         },
         fusion,
+        native,
     };
     let manifest = serde_json::to_vec(&manifest)?;
     let mut file = File::create_new(staging.join("manifest.json"))?;
@@ -1039,6 +1193,144 @@ mod tests {
             manifest_permission_mode(&manifest, &captured.manifest_sha256).unwrap(),
             PermissionMode::ReadOnly
         );
+    }
+
+    #[tokio::test]
+    async fn native_capture_prepares_exact_bytes_without_pi_import() {
+        let root = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(root.path()).unwrap();
+        let project = root.join("source");
+        let hooks = root.join("hooks");
+        let id = uuid::Uuid::new_v4().hyphenated().to_string();
+        let inbox = root.join("inbox").join(&id);
+        for directory in [&project, &hooks, &inbox] {
+            fs::create_dir_all(directory).unwrap();
+        }
+        git(&project, &["init", "-b", "main"]);
+        fs::write(project.join("note"), b"base").unwrap();
+        git(&project, &["add", "--all"]);
+        git(&project, &["commit", "-m", "base"]);
+        fs::write(project.join("note"), b"index").unwrap();
+        git(&project, &["add", "--", "note"]);
+        fs::write(project.join("note"), b"worktree").unwrap();
+
+        let history = root.join("rollout.jsonl");
+        let artifact = format!("{{\"type\":\"session_meta\",\"payload\":{{\"id\":\"{id}\"}}}}\n");
+        fs::write(&history, &artifact).unwrap();
+        let runner = GitRunner::resolve(hooks).unwrap();
+        let producer = Producer {
+            format: native_work::HistoryFormat::CodexRolloutV1,
+            version: "0.169.0".into(),
+            rollout_file_name: Some(format!("rollout-2026-01-01T12-34-56-{id}.jsonl")),
+        };
+        let checkpoint = capture_git_native_work(
+            &runner,
+            &project,
+            NativeCapture {
+                producer: &producer,
+                permission_mode: native_work::Permission::WorkspaceWrite,
+                native_id: &id,
+                history: &history,
+            },
+            &[],
+            &inbox,
+        )
+        .await
+        .unwrap();
+        let node = if cfg!(windows) { "node.exe" } else { "node" };
+        let node = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+            .map(|path| path.join(node))
+            .find(|path| path.is_file())
+            .expect("Node used for native work preparation");
+        let node = fs::canonicalize(node).unwrap();
+        assert!(matches!(
+            prepare_native_checkpoint(&node, &root, &id, [0; 32]).await,
+            Err(CheckpointError::Invalid)
+        ));
+        let prepared = prepare_native_checkpoint(&node, &root, &id, checkpoint.manifest_sha256)
+            .await
+            .unwrap();
+        assert_eq!(prepared.native_id, id);
+        assert_eq!(prepared.native, Some(producer));
+        assert_eq!(prepared.permission_mode, PermissionMode::WorkspaceWrite);
+        assert_eq!(fs::read_to_string(&prepared.native_path).unwrap(), artifact);
+        assert_eq!(
+            fs::read(prepared.project_path.join("note")).unwrap(),
+            b"worktree"
+        );
+        assert_eq!(git(&prepared.project_path, &["show", ":note"]), b"index");
+        assert_eq!(
+            prepare_native_checkpoint(&node, &root, &id, checkpoint.manifest_sha256)
+                .await
+                .unwrap(),
+            prepared
+        );
+
+        let profile = managed_native_profile(&root, NativeHistoryFormat::CodexRolloutV1).unwrap();
+        let owner = ManagedGeneration {
+            work: [1; 32],
+            generation: 1,
+        };
+        let installed = install_managed_native_transfer(&prepared, &profile, owner).unwrap();
+        assert!(installed.starts_with(profile.join("sessions").join("2026").join("01").join("01")));
+        assert_eq!(fs::read(&installed).unwrap(), artifact.as_bytes());
+        let other_owner = ManagedGeneration {
+            work: [2; 32],
+            generation: 2,
+        };
+        assert!(check_managed_native_transfer(&prepared, &profile, other_owner).is_err());
+        let later = ManagedGeneration {
+            work: [1; 32],
+            generation: 3,
+        };
+        assert!(check_managed_native_transfer(&prepared, &profile, later).is_err());
+
+        let produced = prepared.native.as_ref().unwrap();
+        let retired = format!("{artifact}{{\"type\":\"event_msg\"}}\n");
+        fs::write(&installed, &retired).unwrap();
+        retire_managed_native_history(&profile, produced, &id, &installed, owner).unwrap();
+        fs::write(&installed, b"diverged").unwrap();
+        assert!(check_managed_native_transfer(&prepared, &profile, later).is_err());
+        assert_eq!(fs::read(&installed).unwrap(), b"diverged");
+        fs::write(&installed, &retired).unwrap();
+        assert!(install_managed_native_transfer(&prepared, &profile, later).is_err());
+        let return_id = uuid::Uuid::new_v4().hyphenated().to_string();
+        let returned_root = root.join("inbox").join(&return_id);
+        fs::create_dir(&returned_root).unwrap();
+        let extended = format!("{retired}{{\"type\":\"event_msg\",\"payload\":\"return\"}}\n");
+        fs::write(&history, &extended).unwrap();
+        let returned = capture_git_native_work(
+            &runner,
+            &project,
+            NativeCapture {
+                producer: produced,
+                permission_mode: native_work::Permission::WorkspaceWrite,
+                native_id: &id,
+                history: &history,
+            },
+            &[],
+            &returned_root,
+        )
+        .await
+        .unwrap();
+        let returned =
+            prepare_native_checkpoint(&node, &root, &return_id, returned.manifest_sha256)
+                .await
+                .unwrap();
+        assert_eq!(
+            install_managed_native_transfer(&returned, &profile, later).unwrap(),
+            installed
+        );
+        let backup = returned
+            .project_path
+            .parent()
+            .unwrap()
+            .join("previous-native-checkpoint");
+        assert_eq!(fs::read_to_string(backup).unwrap(), retired);
+        assert_eq!(fs::read_to_string(&installed).unwrap(), extended);
+
+        fs::write(&returned.native_path, b"changed after staging").unwrap();
+        assert!(check_managed_native_transfer(&returned, &profile, later).is_err());
     }
 
     #[tokio::test]

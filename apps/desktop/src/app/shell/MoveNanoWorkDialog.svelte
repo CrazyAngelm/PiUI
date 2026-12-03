@@ -18,7 +18,9 @@
   }
   let { sessionId, onClose, onMoved }: Props = $props();
   const workspace = useWorkspace();
-  const turnRunning = $derived(workspace.catalog.sessions.find((item) => item.id === sessionId)?.status === 'running');
+  const session = $derived(workspace.catalog.sessions.find((item) => item.id === sessionId));
+  const turnRunning = $derived(session?.status === 'running');
+  const native = $derived(session?.harness === 'claude-code' || session?.harness === 'codex' || session?.harness === 'acp:antigravity');
   /** A Fusion lead moves together with its sidekick; the host decides whether the pair can. */
   const pair = $derived(fusionMembership.isLead(sessionId));
   let cancelledWait = $state(false);
@@ -41,7 +43,7 @@
   const localDeviceId = $derived(nanoAccount.status?.device?.id);
   const availableFiles = $derived(files.filter((file) => !file.unavailable));
   const filesMissing = $derived(availableFiles.length < files.length);
-  const approved = $derived(files.length === 0 || approvedFiles);
+  const approved = $derived((!native || !filesMissing) && (files.length === 0 || approvedFiles));
 
   function failureCopy(failure: unknown, fallback: string): string {
     return NANO_EXECUTION_ERROR_COPY[nanoExecutionError(failure)] ?? fallback;
@@ -227,6 +229,9 @@
       </fieldset>
       {#if selected?.paired && selected.grant}
         <p>{$t('The current branch, unpushed commits, staged and unstaged changes, non-ignored untracked files, and chat history will move. Destination permissions apply.')}</p>
+        {#if native}
+          <p>{$t('Close this conversation in any other client before moving it. The destination uses its own native sign-in.')}</p>
+        {/if}
         {#if pair}<p>{$t('The lead and its sidekick move together and stay paused until you resume them on the destination.')}</p>{/if}
         {#if files.length}
           <fieldset>
@@ -236,7 +241,7 @@
                 <li>{file.name}{#if file.unavailable} <small>· {$t('Unavailable on this device')}</small>{/if}</li>
               {/each}
             </ul>
-            {#if filesMissing}<p>{$t('Only available chat files will be sent.')}</p>{/if}
+            {#if filesMissing}<p>{$t(native ? 'All archived chat files must be available to move this conversation.' : 'Only available chat files will be sent.')}</p>{/if}
             <label class="approval">
               <input type="checkbox" bind:checked={approvedFiles} />
               <span>{$t(availableFiles.length ? 'Send the available chat files' : 'Move without the unavailable chat files')}</span>
@@ -254,7 +259,7 @@
   {#if error}<p class="error" role="alert">{$t(error)}</p>{/if}
   {#snippet footer()}
     {#if !busy}<Button variant="ghost" onclick={onClose}>{$t('Close')}</Button>{/if}
-    {#if !busy && outcome !== 'moved' && outcome !== 'waiting-for-activation'}
+    {#if !native && !busy && outcome !== 'moved' && outcome !== 'waiting-for-activation'}
       <Button variant="ghost" onclick={() => (webOpen = true)}>{$t('Continue in Nano Web')}</Button>
     {/if}
     {#if !busy && outcome === 'waiting-for-activation'}

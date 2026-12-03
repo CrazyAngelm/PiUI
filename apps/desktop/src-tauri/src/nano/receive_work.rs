@@ -308,7 +308,15 @@ async fn accept_work(
     // person what arrives and keeps both sessions stopped. The choice is
     // sent to the source before it freezes anything (a capability probe).
     let work = channel
-        .receive_offer_with_fusion(&mut store, host.workspace.supports_fusion_transfer())
+        .receive_offer_with_native(
+            &mut store,
+            host.workspace.supports_fusion_transfer(),
+            |route| async move {
+                piui_runtime::work_checkpoint::preflight_native_route(connected.root(), route, true)
+                    .await
+                    .is_ok()
+            },
+        )
         .await
         .map_err(|_| ConnectedWorkError::Unavailable)?;
     let incoming = match work {
@@ -342,14 +350,24 @@ async fn accept_work(
         .receive_checkpoint(&incoming, connected.root())
         .await
         .map_err(|_| ConnectedWorkError::Unavailable)?;
-    let prepared = piui_runtime::work_checkpoint::prepare_bundled_checkpoint(
-        &nano.connector_home("runtime"),
-        connected.root(),
-        &offer.id.text(),
-        offer.manifest_sha256,
-    )
-    .await
-    .map_err(|_| ConnectedWorkError::Unavailable)?;
+    let operation = if incoming.native_route().is_some() {
+        piui_runtime::work_checkpoint::prepare_desktop_native_checkpoint(
+            &nano.connector_home("runtime"),
+            connected.root(),
+            &offer.id.text(),
+            offer.manifest_sha256,
+        )
+        .await
+    } else {
+        piui_runtime::work_checkpoint::prepare_bundled_checkpoint(
+            &nano.connector_home("runtime"),
+            connected.root(),
+            &offer.id.text(),
+            offer.manifest_sha256,
+        )
+        .await
+    };
+    let prepared = operation.map_err(|_| ConnectedWorkError::Unavailable)?;
     let workspace_id = host
         .workspace
         .register_prepared_nano_project(host, offer, &prepared)

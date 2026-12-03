@@ -797,6 +797,23 @@ fn inline_title(sniffed: Sniffed) -> &'static str {
 }
 
 impl ChatFileRegistry {
+    pub(super) fn require_all_transfer_files(
+        &self,
+        session_id: &str,
+        approved: &[String],
+    ) -> Result<(), WorkspaceError> {
+        let sessions = lock(&self.sessions)?;
+        if sessions.get(session_id).is_some_and(|session| {
+            session
+                .entries
+                .iter()
+                .any(|entry| !approved.contains(&entry.id))
+        }) {
+            return Err(WorkspaceError::invalid());
+        }
+        Ok(())
+    }
+
     /// The local operator chose these exact file ids from this session.
     /// Hold the inspected handles so staging cannot follow a replacement.
     pub(super) fn transfer_files(

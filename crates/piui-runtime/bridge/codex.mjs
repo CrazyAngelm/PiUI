@@ -81,7 +81,27 @@ export async function createCodexAdapter(config, emit, coordinatorRequest, openC
     ? nativeProviderEscape + provider : provider;
   const nativeProvider = (provider) => !nanoSource && provider?.startsWith(nativeProviderEscape)
     ? provider.slice(nativeProviderEscape.length) : provider;
-  const nativeEnvironment = nanoSource ? { ...process.env, CODEX_HOME: nanoSource.home } : process.env;
+  const managedHome = config.agentDir;
+  if (managedHome !== undefined) {
+    const nativePath = config.nativePath;
+    if (nanoSource || config.catalogOnly || config.poolHost || config.coordination || fork
+      || typeof managedHome !== 'string' || !path.isAbsolute(managedHome)
+      || typeof nativePath !== 'string' || !path.isAbsolute(nativePath) || !config.nativeId
+      || !['read-only', 'workspace-write'].includes(config.permissionMode)
+      || config.hostTools?.length || config.pluginMcpServers?.length) {
+      throw fail('invalid-config', 'The transferred Codex session configuration is invalid.');
+    }
+    const relative = path.relative(path.join(managedHome, 'sessions'), nativePath);
+    if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
+      throw fail('invalid-config', 'The transferred Codex rollout is outside its native profile.');
+    }
+  }
+  const nativeEnvironment = nanoSource ? { ...process.env, CODEX_HOME: nanoSource.home }
+    : managedHome ? { ...process.env, CODEX_HOME: managedHome, CODEX_SQLITE_HOME: managedHome } : process.env;
+  if (managedHome) {
+    delete nativeEnvironment.OPENAI_API_KEY;
+    delete nativeEnvironment.CODEX_API_KEY;
+  }
   // Codex has no verified way to add an MCP server for one thread without
   // its shared configuration, so plugin servers never reach it.
   if (config.pluginMcpServers?.length) {
@@ -2752,6 +2772,7 @@ export async function createCodexAdapter(config, emit, coordinatorRequest, openC
     opened = await callDuringStartup("thread/resume", {
         threadId: nativeId,
         ...threadParams,
+        ...(managedHome ? { path: config.nativePath } : {}),
         excludeTurns: true,
         initialTurnsPage: { sortDirection: "desc", itemsView: "full" },
       });

@@ -7,7 +7,8 @@ export async function createAcpAdapter(config, emit, coordinatorRequest, boardRe
   const { spawn } = await import('node:child_process');
   const { createServer } = await import('node:http');
   const { createHash, randomUUID } = await import('node:crypto');
-  const { isAbsolute, join, resolve: resolvePath } = await import('node:path');
+  const { basename, isAbsolute, join, resolve: resolvePath } = await import('node:path');
+  const { homedir } = await import('node:os');
   const { fileURLToPath } = await import('node:url');
   const { mkdtemp, readFile, realpath, rm, rmdir } = await import('node:fs/promises');
 
@@ -58,8 +59,22 @@ export async function createAcpAdapter(config, emit, coordinatorRequest, boardRe
     throw fail('invalid-configuration');
   }
   if (config.catalogOnly && acp.id !== 'antigravity') throw fail('unsupported-method', 'ACP agents list their models only inside a conversation.');
+  const managedAntigravity = acp.id === 'antigravity' && config.agentDir !== undefined;
+  const stockAntigravity = acp.id === 'antigravity' && config.runtimeArgs.length === 1
+    && config.runtimeArgs[0] === 'acp' && /^agy(?:\.exe)?$/i.test(basename(config.runtimeProgram));
+  const historyPath = (id) => managedAntigravity ? config.nativePath
+    : stockAntigravity && /^[0-9a-f-]{36}$/.test(id)
+      ? join(homedir(), '.gemini', 'antigravity-cli', 'conversations', id + '.db') : undefined;
+  if (managedAntigravity && (typeof config.agentDir !== 'string' || !isAbsolute(config.agentDir)
+    || typeof config.nativeId !== 'string' || !/^[0-9a-f-]{36}$/.test(config.nativeId)
+    || typeof config.nativePath !== 'string'
+    || resolvePath(config.nativePath) !== resolvePath(config.agentDir, 'conversations', config.nativeId + '.db')
+    || nanoModes || config.coordination || config.hostTools?.length || config.pluginMcpServers?.length)) {
+    throw fail('invalid-configuration');
+  }
   // Only settings the protocol can enforce; everything else fails before the agent starts.
-  if (config.permissionMode !== 'native' || config.baseInstructions != null || (config.serviceTier != null && config.serviceTier !== 'standard')
+  if (config.permissionMode !== 'native'
+    || config.baseInstructions != null || (config.serviceTier != null && config.serviceTier !== 'standard')
     || config.allowedTools != null || config.resourceRules?.length || config.nativeSubagents != null || config.networkAccess) {
     throw fail('unsupported-settings', `${name} does not support the requested per-session restriction.`);
   }
@@ -585,7 +600,11 @@ export async function createAcpAdapter(config, emit, coordinatorRequest, boardRe
     streaming = undefined;
     put({ id: `acp-user-${turn}`, kind: 'user', label: 'You', text, status: 'complete' });
     setStatus('running');
-    if (!bound) { bound = true; emit({ type: 'binding', nativeId: sessionId }); }
+    if (!bound) {
+      bound = true;
+      const nativePath = historyPath(sessionId);
+      emit({ type: 'binding', nativeId: sessionId, ...(nativePath && { nativePath }) });
+    }
     const instructions = typeof config.instructions === 'string' && config.instructions.trim() && !instructionsSent ? config.instructions : undefined;
     instructionsSent = true;
     const input = instructions ? `Agent instructions:\n${instructions}\n\nTask:\n${text}` : text;
@@ -867,7 +886,7 @@ export async function createAcpAdapter(config, emit, coordinatorRequest, boardRe
     const mismatch = (error, what) => error?.bridgeCode === 'native-request-failed' && REJECTED_REQUEST.includes(error.nativeCode) ? fail('native-protocol-mismatch', `${name} rejected the ACP ${what} request.`) : undefined;
     if (config.nativeId) {
       if (agentCapabilities.loadSession !== true || disabled.loadSession) throw fail('resume-unsupported', `${name} cannot reopen saved conversations.`);
-      if (acp.id === 'antigravity' && config.nativePath && config.runtimeArgs.includes('--app-data-dir')) {
+      if (acp.id === 'antigravity' && !managedAntigravity && config.nativePath && config.runtimeArgs.includes('--app-data-dir')) {
         if (!canList) throw fail('resume-unsupported', `${name} cannot confirm the saved conversation's project.`);
         let cursor;
         let found = false;
@@ -895,6 +914,12 @@ export async function createAcpAdapter(config, emit, coordinatorRequest, boardRe
       loading = false;
       finishStreaming();
       applySessionState(loaded);
+      if (managedAntigravity) {
+        if (loaded?.sessionId !== undefined && loaded.sessionId !== sessionId) throw fail('invalid-session');
+        await selectMode('default');
+        if (currentModeId !== 'default') throw fail('unsupported-settings');
+        emit({ type: 'binding', nativeId: sessionId, nativePath: config.nativePath });
+      }
     } else {
       let created;
       const params = { cwd, mcpServers };
@@ -939,6 +964,7 @@ export async function createAcpAdapter(config, emit, coordinatorRequest, boardRe
       return {
         nativeId: sessionId,
         materialized: Boolean(config.nativeId) || turn > 0,
+        ...(historyPath(sessionId) ? { nativePath: historyPath(sessionId) } : {}),
         title,
         status,
         ...(model ? { model: workspaceModel(model) } : {}),
@@ -955,6 +981,9 @@ export async function createAcpAdapter(config, emit, coordinatorRequest, boardRe
     async resources() { return { items: commands.map(command => ({ kind: 'skill', id: command, name: command, enabled: true, configurable: false })), warnings: [] }; },
     composerCapabilities() { return { steer: false, compact: false }; },
     async prompt({ text, mode } = {}) {
+      if (managedAntigravity && currentModeId !== 'default') {
+        throw fail('unsupported-settings', 'The transferred Antigravity session requires native review.');
+      }
       if (typeof text !== 'string' || !text.trim()) throw fail('invalid-request', 'A non-empty prompt is required.');
       if (gooseNano && (currentModeId !== 'approve' || currentModelId !== config.model.id)) {
         throw fail('unsupported-settings', 'Goose changed the Nano session model or approval mode.');
@@ -989,6 +1018,9 @@ export async function createAcpAdapter(config, emit, coordinatorRequest, boardRe
       return { ...(current ? { model: workspaceModel(current) } : {}), ...(currentThought ? { thinkingLevel: currentThought } : {}) };
     },
     async setMode({ modeId } = {}) {
+      if (managedAntigravity && modeId !== 'default') {
+        throw fail('unsupported-settings', 'The transferred Antigravity session requires native review.');
+      }
       if (typeof modeId !== 'string' || !modeId) throw fail('invalid-request', 'A mode is required.');
       if (disposed || exited || transportFailed) throw fail('not-running', `${name} is not running.`);
       await selectMode(modeId);

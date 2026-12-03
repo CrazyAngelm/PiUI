@@ -30,10 +30,31 @@ export interface NanoWorkCapabilitiesV1 {
   readonly versions: readonly number[];
 }
 
+export type NanoNativeHistoryFormatV1 =
+  | 'codex-rollout-v1'
+  | 'claude-transcript-v1'
+  | 'antigravity-conversation-v1';
+
+export interface NanoNativeWorkRouteV1 {
+  readonly format: NanoNativeHistoryFormatV1;
+  readonly permissionMode: NanoWorkPermissionModeV1 | 'workspace-write';
+}
+
 /** Object digests use lowercase hex. Chunk and manifest bytes use base64url. */
 export type NanoWorkTransferMessageV1 =
   | { readonly type: 'capability-request'; readonly channel: string }
   | ({ readonly type: 'capabilities'; readonly channel: string } & NanoWorkCapabilitiesV1)
+  | {
+      readonly type: 'native-capability-request';
+      readonly channel: string;
+      readonly route: NanoNativeWorkRouteV1;
+    }
+  | {
+      readonly type: 'native-capability';
+      readonly channel: string;
+      readonly route: NanoNativeWorkRouteV1;
+      readonly accepted: boolean;
+    }
   | {
       readonly type: 'offer';
       readonly offer: NanoWorkHandoverV1;
@@ -95,11 +116,11 @@ export interface NanoWorkCheckpointManifestV2 extends NanoWorkCheckpointBodyV1 {
   readonly permissionMode: NanoWorkPermissionModeV1;
 }
 
-/** Any other `version` is rejected. */
 export type NanoWorkCheckpointManifest =
   | NanoWorkCheckpointManifestV1
   | NanoWorkCheckpointManifestV2
-  | NanoWorkCheckpointManifestV3;
+  | NanoWorkCheckpointManifestV3
+  | NanoWorkCheckpointManifestV4;
 
 /** One native Nano history, restored as a second session of the same work item. */
 export interface NanoFusionSidekickV1 {
@@ -131,6 +152,21 @@ export interface NanoWorkCheckpointManifestV3 extends NanoWorkCheckpointBodyV1 {
   readonly version: 3;
   readonly permissionMode: NanoWorkPermissionModeV1;
   readonly fusion: NanoFusionCheckpointV1;
+}
+
+/**
+ * A native history stays with its provider and retains the native session ID.
+ * The receiving host must accept the exact route on the same pinned channel
+ * before the source offers this manifest.
+ */
+export interface NanoWorkCheckpointManifestV4 extends NanoWorkCheckpointBodyV1 {
+  readonly version: 4;
+  readonly permissionMode: NanoNativeWorkRouteV1['permissionMode'];
+  readonly native: {
+    readonly format: NanoNativeHistoryFormatV1;
+    readonly version: string; // Producer's installed executable version.
+    readonly rolloutFileName?: string; // Original Codex name, required for its native lookup.
+  };
 }
 
 /**

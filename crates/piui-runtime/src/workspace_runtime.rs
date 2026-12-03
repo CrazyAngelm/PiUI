@@ -4,6 +4,9 @@
 //! workspace ids before any WebView IPC. The bridge owns no model or tool loop.
 
 use crate::acp::{AcpLaunch, acp_environment};
+
+#[path = "workspace_native_work.rs"]
+mod native_work_support;
 use crate::codec::{RpcCodec, RpcCodecConfig};
 pub use crate::nano::{NANO_GUARD_EXTENSION_SOURCE, NanoRelayKey, NanoRuntimeLaunch};
 pub use crate::native_version::NativeVersionStatus;
@@ -13,6 +16,10 @@ use crate::native_version::{
 use crate::prime_nano::{self, PrimeNanoSource};
 use crate::real_rpc::resolve_pi_launch;
 use crate::script_runner::process_directory;
+pub use native_work_support::{
+    antigravity_work_home, antigravity_work_installation, codex_work_home, codex_work_installation,
+    native_work_harness, resolve_work_vendor_login, work_antigravity_command,
+};
 pub use piui_contracts::harness_identity::AcpAgentId;
 use piui_contracts::harness_identity::{
     ACP_HARNESS_PREFIX, parse_harness_identity, unknown_harness_identity,
@@ -3584,6 +3591,111 @@ pub fn native_sign_in_environment(
     vars: impl IntoIterator<Item = (OsString, OsString)>,
 ) -> Vec<(OsString, OsString)> {
     native_sign_in_environment_with(kind, vars, cfg!(windows))
+}
+
+/// Native Claude identity and login checks for moving its own transcript.
+/// Only the native binary can report a subscription login. Keep the status
+/// output in the host and discard all account-identifying fields.
+pub async fn claude_work_installation(
+    probe_cwd: &Path,
+) -> Result<piui_contracts::native_work::Producer, NativeRuntimeError> {
+    if std::env::var_os("CLAUDE_CONFIG_DIR")
+        .filter(|value| !value.is_empty())
+        .is_some_and(|value| !Path::new(&value).is_absolute())
+    {
+        return Err(NativeRuntimeError::InvalidConfiguration);
+    }
+    settle_search_path().await?;
+    let launch = resolve_claude_launch()?;
+    let producer = piui_contracts::native_work::Producer {
+        format: piui_contracts::native_work::HistoryFormat::ClaudeTranscriptV1,
+        rollout_file_name: None,
+        version: launch
+            .version
+            .ok_or(NativeRuntimeError::HarnessUnavailable)?,
+    };
+    if !producer.supports_layout() {
+        return Err(NativeRuntimeError::HarnessUnavailable);
+    }
+    let environment = native_sign_in_environment(
+        HarnessKind::ClaudeCode,
+        crate::search_path::host_environment(),
+    );
+    let result = crate::git::runner::run_contained(
+        &launch.program,
+        crate::git::GitRequest {
+            cwd: probe_cwd,
+            args: ["auth", "status", "--json"]
+                .into_iter()
+                .map(Into::into)
+                .collect(),
+            stdin: &[],
+            stdout_limit: crate::git::STATUS_OUTPUT_LIMIT,
+            timeout: crate::git::READ_TIMEOUT,
+            access: crate::git::GitAccess::Read,
+        },
+        &environment,
+    )
+    .await
+    .map_err(|_| NativeRuntimeError::HarnessUnavailable)?;
+    let verified = result.success()
+        && serde_json::from_slice::<Value>(&result.stdout).is_ok_and(|status| {
+            status["loggedIn"].as_bool() == Some(true)
+                && status["authMethod"].as_str() == Some("claude.ai")
+                && status["apiProvider"].as_str() == Some("firstParty")
+                && status["subscriptionType"]
+                    .as_str()
+                    .is_some_and(|plan| !plan.is_empty())
+        });
+    if !verified {
+        return Err(NativeRuntimeError::HarnessUnavailable);
+    }
+    Ok(producer)
+}
+
+/// Claude Code derives its transcript directory from the native cwd. This
+/// mirrors the bridge's layout, including the JavaScript UTF-16 key hash.
+pub fn claude_work_transcript(cwd: &Path, id: &str) -> Result<PathBuf, NativeRuntimeError> {
+    if !uuid::Uuid::parse_str(id).is_ok_and(|uid| uid.hyphenated().to_string() == id) {
+        return Err(NativeRuntimeError::InvalidConfiguration);
+    }
+    let cwd = process_directory(cwd);
+    let text = cwd
+        .to_str()
+        .ok_or(NativeRuntimeError::InvalidConfiguration)?;
+    let sanitized = text
+        .encode_utf16()
+        .map(|code| {
+            u8::try_from(code)
+                .ok()
+                .filter(u8::is_ascii_alphanumeric)
+                .unwrap_or(b'-') as char
+        })
+        .collect::<String>();
+    let key = if sanitized.len() <= 200 {
+        sanitized
+    } else {
+        let hash = text.encode_utf16().fold(0i32, |hash, code| {
+            hash.wrapping_mul(31).wrapping_add(i32::from(code))
+        });
+        let mut magnitude = hash.unsigned_abs();
+        let mut digits = String::new();
+        loop {
+            let ch = char::from_digit(magnitude % 36, 36)
+                .ok_or(NativeRuntimeError::InvalidConfiguration)?;
+            digits.insert(0, ch);
+            magnitude /= 36;
+            if magnitude == 0 {
+                break;
+            }
+        }
+        format!("{}-{digits}", &sanitized[..200])
+    };
+    let home = match std::env::var_os("CLAUDE_CONFIG_DIR").filter(|home| !home.is_empty()) {
+        Some(home) => cwd.join(home),
+        None => native_home_dir()?.join(".claude"),
+    };
+    Ok(home.join("projects").join(key).join(format!("{id}.jsonl")))
 }
 
 fn native_sign_in_environment_with(

@@ -209,6 +209,142 @@ fn digest(bytes: &[u8]) -> [u8; 32] {
     Sha256::digest(bytes).into()
 }
 
+#[tokio::test]
+async fn native_capability_refusal_leaves_the_source_owned() {
+    let route = NativeRoute {
+        format: native_work::HistoryFormat::CodexRolloutV1,
+        permission_mode: native_work::Permission::WorkspaceWrite,
+    };
+    let (sent, received, _) = run_pair(
+        async |mut channel, owner, rig| {
+            let result = channel.probe_native(route).await;
+            assert!(owner.can_execute(&rig.work).unwrap());
+            result
+        },
+        async |mut channel, owner, _| {
+            channel
+                .receive_offer_with_native(owner, false, |offered| async move {
+                    assert_eq!(offered, route);
+                    false
+                })
+                .await
+        },
+    )
+    .await;
+    assert!(matches!(sent, Err(WorkWireError::UnsupportedPeer)));
+    assert!(matches!(received, Err(WorkWireError::UnsupportedPeer)));
+}
+
+#[tokio::test]
+async fn a_native_route_binds_the_signed_manifest_and_moves_exact_objects() {
+    let route = NativeRoute {
+        format: native_work::HistoryFormat::ClaudeTranscriptV1,
+        permission_mode: native_work::Permission::ReadOnly,
+    };
+    let transcript = format!("{{\"sessionId\":\"{LEAD_ID}\",\"type\":\"user\"}}\n");
+    let (sent, received, _) = run_pair(
+        async |mut channel, owner, rig| {
+            channel.probe_native(route).await.unwrap();
+            let manifest = serde_json::to_vec(&json!({
+                "version": 4,
+                "permissionMode": "read-only",
+                "nativeId": LEAD_ID,
+                "checkpoint": put(rig.source(), transcript.as_bytes()).await,
+                "files": [],
+                "attachments": [],
+                "native": { "format": "claude-transcript-v1", "version": "2.1.332" },
+            }))
+            .unwrap();
+            fs::write(rig.source().join("manifest.json"), &manifest)
+                .await
+                .unwrap();
+            let offer = owner
+                .offer(&rig.work, rig.target_key.spki(), digest(&manifest))
+                .unwrap();
+            let ready = channel
+                .stage_on_peer(owner, &offer, rig.source())
+                .await
+                .unwrap();
+            channel
+                .release_after_stop(owner, &offer, &ready)
+                .await
+                .unwrap();
+            owner.can_execute(&rig.work).unwrap()
+        },
+        async |mut channel, owner, rig| {
+            let IncomingWork::Offer(incoming) = channel
+                .receive_offer_with_native(owner, false, |offered| async move { offered == route })
+                .await
+                .unwrap()
+            else {
+                panic!("native offer");
+            };
+            let offer = incoming.handover();
+            let stage = channel
+                .receive_checkpoint(&incoming, rig.target())
+                .await
+                .unwrap();
+            assert_eq!(
+                verify_native_checkpoint(&stage, &offer.manifest_sha256)
+                    .await
+                    .unwrap(),
+                route
+            );
+            let bytes = fs::read(
+                stage
+                    .join("objects")
+                    .join(format!("{:x}", Sha256::digest(transcript.as_bytes()))),
+            )
+            .await
+            .unwrap();
+            assert_eq!(bytes, transcript.as_bytes());
+            channel
+                .accept_from_peer(owner, &incoming, offer.manifest_sha256)
+                .await
+                .unwrap();
+            channel.acknowledge_active(owner, &incoming).await.unwrap();
+            owner.can_execute(&rig.work).unwrap()
+        },
+    )
+    .await;
+    assert!(!sent);
+    assert!(received);
+}
+
+#[test]
+fn native_manifest_requires_its_exact_layout_and_an_opted_in_receiver() {
+    let manifest = json!({
+        "version": 4,
+        "permissionMode": "workspace-write",
+        "nativeId": LEAD_ID,
+        "checkpoint": { "sha256": "0".repeat(64), "size": 9 },
+        "files": [],
+        "attachments": [],
+        "native": {
+            "format": "codex-rollout-v1",
+            "version": "0.169.0",
+            "rolloutFileName": format!("rollout-2026-01-01T12-34-56-{LEAD_ID}.jsonl"),
+        },
+    });
+    let check = |value: &serde_json::Value, accept| {
+        let bytes = serde_json::to_vec(value).unwrap();
+        inbox::inspect(&bytes, &digest(&bytes), false, accept)
+    };
+    assert!(check(&manifest, false).is_err());
+    let checked = check(&manifest, true).unwrap();
+    assert_eq!(checked.version, 4);
+    assert_eq!(
+        checked.native.unwrap().permission_mode,
+        native_work::Permission::WorkspaceWrite
+    );
+    let mut unverified = manifest.clone();
+    unverified["native"]["version"] = json!("0.174.0");
+    assert!(check(&unverified, true).is_err());
+    unverified = manifest;
+    unverified["fusion"] = serde_json::Value::Null;
+    assert!(check(&unverified, true).is_err());
+}
+
 /// The real native capture of a paused pair, as Desktop and the CLI call it.
 async fn captured_pair(root: &Path) -> Sealed {
     use piui_runtime::git::GitRunner;
@@ -374,26 +510,38 @@ async fn a_peer_that_predates_the_probe_closes_and_the_source_rejects_before_fre
         Cancelled { cancellation: Cancelled },
     }
 
-    let (outcome, closed, rig) = run_pair(
-        async |mut channel, owner, rig| {
-            let outcome = channel.probe_capabilities().await;
-            assert!(owner.can_execute(&rig.work).unwrap());
-            outcome.map(|_| ())
-        },
-        async |mut channel, _, _| {
-            let message = channel.receive().await.unwrap();
-            let bytes = serde_json::to_vec(&message).unwrap();
-            // The old decoder fails, so the old receiver closes its channel.
-            assert!(serde_json::from_slice::<OldMessage>(&bytes).is_err());
-            channel.close().await.unwrap();
-            true
-        },
-    )
-    .await;
-    assert!(closed);
-    assert!(matches!(outcome, Err(WorkWireError::UnsupportedPeer)));
-    let owner = OwnershipStore::open(&rig.source().join("owner.sqlite"), &rig.source_key).unwrap();
-    assert!(owner.can_execute(&rig.work).unwrap());
+    for native in [
+        None,
+        Some(NativeRoute {
+            format: native_work::HistoryFormat::AntigravityConversationV1,
+            permission_mode: native_work::Permission::Native,
+        }),
+    ] {
+        let (outcome, closed, rig) = run_pair(
+            async |mut channel, owner, rig| {
+                let outcome = match native {
+                    Some(route) => channel.probe_native(route).await,
+                    None => channel.probe_capabilities().await.map(|_| ()),
+                };
+                assert!(owner.can_execute(&rig.work).unwrap());
+                outcome
+            },
+            async |mut channel, _, _| {
+                let message = channel.receive().await.unwrap();
+                let bytes = serde_json::to_vec(&message).unwrap();
+                // The old decoder fails, so the old receiver closes its channel.
+                assert!(serde_json::from_slice::<OldMessage>(&bytes).is_err());
+                channel.close().await.unwrap();
+                true
+            },
+        )
+        .await;
+        assert!(closed);
+        assert!(matches!(outcome, Err(WorkWireError::UnsupportedPeer)));
+        let owner =
+            OwnershipStore::open(&rig.source().join("owner.sqlite"), &rig.source_key).unwrap();
+        assert!(owner.can_execute(&rig.work).unwrap());
+    }
 }
 
 #[tokio::test]
@@ -610,7 +758,7 @@ async fn the_legacy_receiver_entry_still_reads_an_unprobed_offer_first() {
 
 fn list(value: serde_json::Value, accept: bool) -> Result<inbox::Checkpoint, WorkWireError> {
     let text = value.to_string();
-    inbox::inspect(text.as_bytes(), &digest(text.as_bytes()), accept)
+    inbox::inspect(text.as_bytes(), &digest(text.as_bytes()), accept, false)
 }
 
 fn pair_manifest() -> serde_json::Value {
@@ -775,7 +923,7 @@ fn a_pair_manifest_refuses_unknown_missing_repeated_and_unsafe_fields() {
     let text = pair_manifest()
         .to_string()
         .replace("\"protocol\":1", "\"protocol\":1,\"protocol\":1");
-    assert!(inbox::inspect(text.as_bytes(), &digest(text.as_bytes()), true).is_err());
+    assert!(inbox::inspect(text.as_bytes(), &digest(text.as_bytes()), true, false).is_err());
     // The signed digest binds every byte, including the sidekick's mode.
     let text = pair_manifest().to_string();
     let forged = text.replace(
@@ -783,7 +931,7 @@ fn a_pair_manifest_refuses_unknown_missing_repeated_and_unsafe_fields() {
         "\"permissionMode\":\"full-access\"",
     );
     assert_ne!(forged, text);
-    assert!(inbox::inspect(forged.as_bytes(), &digest(text.as_bytes()), true).is_err());
+    assert!(inbox::inspect(forged.as_bytes(), &digest(text.as_bytes()), true, false).is_err());
 }
 
 #[test]

@@ -12,6 +12,7 @@ use serde_json::Value;
 use thiserror::Error;
 
 pub mod harness_identity;
+pub mod native_work;
 
 macro_rules! opaque_id {
     ($name:ident) => {

@@ -10,7 +10,10 @@ use super::{
     verified_project_directory,
 };
 use crate::state::HostState;
-use piui_nano::execution_work::{verify_checkpoint, verify_checkpoint_with_fusion};
+use piui_contracts::native_work::{HistoryFormat, Permission as NativePermission, Producer, Route};
+use piui_nano::execution_work::{
+    verify_checkpoint, verify_checkpoint_with_fusion, verify_native_checkpoint,
+};
 use piui_remote_host::identity::{IdentityKey, Spki};
 use piui_remote_host::work_transfer::{Handover, OutgoingRecovery, OwnershipStore, WorkId};
 use piui_runtime::fusion::model::FusionDocument;
@@ -18,11 +21,15 @@ use piui_runtime::fusion::transfer::{
     MAX_TRANSFER_BYTES, Rebase, SettledDocument, derive_session_id, received_mode as pair_mode,
 };
 use piui_runtime::work_checkpoint::{
-    self, AttachmentSource, CheckpointError, FusionCapture, FusionSidekickCapture,
+    self, AttachmentSource, CheckpointError, FusionCapture, FusionSidekickCapture, NativeCapture,
     PreparedAttachment, PreparedCheckpoint, PreparedFusion, PreparedFusionSidekick,
-    capture_git_fusion_work, capture_git_work_v2, preflight_git_work,
+    capture_git_fusion_work, capture_git_native_work, capture_git_work_v2, preflight_git_work,
 };
 use piui_runtime::workspace_runtime::NativeTaskStatus;
+use piui_runtime::workspace_runtime::{
+    antigravity_work_home, claude_work_installation, claude_work_transcript, codex_work_home,
+    codex_work_installation, native_work_harness, work_antigravity_command,
+};
 use rusqlite::{Connection, OpenFlags, OptionalExtension as _, params};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
@@ -52,7 +59,7 @@ const INTENT_TABLE: &str = "CREATE TABLE IF NOT EXISTS incoming_intent (
 fn local_owner_required() -> WorkspaceError {
     WorkspaceError {
         code: NOT_LOCAL_OWNER,
-        message: "This copy of the Nano session is read-only while its work is being transferred or is owned by another device.",
+        message: "This session is read-only while its work is being transferred or is owned by another device.",
         recoverable: true,
     }
 }
@@ -110,6 +117,7 @@ fn sealed_mode(mode: PermissionMode) -> Result<work_checkpoint::PermissionMode, 
 fn received_mode(mode: work_checkpoint::PermissionMode) -> PermissionMode {
     match mode {
         work_checkpoint::PermissionMode::ReadOnly => PermissionMode::ReadOnly,
+        work_checkpoint::PermissionMode::WorkspaceWrite => PermissionMode::WorkspaceWrite,
         work_checkpoint::PermissionMode::Native | work_checkpoint::PermissionMode::FullAccess => {
             PermissionMode::Native
         }
@@ -144,6 +152,8 @@ struct IntentData {
     /// before Fusion moves existed has none).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     fusion: Option<IntentFusion>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    native: Option<Producer>,
 }
 
 #[derive(Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -234,13 +244,21 @@ impl IncomingIntent {
                 project_path: text(&incoming.prepared.project_path)?,
                 attachments,
                 fusion,
+                native: incoming.prepared.native.clone(),
             },
         })
     }
 
     /// The checkpoint this approval was written for. `signed` is the mode the
     /// signed manifest names now; the saved approval can only lower it.
-    fn prepared(&self, signed: work_checkpoint::PermissionMode) -> Option<PreparedCheckpoint> {
+    fn prepared(
+        &self,
+        signed: work_checkpoint::PermissionMode,
+        producer: Option<Producer>,
+    ) -> Option<PreparedCheckpoint> {
+        if self.data.native != producer {
+            return None;
+        }
         let mode = if self.data.permission_mode == PermissionMode::ReadOnly {
             work_checkpoint::PermissionMode::ReadOnly
         } else {
@@ -279,6 +297,7 @@ impl IncomingIntent {
             manifest_sha256: self.data.offer.manifest_sha256,
             permission_mode: mode,
             fusion,
+            native: producer,
         })
     }
 }
@@ -610,6 +629,7 @@ fn file_digest(path: &Path) -> Result<String, WorkspaceError> {
 const fn catalog_mode(mode: work_checkpoint::PermissionMode) -> PermissionMode {
     match mode {
         work_checkpoint::PermissionMode::ReadOnly => PermissionMode::ReadOnly,
+        work_checkpoint::PermissionMode::WorkspaceWrite => PermissionMode::WorkspaceWrite,
         work_checkpoint::PermissionMode::Native => PermissionMode::Native,
         work_checkpoint::PermissionMode::FullAccess => PermissionMode::FullAccess,
     }
@@ -813,11 +833,27 @@ fn direct_file_or_missing(path: &Path) -> Result<(), WorkspaceError> {
 }
 
 impl WorkspaceHost {
+    pub(crate) fn native_move_route(
+        &self,
+        session_id: &str,
+    ) -> Result<Option<Route>, WorkspaceError> {
+        let record = self.record(session_id)?;
+        Ok(native_history_format(record.harness).map(|format| Route {
+            format,
+            permission_mode: match record.permission_mode {
+                PermissionMode::ReadOnly => NativePermission::ReadOnly,
+                PermissionMode::Native => NativePermission::Native,
+                PermissionMode::WorkspaceWrite => NativePermission::WorkspaceWrite,
+                PermissionMode::FullAccess => NativePermission::FullAccess,
+            },
+        }))
+    }
+
     pub(super) fn require_execution_owner(
         &self,
         record: &PersistedSession,
     ) -> Result<(), WorkspaceError> {
-        if record.harness == HarnessKind::Nano {
+        if records_transfer_ownership(&record) {
             self.inner
                 .transfers
                 .require_owner(&record.id, record.native_id.as_deref())?;
@@ -831,7 +867,7 @@ impl WorkspaceHost {
     ) -> Result<Option<OutgoingRecovery>, WorkspaceError> {
         validate_session_id(session_id)?;
         let record = self.record(session_id)?;
-        if record.harness != HarnessKind::Nano {
+        if !records_transfer_ownership(&record) {
             return Ok(None);
         }
         let bindings = &self.inner.transfers;
@@ -916,7 +952,7 @@ impl WorkspaceHost {
         &self,
         record: &PersistedSession,
     ) -> Result<Vec<PathBuf>, WorkspaceError> {
-        if record.harness == HarnessKind::Nano
+        if records_transfer_ownership(record)
             && let Some(binding) = self
                 .inner
                 .transfers
@@ -934,7 +970,7 @@ impl WorkspaceHost {
         &self,
         record: &PersistedSession,
     ) -> Result<bool, WorkspaceError> {
-        Ok(record.harness == HarnessKind::Nano
+        Ok(records_transfer_ownership(record)
             && self
                 .inner
                 .transfers
@@ -950,6 +986,32 @@ impl WorkspaceHost {
         direct_file_or_missing(&path)?;
         OwnershipStore::open(&path, identity).map_err(|_| local_owner_required())
     }
+}
+
+fn records_transfer_ownership(record: &PersistedSession) -> bool {
+    record.harness == HarnessKind::Nano || native_history_format(record.harness).is_some()
+}
+
+pub(super) fn native_history_format(harness: HarnessKind) -> Option<HistoryFormat> {
+    match harness {
+        HarnessKind::ClaudeCode => Some(HistoryFormat::ClaudeTranscriptV1),
+        HarnessKind::Codex => Some(HistoryFormat::CodexRolloutV1),
+        HarnessKind::Acp(agent) if agent.as_str() == "antigravity" => {
+            Some(HistoryFormat::AntigravityConversationV1)
+        }
+        _ => None,
+    }
+}
+
+fn managed_generation(
+    work: &WorkId,
+    generation: u64,
+) -> Result<work_checkpoint::ManagedGeneration, WorkspaceError> {
+    let bytes = serde_json::to_vec(work).map_err(|_| invalid_checkpoint())?;
+    Ok(work_checkpoint::ManagedGeneration {
+        work: Sha256::digest(bytes).into(),
+        generation,
+    })
 }
 
 pub(crate) struct SealedNanoWork {
@@ -1032,6 +1094,7 @@ pub(crate) struct SealedRetry {
     /// The sealed manifest is a version 3 Fusion pair: the destination must
     /// prove, on the very channel of the retry, that it restores one.
     pub pair: bool,
+    pub native: Option<Route>,
 }
 
 impl WorkspaceHost {
@@ -1048,7 +1111,7 @@ impl WorkspaceHost {
     ) -> Result<SealedRetry, WorkspaceError> {
         validate_session_id(session_id)?;
         let record = self.record(session_id)?;
-        if record.harness != HarnessKind::Nano
+        if !records_transfer_ownership(&record)
             || record.run_id.is_some()
             || self.is_fusion_sidekick(session_id)
             || super::external_model_id(record.model.as_ref()).is_some()
@@ -1075,11 +1138,21 @@ impl WorkspaceHost {
         }
         let source = source_parent(&self.execution_host_root()?, &binding.work)?
             .join(digest_text(offer.manifest_sha256));
-        let pair = sealed_is_pair(&source, &offer.manifest_sha256).await?;
+        let native = if native_history_format(record.harness).is_some() {
+            Some(
+                verify_native_checkpoint(&source, &offer.manifest_sha256)
+                    .await
+                    .map_err(|_| invalid_checkpoint())?,
+            )
+        } else {
+            None
+        };
+        let pair = native.is_none() && sealed_is_pair(&source, &offer.manifest_sha256).await?;
         Ok(SealedRetry {
             offer,
             source,
             pair,
+            native,
         })
     }
 }
@@ -1133,7 +1206,31 @@ impl IncomingNanoWork<'_> {
     /// Derived only from the prepared checkpoint, whose mode comes from the
     /// manifest the signed handover commits to. See `received_mode`.
     fn local_mode(&self) -> PermissionMode {
-        received_mode(self.prepared.permission_mode)
+        match self
+            .prepared
+            .native
+            .as_ref()
+            .map(|producer| producer.format)
+        {
+            Some(HistoryFormat::AntigravityConversationV1) => PermissionMode::Native,
+            Some(HistoryFormat::CodexRolloutV1)
+                if self.prepared.permission_mode
+                    == work_checkpoint::PermissionMode::WorkspaceWrite =>
+            {
+                PermissionMode::WorkspaceWrite
+            }
+            Some(_) => PermissionMode::ReadOnly,
+            None => received_mode(self.prepared.permission_mode),
+        }
+    }
+
+    fn native_route(&self) -> Result<Option<Route>, WorkspaceError> {
+        let Some(producer) = &self.prepared.native else {
+            return Ok(None);
+        };
+        let permission = NativePermission::parse(self.prepared.permission_mode.as_str())
+            .ok_or_else(invalid_checkpoint)?;
+        Ok(Some(Route::from_manifest(producer, permission)))
     }
 }
 
@@ -1147,7 +1244,7 @@ impl WorkspaceHost {
     ) -> Result<bool, WorkspaceError> {
         validate_session_id(session_id)?;
         let record = self.record(session_id)?;
-        if record.harness != HarnessKind::Nano
+        if !records_transfer_ownership(&record)
             || record.run_id.is_some()
             || self.is_fusion_sidekick(session_id)
             || self.person_message_epoch(session_id).is_some()
@@ -1296,6 +1393,7 @@ impl WorkspaceHost {
         target: &Spki,
         approved_attachment_ids: &[String],
         fusion: Option<FusionMove>,
+        native_route: Option<Route>,
     ) -> Result<SealedNanoWork, WorkspaceError> {
         if host.safe_mode {
             return Err(WorkspaceError::safe_mode());
@@ -1306,11 +1404,18 @@ impl WorkspaceHost {
         let record = self.record(session_id)?;
         // An ordinary chat is never a Fusion lead, and a Fusion lead moves
         // only together with its frozen pair.
-        if record.harness != HarnessKind::Nano
+        if !records_transfer_ownership(&record)
             || record.run_id.is_some()
             || self.is_fusion_sidekick(session_id)
             || self.person_message_epoch(session_id).is_some() != fusion.is_some()
             || super::external_model_id(record.model.as_ref()).is_some()
+            || self.native_move_route(session_id)? != native_route
+            || native_route.is_some_and(|_| {
+                fusion.is_some()
+                    || record.profile_id.is_some()
+                    || record.thinking_level.is_some()
+                    || record.nano_connector
+            })
         {
             return Err(WorkspaceError::not_supported());
         }
@@ -1336,7 +1441,13 @@ impl WorkspaceHost {
                 }
                 let source =
                     source_parent(&root, &binding.work)?.join(digest_text(offer.manifest_sha256));
-                verify_sealed(&source, &offer.manifest_sha256, fusion.is_some()).await?;
+                verify_sealed_route(
+                    &source,
+                    &offer.manifest_sha256,
+                    fusion.is_some(),
+                    native_route,
+                )
+                .await?;
                 // The sealed manifest already carries the journal. The pair is
                 // sealed again only so a later release can fence it.
                 if let Some(fusion) = &fusion {
@@ -1403,6 +1514,11 @@ impl WorkspaceHost {
         let native_path = snapshot
             .native_path
             .as_deref()
+            .or_else(|| {
+                native_route
+                    .filter(|route| route.format == HistoryFormat::AntigravityConversationV1)
+                    .and(record.native_path.as_deref())
+            })
             .map(Path::new)
             .ok_or_else(invalid_checkpoint)?;
         let path = fs::canonicalize(native_path).map_err(|_| invalid_checkpoint())?;
@@ -1413,11 +1529,90 @@ impl WorkspaceHost {
         }
         let original_root = fs::canonicalize(self.inner.native_root.join(session_id)).ok();
         let restored_root = root.join("work");
-        if !original_root.is_some_and(|root| path.starts_with(root))
-            && !path.starts_with(&restored_root)
-        {
-            return Err(invalid_checkpoint());
-        }
+        let (native_producer, source_profile) = if let Some(route) = native_route {
+            let profile = if route.format != HistoryFormat::ClaudeTranscriptV1
+                && self.resumed_from_transfer(&record)?
+            {
+                Some(
+                    work_checkpoint::managed_native_profile(&root, route.format)
+                        .map_err(checkpoint_failure)?,
+                )
+            } else {
+                None
+            };
+            let producer = match route.format {
+                HistoryFormat::ClaudeTranscriptV1 => {
+                    let expected = claude_work_transcript(&cwd, native_id)
+                        .map_err(|_| invalid_checkpoint())?;
+                    if fs::canonicalize(&expected).map_err(|_| invalid_checkpoint())? != path {
+                        return Err(invalid_checkpoint());
+                    }
+                    work_checkpoint::verify_claude_transcript(&expected, native_id)
+                        .map_err(checkpoint_failure)?;
+                    claude_work_installation(&root)
+                        .await
+                        .map_err(|_| WorkspaceError::not_supported())?
+                }
+                HistoryFormat::CodexRolloutV1 => {
+                    let store = if let Some(profile) = &profile {
+                        profile.clone()
+                    } else {
+                        codex_work_home().map_err(|_| invalid_checkpoint())?
+                    };
+                    if !path.starts_with(store.join("sessions")) {
+                        return Err(invalid_checkpoint());
+                    }
+                    let mut producer = codex_work_installation(&root, profile.as_deref())
+                        .await
+                        .map_err(|_| WorkspaceError::not_supported())?;
+                    producer.rollout_file_name = path
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .map(str::to_owned);
+                    work_checkpoint::verify_codex_rollout(&path, &producer, native_id)
+                        .map_err(checkpoint_failure)?;
+                    producer
+                }
+                HistoryFormat::AntigravityConversationV1 => {
+                    let home = antigravity_work_home().map_err(|_| invalid_checkpoint())?;
+                    let directory = path
+                        .parent()
+                        .and_then(Path::parent)
+                        .ok_or_else(invalid_checkpoint)?;
+                    if !match &profile {
+                        Some(profile) => profile == directory,
+                        None => ["antigravity", "antigravity-cli"].iter().any(|name| {
+                            fs::canonicalize(home.join(name)).ok().as_deref() == Some(directory)
+                        }),
+                    } || path
+                        .parent()
+                        .and_then(Path::file_name)
+                        .and_then(|name| name.to_str())
+                        != Some("conversations")
+                    {
+                        return Err(invalid_checkpoint());
+                    }
+                    let (stock, producer) = work_antigravity_command(directory)
+                        .map_err(|_| WorkspaceError::not_supported())?;
+                    let agent = record.harness.acp_agent().ok_or_else(invalid_checkpoint)?;
+                    let configured = self.acp_launch(agent).await?;
+                    if configured.command.program != stock.command.program {
+                        return Err(WorkspaceError::not_supported());
+                    }
+                    work_checkpoint::verify_antigravity_database(&path, native_id)
+                        .map_err(checkpoint_failure)?;
+                    producer
+                }
+            };
+            (Some(producer), profile)
+        } else {
+            if !original_root.is_some_and(|root| path.starts_with(root))
+                && !path.starts_with(&restored_root)
+            {
+                return Err(invalid_checkpoint());
+            }
+            (None, None)
+        };
         // The sidekick: settled in its own native history. A live one is
         // idle with nothing pending; a closed one is read from its row.
         let sidekick_live = match &sidekick_record {
@@ -1478,7 +1673,10 @@ impl WorkspaceHost {
         // The mode is bound into the signed manifest from the current catalog
         // row. A mode the shared layer cannot express is refused here, before
         // anything is stopped.
-        let mode = sealed_mode(self.record(session_id)?.permission_mode)?;
+        let mode = match native_route {
+            Some(route) => route.permission_mode.into(),
+            None => sealed_mode(self.record(session_id)?.permission_mode)?,
+        };
         let git = self.inner.tools.git()?;
         // The shared read-only look at the Git state before anything is
         // stopped. An unsupported rebase, merge or path must leave the live
@@ -1488,6 +1686,11 @@ impl WorkspaceHost {
             .await
             .map_err(checkpoint_failure)?;
         let transferred_roots = self.transferred_file_roots(&record)?;
+        if native_route.is_some() {
+            self.inner
+                .chat_files
+                .require_all_transfer_files(session_id, approved_attachment_ids)?;
+        }
         let approved = self.inner.chat_files.transfer_files(
             session_id,
             &cwd,
@@ -1556,8 +1759,58 @@ impl WorkspaceHost {
         }
         self.close_session_runtime(session_id, Some(&runtime))
             .await?;
-        let sealed = match (&fusion, &sidekick_checkpoint) {
-            (Some(fusion), sidekick) => {
+        let sealed = match (
+            &fusion,
+            &sidekick_checkpoint,
+            native_route.zip(native_producer.as_ref()),
+        ) {
+            (None, _, Some((route, producer))) => {
+                if let Some(profile) = &source_profile {
+                    work_checkpoint::retire_managed_native_history(
+                        profile,
+                        producer,
+                        native_id,
+                        &path,
+                        managed_generation(&binding.work, binding.generation)?,
+                    )
+                    .map_err(checkpoint_failure)?;
+                }
+                let source = match route.format {
+                    HistoryFormat::ClaudeTranscriptV1 => {
+                        work_checkpoint::verify_claude_transcript(&path, native_id)
+                            .map_err(checkpoint_failure)?;
+                        path.clone()
+                    }
+                    HistoryFormat::CodexRolloutV1 => {
+                        work_checkpoint::verify_codex_rollout(&path, producer, native_id)
+                            .map_err(checkpoint_failure)?;
+                        path.clone()
+                    }
+                    HistoryFormat::AntigravityConversationV1 => {
+                        work_checkpoint::snapshot_antigravity_database(
+                            &path,
+                            native_id,
+                            attachment_staging.path(),
+                        )
+                        .map_err(checkpoint_failure)?
+                    }
+                };
+                capture_git_native_work(
+                    &git,
+                    &cwd,
+                    NativeCapture {
+                        producer,
+                        permission_mode: route.permission_mode,
+                        native_id,
+                        history: &source,
+                    },
+                    &attachments,
+                    staging.path(),
+                )
+                .await
+                .map_err(checkpoint_failure)?
+            }
+            (Some(fusion), sidekick, None) => {
                 // The journal is exported after both sessions are closed and
                 // before Git is read: one quiescent pair, one capture.
                 let export = fusion.freeze.checkpoint().await.map_err(fusion_refusal)?;
@@ -1603,7 +1856,7 @@ impl WorkspaceHost {
                     .map_err(fusion_refusal)?;
                 sealed
             }
-            (None, _) => capture_git_work_v2(
+            (None, _, None) => capture_git_work_v2(
                 &git,
                 &cwd,
                 native_id,
@@ -1614,10 +1867,17 @@ impl WorkspaceHost {
             )
             .await
             .map_err(checkpoint_failure)?,
+            _ => return Err(invalid_checkpoint()),
         };
         let source = parent.join(digest_text(sealed.manifest_sha256));
         if source.try_exists().map_err(|_| invalid_checkpoint())? {
-            verify_sealed(&source, &sealed.manifest_sha256, fusion.is_some()).await?;
+            verify_sealed_route(
+                &source,
+                &sealed.manifest_sha256,
+                fusion.is_some(),
+                native_route,
+            )
+            .await?;
         } else {
             fs::rename(staging.path(), &source).map_err(|_| invalid_checkpoint())?;
             #[cfg(unix)]
@@ -1685,6 +1945,11 @@ impl WorkspaceHost {
         publisher: WorkspaceEventPublisher,
     ) -> Result<SessionSnapshot, WorkspaceError> {
         let id = incoming.offer.id.text();
+        if let Some(route) = incoming.native_route()? {
+            work_checkpoint::preflight_native_route(&self.execution_host_root()?, route, true)
+                .await
+                .map_err(checkpoint_failure)?;
+        }
         let authorize = |workspace: &str| {
             verified_project_directory(host, workspace, true).map_err(WorkspaceError::from)
         };
@@ -1827,8 +2092,12 @@ impl WorkspaceHost {
         let id = offer.id.text();
         let directory = verified_project_directory(host, local_workspace_id, true)
             .map_err(WorkspaceError::from)?;
-        let (native, files) =
+        let (mut native, files) =
             self.verify_prepared_nano_work(offer, prepared, directory.canonical_path())?;
+        let harness = match prepared.native.as_ref().map(|producer| producer.format) {
+            None => HarnessKind::Nano,
+            Some(format) => native_work_harness(format).map_err(|_| invalid_checkpoint())?,
+        };
         let existing = self.record(&id).ok();
         // A Fusion pair: everything it needs is decided before anything is
         // written, and its journal is adopted before either session can run.
@@ -1849,6 +2118,23 @@ impl WorkspaceHost {
             .generation
             .checked_add(1)
             .ok_or_else(invalid_checkpoint)?;
+        if let Some(producer) = &prepared.native {
+            native = if producer.format == HistoryFormat::ClaudeTranscriptV1 {
+                work_checkpoint::install_claude_transcript(prepared).map_err(checkpoint_failure)?
+            } else {
+                let profile = work_checkpoint::managed_native_profile(
+                    &self.execution_host_root()?,
+                    producer.format,
+                )
+                .map_err(checkpoint_failure)?;
+                work_checkpoint::install_managed_native_transfer(
+                    prepared,
+                    &profile,
+                    managed_generation(&offer.work_id, generation)?,
+                )
+                .map_err(checkpoint_failure)?
+            };
+        }
         if let Some(plan) = &plan {
             let existing_sidekick = match &plan.sidekick {
                 Some(row) => self.record(&row.id).ok(),
@@ -1880,7 +2166,7 @@ impl WorkspaceHost {
         };
         let native_path = native.to_str().ok_or_else(invalid_checkpoint)?.to_owned();
         if let Some(existing) = &existing
-            && (existing.harness != HarnessKind::Nano
+            && (existing.harness != harness
                 || existing.native_id.as_deref() != Some(&prepared.native_id)
                 || !matches_native_path(existing.native_path.as_deref(), &native)
                 || existing.workspace_id != local_workspace_id
@@ -1903,17 +2189,16 @@ impl WorkspaceHost {
                 },
             )?;
         }
-        let lead_title = existing.as_ref().map_or_else(
-            || self.generated_title(HarnessKind::Nano),
-            |row| row.title.clone(),
-        );
+        let lead_title = existing
+            .as_ref()
+            .map_or_else(|| self.generated_title(harness), |row| row.title.clone());
         if existing.is_none() {
             self.insert_record(PersistedSession {
                 composer: Default::default(),
                 usage: Vec::new(),
                 id: id.clone(),
                 workspace_id: local_workspace_id.to_owned(),
-                harness: HarnessKind::Nano,
+                harness,
                 title: lead_title.clone(),
                 updated_at: now_string(),
                 model: None,
@@ -2032,10 +2317,10 @@ impl WorkspaceHost {
             {
                 continue;
             }
-            let Some(signed) = self.signed_manifest_mode(offer) else {
+            let Some((signed, producer)) = self.signed_manifest_admission(offer) else {
                 continue;
             };
-            let Some(prepared) = intent.prepared(signed) else {
+            let Some(prepared) = intent.prepared(signed, producer) else {
                 continue;
             };
             let incoming = IncomingNanoWork {
@@ -2066,7 +2351,10 @@ impl WorkspaceHost {
     /// The mode in the manifest the offer's signed digest names, read back
     /// from the private inbox. `None` when it is missing or does not hash to
     /// the digest, in which case nothing is adopted from it.
-    fn signed_manifest_mode(&self, offer: &Handover) -> Option<work_checkpoint::PermissionMode> {
+    fn signed_manifest_admission(
+        &self,
+        offer: &Handover,
+    ) -> Option<(work_checkpoint::PermissionMode, Option<Producer>)> {
         let root = self.inner.transfers.existing_root().ok()?;
         let path = root
             .join("inbox")
@@ -2079,8 +2367,7 @@ impl WorkspaceHost {
         {
             return None;
         }
-        work_checkpoint::manifest_permission_mode(&fs::read(&path).ok()?, &offer.manifest_sha256)
-            .ok()
+        work_checkpoint::manifest_admission(&fs::read(&path).ok()?, &offer.manifest_sha256).ok()
     }
 
     /// Check the exact prepared folder under separate local trust before
@@ -2092,6 +2379,29 @@ impl WorkspaceHost {
     ) -> Result<(), WorkspaceError> {
         if host.safe_mode {
             return Err(WorkspaceError::safe_mode());
+        }
+        if let Some(route) = incoming.native_route()? {
+            let root = self.execution_host_root()?;
+            work_checkpoint::preflight_native_route(&root, route, true)
+                .await
+                .map_err(checkpoint_failure)?;
+            work_checkpoint::verify_native_history(incoming.prepared)
+                .map_err(checkpoint_failure)?;
+            if route.format != HistoryFormat::ClaudeTranscriptV1 {
+                let profile = work_checkpoint::managed_native_profile(&root, route.format)
+                    .map_err(checkpoint_failure)?;
+                let generation = incoming
+                    .offer
+                    .generation
+                    .checked_add(1)
+                    .ok_or_else(invalid_checkpoint)?;
+                work_checkpoint::check_managed_native_transfer(
+                    incoming.prepared,
+                    &profile,
+                    managed_generation(&incoming.offer.work_id, generation)?,
+                )
+                .map_err(checkpoint_failure)?;
+            }
         }
         // A Fusion pair is judged before anything proves readiness: both
         // signed identities and modes, the sidekick ceiling, a settled and
@@ -2277,6 +2587,21 @@ async fn verify_sealed(source: &Path, digest: &[u8; 32], pair: bool) -> Result<(
         verify_checkpoint(source, digest).await
     };
     checked.map_err(|_| invalid_checkpoint())
+}
+
+async fn verify_sealed_route(
+    source: &Path,
+    digest: &[u8; 32],
+    pair: bool,
+    native: Option<Route>,
+) -> Result<(), WorkspaceError> {
+    if let Some(route) = native {
+        if verify_native_checkpoint(source, digest).await.ok() != Some(route) {
+            return Err(invalid_checkpoint());
+        }
+        return Ok(());
+    }
+    verify_sealed(source, digest, pair).await
 }
 
 fn source_parent(root: &Path, work: &WorkId) -> Result<PathBuf, WorkspaceError> {
@@ -2483,6 +2808,7 @@ mod tests {
             manifest_sha256: [42; 32],
             permission_mode: work_checkpoint::PermissionMode::Native,
             fusion: None,
+            native: None,
         };
         let local_workspace_id = host
             .workspace
@@ -2941,6 +3267,7 @@ mod tests {
             manifest_sha256: digest,
             permission_mode: mode,
             fusion,
+            native: None,
         };
         let workspace_id = host
             .workspace
@@ -4023,6 +4350,7 @@ mod tests {
             manifest_sha256: [1; 32],
             permission_mode: work_checkpoint::PermissionMode::Native,
             fusion: None,
+            native: None,
         };
         assert!(
             host.workspace
@@ -4131,7 +4459,7 @@ mod tests {
 
         let refused = host
             .workspace
-            .seal_nano_work(&host, &identity, &id, target.spki(), &[], None)
+            .seal_nano_work(&host, &identity, &id, target.spki(), &[], None, None)
             .await
             .err()
             .expect("a merge in progress cannot be sealed");

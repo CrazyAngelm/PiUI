@@ -12,6 +12,7 @@ import {
   type NanoExecutionRecoveryV1,
   type NanoMoveWorkOutcomeV1,
   type NanoMoveWorkRequestV1,
+  type NanoTransferNativeProviderV1,
 } from '../../../../contracts/nano-execution-ui-v1';
 import { decodeNanoAccountStatus, NanoAccountOperationError, type NanoAccountStatusV1 } from './nanoAccountClient';
 import { hostInvoke, hostListen } from './transport';
@@ -25,11 +26,12 @@ export const NANO_EXECUTION_ERROR_COPY: Readonly<Partial<Record<NanoExecutionErr
   'git-state': 'This project has a Git operation or file path that Nano cannot move yet. Finish the operation or rename the file, then try again.',
   'unsupported-pair': 'This Fusion pair cannot move. Only a Nano lead with a Nano sidekick in the same folder, using models your account can use, can move together.',
   'peer-without-fusion': 'The other device cannot restore a Fusion pair yet. Update it, then try again. Nothing was stopped here.',
+  'native-destination-unavailable': 'The destination could not verify a compatible native harness and its sign-in.',
 };
 
 export function nanoExecutionError(failure: unknown): NanoExecutionErrorV1 {
   switch (failure) {
-    case 'safe-mode': case 'sign-in-required': case 'unpaired': case 'busy': case 'invalid': case 'git-state': case 'unsupported-pair': case 'peer-without-fusion': return failure;
+    case 'safe-mode': case 'sign-in-required': case 'unpaired': case 'busy': case 'invalid': case 'git-state': case 'unsupported-pair': case 'peer-without-fusion': case 'native-destination-unavailable': return failure;
     default: return 'unavailable';
   }
 }
@@ -45,6 +47,8 @@ export const nanoExecution = {
   onPrompt: (handler: (prompt: NanoExecutionPairingPromptV1) => void) =>
     hostListen(NANO_EXECUTION_PAIRING_EVENT, handler),
   receive: () => hostInvoke<string | null>('nano_execution_receive_v1'),
+  nativeSignIn: (provider: NanoTransferNativeProviderV1) =>
+    hostInvoke<void>('nano_execution_native_sign_in_v1', { provider }),
   receiveReply: (attemptId: string, decision: NanoExecutionIncomingDecisionV1) =>
     hostInvoke<void>('nano_execution_receive_reply_v1', { reply: { attemptId, decision } }),
   onIncoming: (handler: (prompt: NanoExecutionIncomingPromptV1) => void) =>
@@ -68,7 +72,7 @@ export const nanoExecution = {
     } catch (failure) {
       if (failure instanceof NanoAccountOperationError) throw failure;
       const code = nanoExecutionError(failure);
-      if (code === 'unavailable' || code === 'unpaired' || code === 'git-state' || code === 'unsupported-pair' || code === 'peer-without-fusion') {
+      if (code === 'unavailable' || code === 'unpaired' || code === 'git-state' || code === 'unsupported-pair' || code === 'peer-without-fusion' || code === 'native-destination-unavailable') {
         throw new NanoAccountOperationError('feature-unavailable', 'Connected work is unavailable on this Nano server.');
       }
       throw new NanoAccountOperationError(code);

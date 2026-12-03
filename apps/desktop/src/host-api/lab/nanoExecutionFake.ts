@@ -58,6 +58,11 @@ export function createLabNanoExecution(state: LabState, account: LabNanoAccount,
       requireAvailable();
       return account.handlers.nano_account_sign_in_v1?.(args);
     },
+    nano_execution_native_sign_in_v1: (args) => {
+      requireAvailable();
+      const provider = decodeArgument<string>(args, 'provider', string);
+      if (provider !== 'codex' && provider !== 'antigravity') throw 'invalid';
+    },
     nano_execution_devices_v1: () => { requireSignedIn(); return devices; },
     nano_execution_recovery_v1: (args) => {
       requireAvailable();

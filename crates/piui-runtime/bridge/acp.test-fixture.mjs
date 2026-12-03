@@ -249,7 +249,12 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
     if (method === 'session/new' && flag('--reject-new')) { send({ id, error: { code: -32602, message: 'Invalid params' } }); continue; }
     // `saved` and the id this fixture hands out can be reopened; both replay
     // the same short conversation.
-    if (method === 'session/load' && !['saved', 'fixture-session'].includes(params.sessionId)) { send({ id, error: { code: -32002, message: 'Resource not found' } }); continue; }
+    const acceptedNativeId = process.argv.find(value => value.startsWith('--native-session-id='))?.split('=')[1];
+    if (method === 'session/load' && !['saved', 'fixture-session'].includes(params.sessionId)
+      && !(acceptedNativeId && params.sessionId === acceptedNativeId)) {
+      send({ id, error: { code: -32002, message: 'Resource not found' } });
+      continue;
+    }
     if (params.cwd.startsWith('\\\\?\\')) throw Error('verbatim cwd');
     if (gooseModels) {
       if (process.cwd() === params.cwd || params.mcpServers.length || !process.env.OPENAI_API_KEY) throw Error('Goose launch was not isolated');

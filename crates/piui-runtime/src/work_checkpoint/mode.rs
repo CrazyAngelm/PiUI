@@ -16,6 +16,7 @@ pub const MANIFEST_VERSION: u8 = 2;
 #[serde(rename_all = "kebab-case")]
 pub enum PermissionMode {
     ReadOnly,
+    WorkspaceWrite,
     Native,
     FullAccess,
 }
@@ -25,6 +26,7 @@ impl PermissionMode {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::ReadOnly => "read-only",
+            Self::WorkspaceWrite => "workspace-write",
             Self::Native => "native",
             Self::FullAccess => "full-access",
         }
@@ -35,6 +37,18 @@ impl PermissionMode {
         [Self::ReadOnly, Self::Native, Self::FullAccess]
             .into_iter()
             .find(|mode| mode.as_str() == text)
+    }
+}
+
+impl From<piui_contracts::native_work::Permission> for PermissionMode {
+    fn from(value: piui_contracts::native_work::Permission) -> Self {
+        use piui_contracts::native_work::Permission;
+        match value {
+            Permission::ReadOnly => Self::ReadOnly,
+            Permission::WorkspaceWrite => Self::WorkspaceWrite,
+            Permission::Native => Self::Native,
+            Permission::FullAccess => Self::FullAccess,
+        }
     }
 }
 
@@ -60,6 +74,8 @@ struct Header {
     fusion: Option<FusionHeader>,
     #[serde(default, rename = "nativeId")]
     native_id: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    native: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -108,6 +124,7 @@ pub(crate) struct ManifestHeader {
     pub native_id: Option<String>,
     /// Present exactly for version 3, validated against the lead session.
     pub fusion: Option<FusionHeader>,
+    pub native: Option<piui_contracts::native_work::Producer>,
 }
 
 /// The version and mode a manifest declares. Version 1 may not carry a mode
@@ -115,6 +132,30 @@ pub(crate) struct ManifestHeader {
 /// only version 3 carries the one `fusion` pair object.
 pub(crate) fn parse_manifest(manifest: &[u8]) -> Result<ManifestHeader, CheckpointError> {
     let header: Header = serde_json::from_slice(manifest)?;
+    if header.version == piui_contracts::native_work::MANIFEST_VERSION {
+        let native: piui_contracts::native_work::Producer =
+            serde_json::from_value(header.native.ok_or(CheckpointError::Invalid)?)?;
+        let signed = header
+            .permission_mode
+            .as_ref()
+            .and_then(serde_json::Value::as_str)
+            .and_then(piui_contracts::native_work::Permission::parse)
+            .map(PermissionMode::from)
+            .ok_or(CheckpointError::Invalid)?;
+        if header.fusion.is_some() || !native.supports_layout() || header.native_id.is_none() {
+            return Err(CheckpointError::Invalid);
+        }
+        return Ok(ManifestHeader {
+            version: header.version,
+            permission_mode: signed,
+            native_id: header.native_id,
+            fusion: None,
+            native: Some(native),
+        });
+    }
+    if header.native.is_some() {
+        return Err(CheckpointError::Invalid);
+    }
     let mode = |value: Option<serde_json::Value>| match value {
         Some(serde_json::Value::String(text)) => {
             PermissionMode::parse(&text).ok_or(CheckpointError::Invalid)
@@ -128,6 +169,7 @@ pub(crate) fn parse_manifest(manifest: &[u8]) -> Result<ManifestHeader, Checkpoi
                 permission_mode: PermissionMode::ReadOnly,
                 native_id: None,
                 fusion: None,
+                native: None,
             })
         }
         MANIFEST_VERSION if header.fusion.is_none() => Ok(ManifestHeader {
@@ -135,6 +177,7 @@ pub(crate) fn parse_manifest(manifest: &[u8]) -> Result<ManifestHeader, Checkpoi
             permission_mode: mode(header.permission_mode)?,
             native_id: None,
             fusion: None,
+            native: None,
         }),
         FUSION_MANIFEST_VERSION => {
             let permission_mode = mode(header.permission_mode)?;
@@ -153,6 +196,7 @@ pub(crate) fn parse_manifest(manifest: &[u8]) -> Result<ManifestHeader, Checkpoi
                 permission_mode,
                 native_id: Some(lead),
                 fusion: Some(fusion),
+                native: None,
             })
         }
         _ => Err(CheckpointError::Invalid),
@@ -173,6 +217,24 @@ pub fn manifest_permission_mode(
         return Err(CheckpointError::Invalid);
     }
     parse_header(manifest).map(|(_, mode)| mode)
+}
+
+/// Permission and provider layout committed by this handover, if native.
+pub fn manifest_admission(
+    manifest: &[u8],
+    expected: &[u8; 32],
+) -> Result<
+    (
+        PermissionMode,
+        Option<piui_contracts::native_work::Producer>,
+    ),
+    CheckpointError,
+> {
+    if <[u8; 32]>::from(Sha256::digest(manifest)) != *expected {
+        return Err(CheckpointError::Invalid);
+    }
+    let parsed = parse_manifest(manifest)?;
+    Ok((parsed.permission_mode, parsed.native))
 }
 
 #[cfg(test)]

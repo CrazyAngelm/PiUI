@@ -1,5 +1,25 @@
 # Connected Nano Harness on a server
 
+## Receiving native conversations
+
+The host can receive a Claude Code, Codex, or Antigravity conversation and
+send it back with the existing `pair-return` and `return` commands. The
+provider opens the same native ID with the signed Git checkpoint and approved
+files.
+
+- Claude Code uses the service account's local Claude subscription.
+- For Codex and Antigravity, before starting the service run the installed
+  `nano-harness-host native-login codex` or
+  `nano-harness-host native-login antigravity` as the service account. The
+  native terminal signs into the receiving profile on this machine.
+- Add `--accept-antigravity-native` to `host serve` to receive Antigravity
+  in native default review mode. The host declines approval requests it
+  cannot route to an operator.
+
+Close the same conversation in other clients before moving it. Nano enforces
+ownership for its own runtime. Each provider retains control over its other
+clients and histories.
+
 The `host` subcommand uses the same Nano Harness package as Nano Desktop. The
 `serve` process opens outbound connections to the enabled Nano issuer. The
 device identity and refresh token use the operating system credential store.

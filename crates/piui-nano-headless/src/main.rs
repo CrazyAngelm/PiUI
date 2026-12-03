@@ -32,9 +32,7 @@ use piui_nano::{
 };
 use piui_remote_host::ids::{CommandId, DeviceId};
 use piui_remote_host::work_transfer::OwnershipStore;
-use piui_runtime::work_checkpoint::{
-    FUSION_MANIFEST_VERSION, PreparedCheckpoint, prepare_installed_checkpoint,
-};
+use piui_runtime::work_checkpoint::{self, FUSION_MANIFEST_VERSION, PreparedCheckpoint};
 use thiserror::Error;
 use tokio::sync::{OnceCell, mpsc, oneshot};
 
@@ -46,9 +44,11 @@ const USAGE: &str = "Nano Harness connected host
 
   nano-harness host login --email <account-email>
   nano-harness host logout --email <account-email>
+  nano-harness-host native-login <codex|antigravity>
   nano-harness host serve --email <account-email> --workspace <id> --mode <mode> [--pair <dev_id>] [--accept-controller <dev_id>] [--accept-transfer <uuid>] [--resume <uuid>]... [--permission <read-only|native|full-access>] [--interactive]
   nano-harness host fusion --email <account-email> --workspace <id> --mode <mode> --project <absolute-dir> [--permission <read-only|full-access>]
   (host serve --fusion ... is the same command; transfer options are refused)
+  Add --accept-antigravity-native to serve to accept native-review Antigravity transfers.
 
 With --interactive:
   pair                  allow one pairing attempt and enter the code shown on the sending device
@@ -132,13 +132,29 @@ struct Settings {
     /// signed. Read-only unless the owner chooses otherwise.
     permission: Permission,
     interactive: bool,
+    accept_antigravity_native: bool,
     native: native::Installed,
+}
+
+impl Settings {
+    fn ceiling(&self, format: Option<work_checkpoint::NativeHistoryFormat>) -> Permission {
+        if format == Some(work_checkpoint::NativeHistoryFormat::AntigravityConversationV1) {
+            if self.accept_antigravity_native {
+                Permission::Native
+            } else {
+                Permission::ReadOnly
+            }
+        } else {
+            self.permission
+        }
+    }
 }
 
 enum Command {
     Help,
     Login(String),
     Logout(String),
+    NativeLogin(work_checkpoint::NativeHistoryFormat),
     Serve(Box<Settings>),
     /// The opt-in local Fusion pair (`host fusion`, `host serve --fusion`).
     Fusion(Box<fusion_local::Local>),
@@ -165,6 +181,27 @@ async fn run() -> Result<(), Error> {
         return Ok(());
     }
     let installation = Installation::open()?;
+    if let Command::NativeLogin(provider) = command {
+        let profile = work_checkpoint::managed_native_profile(&installation.root, provider)
+            .map_err(|_| Error::Local)?;
+        let (launch, environment) =
+            piui_runtime::workspace_runtime::resolve_work_vendor_login(provider, &profile)
+                .map_err(|_| Error::Startup)?;
+        let status = tokio::process::Command::new(launch.program)
+            .args(launch.args)
+            .current_dir(profile)
+            .env_clear()
+            .envs(environment)
+            .kill_on_drop(true)
+            .status()
+            .await
+            .map_err(|_| Error::Startup)?;
+        return if status.success() {
+            Ok(())
+        } else {
+            Err(Error::Startup)
+        };
+    }
     let config = NanoConfig::resolve(env!("CARGO_PKG_VERSION"), cfg!(debug_assertions))?;
     let store = default_os_store(&format!("{}#nano-harness-headless", config.origin()));
     let account = NanoAccount::with_store(config, None, store)?;
@@ -178,7 +215,7 @@ async fn run() -> Result<(), Error> {
         }
         Command::Serve(settings) => serve(&account, &installation.root, *settings).await,
         Command::Fusion(local) => fusion_local::run(&account, &installation.root, *local).await,
-        Command::Help => Ok(()),
+        Command::Help | Command::NativeLogin(_) => Ok(()),
     }
 }
 
@@ -188,9 +225,25 @@ fn command(args: impl IntoIterator<Item = OsString>, is_terminal: bool) -> Resul
     if operation == "--help" || operation == "-h" {
         return Ok(Command::Help);
     }
+    if operation == "native-login" {
+        if !is_terminal {
+            return Err(Error::TerminalRequired);
+        }
+        let provider = match args.next().as_deref().and_then(std::ffi::OsStr::to_str) {
+            Some("codex") => work_checkpoint::NativeHistoryFormat::CodexRolloutV1,
+            Some("antigravity") => work_checkpoint::NativeHistoryFormat::AntigravityConversationV1,
+            _ => return Err(Error::Usage),
+        };
+        return if args.next().is_none() {
+            Ok(Command::NativeLogin(provider))
+        } else {
+            Err(Error::Usage)
+        };
+    }
     let mut options = BTreeMap::new();
     let mut interactive = false;
     let mut fusion = false;
+    let mut accept_antigravity_native = false;
     let mut resume = Vec::new();
     while let Some(name) = args.next() {
         let name = name.into_string().map_err(|_| Error::Usage)?;
@@ -206,6 +259,13 @@ fn command(args: impl IntoIterator<Item = OsString>, is_terminal: bool) -> Resul
                 return Err(Error::Usage);
             }
             fusion = true;
+            continue;
+        }
+        if name == "--accept-antigravity-native" {
+            if accept_antigravity_native || operation != "serve" {
+                return Err(Error::Usage);
+            }
+            accept_antigravity_native = true;
             continue;
         }
         let value = args.next().ok_or(Error::Usage)?;
@@ -252,11 +312,13 @@ fn command(args: impl IntoIterator<Item = OsString>, is_terminal: bool) -> Resul
             && (pair.is_some()
                 || accept_controller.is_some()
                 || transfer.is_some()
+                || accept_antigravity_native
                 || !resume.is_empty())
         {
             return Err(Error::FusionTransfer);
         }
         let ceiling = match text_option(&mut options, "--permission")? {
+            Some(text) if text == "workspace-write" => Permission::WorkspaceWrite,
             Some(text) => Permission::parse(&text).ok_or(Error::Usage)?,
             None => Permission::ReadOnly,
         };
@@ -282,6 +344,7 @@ fn command(args: impl IntoIterator<Item = OsString>, is_terminal: bool) -> Resul
             resume,
             permission: ceiling,
             interactive: interactive || fusion,
+            accept_antigravity_native,
             native: native::Installed::open(node, package)?,
         };
         match project {
@@ -808,15 +871,10 @@ async fn resume_work(
     {
         return Err(Error::Refused);
     }
-    let prepared = prepare_installed_checkpoint(
-        &settings.native.node,
-        &settings.native.cli,
-        root,
-        &id.to_string(),
-        record.handover.manifest_sha256,
-    )
-    .await
-    .map_err(|_| Error::Startup)?;
+    let prepared = settings
+        .native
+        .prepare(root, id, record.handover.manifest_sha256)
+        .await?;
     // A pair is restored as a pair (both histories, one journal); one lead
     // session alone would silently drop its sidekick.
     if prepared.fusion.is_some() {
@@ -826,11 +884,15 @@ async fn resume_work(
     }
     // Never above the sender's signature, this installation's ceiling or what
     // the admission itself allowed: a restart cannot raise the mode.
-    let decision = permission::decide(
+    let decision = permission::decide_checkpoint(
+        prepared.native.as_ref().map(|provider| provider.format),
         Permission::from(prepared.permission_mode),
-        settings.permission.min(record.permission),
+        settings
+            .ceiling(prepared.native.as_ref().map(|provider| provider.format))
+            .min(record.permission),
         permission::approval_chain(),
-    );
+    )
+    .ok_or(Error::Refused)?;
     if let Some(reason) = decision.reduced {
         eprintln!(
             "Nano transfer {id} runs {} here: {reason}.",
@@ -929,7 +991,15 @@ async fn receive_work(
     let mut ownership = host.owner_store()?;
     let fusion = accepts_fusion(settings.interactive, settings.permission);
     let incoming = match channel
-        .receive_offer_with_fusion(&mut ownership, fusion)
+        .receive_offer_with_native(&mut ownership, fusion, |route| async move {
+            work_checkpoint::preflight_native_route(
+                host.root(),
+                route,
+                settings.accept_antigravity_native,
+            )
+            .await
+            .is_ok()
+        })
         .await?
     {
         IncomingWork::Offer(offer) => offer,
@@ -961,18 +1031,13 @@ async fn receive_work(
         return Err(Error::Refused);
     }
     // The workspace's modes: a pair's models must still be offered by them.
-    let (_, modes) = native::workspace_gate(account, settings)?;
     channel.receive_checkpoint(&incoming, host.root()).await?;
-    let prepared = prepare_installed_checkpoint(
-        &settings.native.node,
-        &settings.native.cli,
-        host.root(),
-        &offer.id.to_string(),
-        offer.manifest_sha256,
-    )
-    .await
-    .map_err(|_| Error::Startup)?;
+    let prepared = settings
+        .native
+        .prepare(host.root(), offer.id, offer.manifest_sha256)
+        .await?;
     if prepared.fusion.is_some() {
+        let (_, modes) = native::workspace_gate(account, settings)?;
         let received = Received {
             host,
             account,
@@ -996,11 +1061,13 @@ async fn receive_work(
     }
     // The mode comes from the manifest the signed handover commits to, never
     // from the sender's request, and never above this installation's ceiling.
-    let decision = permission::decide(
+    let decision = permission::decide_checkpoint(
+        prepared.native.as_ref().map(|provider| provider.format),
         Permission::from(prepared.permission_mode),
-        settings.permission,
+        settings.ceiling(prepared.native.as_ref().map(|provider| provider.format)),
         permission::approval_chain(),
-    );
+    )
+    .ok_or(Error::Refused)?;
     if let Some(reason) = decision.reduced {
         eprintln!(
             "Nano transfer {} runs {} here: {reason}.",
@@ -1026,6 +1093,9 @@ async fn receive_work(
     let mode = decision
         .mode
         .min(Admission::load(host.root(), offer.id)?.permission);
+    if prepared.native.is_some() {
+        native::preflight_received_native(host.root(), offer, &prepared, mode).await?;
+    }
     let activation = channel
         .accept_from_peer(&mut ownership, &incoming, prepared.manifest_sha256)
         .await?;

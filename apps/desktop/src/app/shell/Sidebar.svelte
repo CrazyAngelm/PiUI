@@ -198,8 +198,9 @@
     const deletable = !session.runId && !fusionMembership.isCurrentSidekick(session.id) && !remoteMode;
     const project = projects.find((row) => row.id === session.workspaceId);
     const canMove = !remoteMode && !store.safeMode && nanoAccount.signedIn
-      && nanoAccount.status?.capabilities?.executionHosts === true && session.harness === 'nano' && !session.runId
-      && (session.model?.provider === undefined || session.model.provider === 'nano')
+      && nanoAccount.status?.capabilities?.executionHosts === true && !session.runId
+      && (session.harness === 'claude-code' || session.harness === 'codex' || session.harness === 'acp:antigravity' || (session.harness === 'nano'
+        && (session.model?.provider === undefined || session.model.provider === 'nano')))
       && (fusionMembership.peek(session.id)?.role === null || fusionMembership.isMovableLead(session.id)) && !linkParentOf?.(session.id)
       && project?.trust === 'trusted' && !project.missing;
     return [
