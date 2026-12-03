@@ -4,13 +4,15 @@
   import { Button, Dialog, Input, toasts } from '../../lib/ui';
   import { errorMessage } from '../workspaceStore.svelte';
   import { useWorkspace } from '../shell/context';
+  import OpenNativeSessionDialog from '../shell/OpenNativeSessionDialog.svelte';
   import { projectRemoval, type ProjectDialogRequest } from './projectActions';
 
   interface Props {
     request: ProjectDialogRequest | undefined;
     onClose: () => void;
+    onNavigate: () => void;
   }
-  let { request, onClose }: Props = $props();
+  let { request, onClose, onNavigate }: Props = $props();
   const store = useWorkspace();
 
   let name = $state(untrack(() => (request?.kind === 'rename' ? request.workspace.name : '')));
@@ -23,6 +25,14 @@
     if (busy) return;
     error = '';
     onClose();
+  }
+
+  function openNative(sessionId: string): void {
+    const projectId = request?.workspace.id;
+    onClose();
+    void store.loadCatalog(projectId).then(() => store.openSession(sessionId))
+      .catch(() => toasts.error($t('Could not open the session')));
+    onNavigate();
   }
 
   async function rename(): Promise<void> {
@@ -56,7 +66,9 @@
   }
 </script>
 
-{#if request?.kind === 'rename'}
+{#if request?.kind === 'open-native'}
+  <OpenNativeSessionDialog projectId={request.workspace.id} {onClose} onOpen={openNative} />
+{:else if request?.kind === 'rename'}
   <Dialog
     open
     title={$t('Rename project')}

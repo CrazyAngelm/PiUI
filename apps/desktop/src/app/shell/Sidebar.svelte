@@ -13,7 +13,6 @@
   import ShieldAlert from '@lucide/svelte/icons/shield-alert';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import ScrollText from '@lucide/svelte/icons/scroll-text';
-  import FolderOpen from '@lucide/svelte/icons/folder-open';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Pin from '@lucide/svelte/icons/pin';
   import PinOff from '@lucide/svelte/icons/pin-off';
@@ -191,7 +190,6 @@
   // Both are loaded on first use, like the project dialogs.
   let markTarget = $state<{ kind: 'project' | 'session'; id: string } | undefined>();
   let renaming = $state<WorkspaceSession | undefined>();
-  let nativeSessionProject = $state<string | undefined>();
   /** Rename, mark and delete for one chat; a sidekick in use and a pipeline member cannot be deleted here. */
   function chatItems(session: WorkspaceSession): MenuEntry[] {
     const running = ['starting', 'running', 'stopping'].includes(session.status);
@@ -226,7 +224,7 @@
       { type: 'separator' },
       ...(!remoteMode && !store.safeMode && workspace.trust === 'trusted' && !workspace.missing
         && hostSupports('workspace_native_sessions_v1', 'workspace_bind_native_session_v1')
-        ? [{ label: $t('Open existing session…'), icon: FolderOpen, onSelect: () => (nativeSessionProject = workspace.id) }]
+        ? [{ label: $t('Open existing session…'), icon: ScrollText, onSelect: () => (projectDialog = { kind: 'open-native', workspace }) }]
         : []),
       { label: $t('Mark…'), icon: SmilePlus, onSelect: () => (markTarget = { kind: 'project', id: workspace.id }) },
       { label: $t('Rename…'), icon: Pencil, onSelect: () => (projectDialog = { kind: 'rename', workspace }) },
@@ -250,7 +248,7 @@
   <!-- Loaded on first use so the first paint keeps its asset budget. -->
   {#await import('../projects/ProjectDialogs.svelte') then dialogs}
     {#key projectDialog}
-      <dialogs.default request={projectDialog} onClose={() => (projectDialog = undefined)} />
+      <dialogs.default request={projectDialog} onClose={() => (projectDialog = undefined)} {onNavigate} />
     {/key}
   {/await}
 {/if}
@@ -267,23 +265,6 @@
     {#key renaming}
       <dialog.default sessionId={renaming.id} title={renaming.title} onClose={() => (renaming = undefined)} />
     {/key}
-  {/await}
-{/if}
-
-{#if nativeSessionProject}
-  {#await import('./OpenNativeSessionDialog.svelte') then dialog}
-    <dialog.default
-      projectId={nativeSessionProject}
-      onClose={() => (nativeSessionProject = undefined)}
-      onOpen={(id) => {
-        const projectId = nativeSessionProject;
-        nativeSessionProject = undefined;
-        go(() => {
-          void store.loadCatalog(projectId).then(() => store.openSession(id))
-            .catch(() => toasts.error($t('Could not open the session')));
-        });
-      }}
-    />
   {/await}
 {/if}
 

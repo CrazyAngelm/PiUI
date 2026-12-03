@@ -2,7 +2,7 @@ import type { ProjectSummary } from '../../host-api/types';
 import type { WorkspaceSession, WorkspaceSummary } from '../../../../../contracts/workspace-v15';
 
 /** A project-folder dialog opened from the sidebar menu. */
-export type ProjectDialogRequest = { readonly kind: 'rename' | 'remove'; readonly workspace: WorkspaceSummary };
+export type ProjectDialogRequest = { readonly kind: 'rename' | 'remove' | 'open-native'; readonly workspace: WorkspaceSummary };
 
 export interface ProjectRemoval {
   /** Chats (not pipeline agents) that disappear from PiUI with the folder. */
