@@ -386,6 +386,7 @@ impl WorkspaceHost {
             })
             .transpose()?;
         let mut registry = lock(&self.inner.registry)?;
+        let mut bound = None;
         for existing in registry.sessions() {
             if existing.harness != harness
                 || existing.native_id.as_deref() != Some(candidate.native_id.as_str())
@@ -427,6 +428,11 @@ impl WorkspaceHost {
                 return Err(WorkspaceError::conflict());
             }
             self.require_execution_owner(existing)?;
+            if bound.replace(existing).is_some() {
+                return Err(WorkspaceError::conflict());
+            }
+        }
+        if let Some(existing) = bound {
             if candidate.busy
                 && self.pending_start(&existing.id).is_none()
                 && self.live_runtime(&existing.id)?.is_none()
@@ -575,5 +581,62 @@ impl WorkspaceHost {
             .tools
             .placement(session_id)?
             .and_then(|placement| placement.worktree))
+    }
+}
+
+#[cfg(test)]
+mod native_bind_tests {
+    use super::*;
+    use crate::session_tools_test_support::Fixture;
+    use piui_runtime::workspace_runtime::NativeSessionSource;
+
+    #[test]
+    fn matching_plain_binding_does_not_hide_a_competing_connector() {
+        let fixture = Fixture::new("native-binding-conflict", false);
+        let workspace = &fixture.state.workspace;
+        let path = fixture.root.join("original.jsonl");
+        std::fs::write(&path, b"native test history").expect("source");
+        let candidate = NativeSessionCandidate {
+            native_id: Uuid::new_v4().to_string(),
+            cwd: fixture.root.clone(),
+            native_path: Some(path),
+            source: NativeSessionSource::Cli,
+            title: None,
+            updated_at: None,
+            identity: None,
+            busy: false,
+        };
+        let (session_id, _) = workspace
+            .register_existing_native_session(
+                "project",
+                HarnessKind::Codex,
+                candidate.clone(),
+                None,
+                false,
+            )
+            .expect("original binding");
+        let mut competing = workspace.record(&session_id).expect("durable binding");
+        competing.id = Uuid::new_v4().to_string();
+        competing.nano_connector = true;
+        lock(&workspace.inner.registry)
+            .expect("registry")
+            .transact(|sessions| {
+                sessions.push(competing);
+                Ok(())
+            })
+            .expect("pre-existing connector points at the same file");
+        assert_eq!(
+            workspace
+                .register_existing_native_session(
+                    "project",
+                    HarnessKind::Codex,
+                    candidate,
+                    None,
+                    false,
+                )
+                .expect_err("competing connector is a conflict")
+                .code,
+            "CONFLICT"
+        );
     }
 }
