@@ -19,6 +19,12 @@ export interface NativeSessionChoiceV1 {
 export interface NativeSessionListV1 {
   protocol: 1;
   sessions: NativeSessionChoiceV1[];
+  sourceIssues?: NativeSessionSourceIssueV1[];
+}
+
+export interface NativeSessionSourceIssueV1 {
+  source: 'cli' | 'desktop';
+  message: string;
 }
 
 export interface BindNativeSessionV1 extends NativeSessionScopeV1 {

@@ -1,6 +1,6 @@
 <script lang="ts">
   import {
-    NATIVE_SESSION_PROVIDERS, type NativeSessionChoiceV1, type NativeSessionProvider, type NativeSessionSource,
+    NATIVE_SESSION_PROVIDERS, type NativeSessionChoiceV1, type NativeSessionProvider, type NativeSessionSource, type NativeSessionSourceIssueV1,
   } from '../../../../../contracts/workspace-native-sessions-v1';
   import { Button, Dialog } from '../../lib/ui';
   import { t, language } from '../../features/locale/language';
@@ -15,6 +15,7 @@
   let { projectId, onClose, onOpen }: Props = $props();
   let provider = $state<NativeSessionProvider | ''>('');
   let choices = $state<NativeSessionChoiceV1[]>([]);
+  let sourceIssues = $state<NativeSessionSourceIssueV1[]>([]);
   let querying = $state(false);
   let opening = $state(false);
   let error = $state('');
@@ -29,12 +30,16 @@
   async function list(): Promise<void> {
     const query = ++generation;
     choices = [];
+    sourceIssues = [];
     error = '';
     if (!provider) { querying = false; return; }
     querying = true;
     try {
       const result = await nativeSessionsHost.list({ projectId, provider });
-      if (query === generation) choices = result.sessions;
+      if (query === generation) {
+        choices = result.sessions;
+        sourceIssues = result.sourceIssues ?? [];
+      }
     } catch (cause) {
       if (query === generation) error = cause instanceof Error ? cause.message : 'The operation could not be completed.';
     } finally {
@@ -88,9 +93,12 @@
   {#if querying}
     <p role="status">{$t('Looking for saved sessions…')}</p>
   {:else if provider && !error && choices.length === 0}
-    <p role="status">{$t('No saved sessions were found for this project.')}</p>
+    <p role="status">{$t(sourceIssues.length ? 'No saved sessions were found in the available sources.' : 'No saved sessions were found for this project.')}</p>
   {/if}
   {#if error}<p role="alert" class="error">{$t(error)}</p>{/if}
+  {#each sourceIssues as issue (issue.source)}
+    <p role="status" class="muted">{$t(sourceLabel[issue.source])} · {$t(issue.message)}</p>
+  {/each}
   {#if choices.length > 0}
     <ul>
       {#each choices as choice (choice.candidate)}

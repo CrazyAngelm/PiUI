@@ -73,6 +73,15 @@ struct NativeSessionChoice {
 pub(crate) struct NativeSessionListV1 {
     protocol: u8,
     sessions: Vec<NativeSessionChoice>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    source_issues: Vec<NativeSessionSourceIssue>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct NativeSessionSourceIssue {
+    source: NativeSessionSource,
+    message: &'static str,
 }
 
 #[derive(Serialize)]
@@ -95,6 +104,8 @@ pub(crate) struct NativeSessionChoices {
     tickets: Mutex<HashMap<NativeSessionScopeV1, HashMap<Uuid, Candidate>>>,
     #[cfg(test)]
     fixtures: Mutex<Option<Vec<Candidate>>>,
+    #[cfg(test)]
+    fixture_store_errors: Mutex<HashMap<AntigravityStore, WorkspaceError>>,
 }
 
 fn stale() -> WorkspaceError {
@@ -229,13 +240,20 @@ async fn placements(
     Ok(placements)
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) enum AntigravityStore {
     Cli,
     Desktop,
 }
 
 impl AntigravityStore {
+    fn source(self) -> NativeSessionSource {
+        match self {
+            Self::Cli => NativeSessionSource::Cli,
+            Self::Desktop => NativeSessionSource::Desktop,
+        }
+    }
+
     fn app_data_dir(self) -> &'static str {
         match self {
             Self::Cli => "antigravity-cli",
@@ -309,10 +327,7 @@ fn agy_source(native: &mut NativeSessionCandidate, store: AntigravityStore) -> b
     if antigravity_binding(&native.native_id, &path) != Some(store) {
         return false;
     }
-    native.source = match store {
-        AntigravityStore::Cli => NativeSessionSource::Cli,
-        AntigravityStore::Desktop => NativeSessionSource::Desktop,
-    };
+    native.source = store.source();
     let Ok(metadata) = std::fs::metadata(&path) else {
         return false;
     };
@@ -340,10 +355,21 @@ async fn probe(
         .map_err(|_| WorkspaceError::io())?
         .as_ref()
     {
+        if let Some(store) = store
+            && let Some(error) = host
+                .native_session_choices
+                .fixture_store_errors
+                .lock()
+                .map_err(|_| WorkspaceError::io())?
+                .get(&store)
+        {
+            return Err(error.clone());
+        }
         return Ok(fixtures
             .iter()
             .filter(|row| {
                 row.cwd == cwd
+                    && store.is_none_or(|store| row.native.source == store.source())
                     && selected
                         .is_none_or(|selected| row.native.native_id == selected.native.native_id)
             })
@@ -416,27 +442,54 @@ async fn probe(
     result
 }
 
+fn has_antigravity_desktop_store(_host: &HostState) -> bool {
+    #[cfg(test)]
+    if _host
+        .native_session_choices
+        .fixtures
+        .lock()
+        .is_ok_and(|fixtures| fixtures.is_some())
+    {
+        return true;
+    }
+    antigravity_store_root(AntigravityStore::Desktop).is_some_and(|root| root.is_dir())
+}
+
 async fn discover(
     host: &HostState,
     scope: NativeSessionScopeV1,
 ) -> Result<NativeSessionListV1, WorkspaceError> {
     let project = authorized(host, &scope)?;
+    let placements = placements(host, &scope.project_id, &project).await?;
+    let stores: &[_] = if scope.provider == Provider::Antigravity {
+        &[Some(AntigravityStore::Cli), Some(AntigravityStore::Desktop)]
+    } else {
+        &[None]
+    };
     let mut sessions = Vec::new();
     let mut entries = HashMap::new();
-    for placement in placements(host, &scope.project_id, &project).await? {
-        let stores: &[_] = if scope.provider == Provider::Antigravity {
-            &[Some(AntigravityStore::Cli), Some(AntigravityStore::Desktop)]
-        } else {
-            &[None]
-        };
-        for &store in stores {
-            if store == Some(AntigravityStore::Desktop)
-                && !antigravity_store_root(AntigravityStore::Desktop)
-                    .is_some_and(|root| root.is_dir())
-            {
-                continue;
-            }
-            for candidate in probe(host, scope.provider, &placement.cwd, None, store).await? {
+    let mut failed_stores = Vec::new();
+    let mut any_store_available = false;
+    for &store in stores {
+        if store == Some(AntigravityStore::Desktop) && !has_antigravity_desktop_store(host) {
+            continue;
+        }
+        let mut store_error = None;
+        for placement in &placements {
+            let candidates = match probe(host, scope.provider, &placement.cwd, None, store).await {
+                Ok(candidates) => {
+                    any_store_available = true;
+                    candidates
+                }
+                Err(error) if store.is_some() => {
+                    if store_error.is_none() || error.code == "ACP_SIGN_IN_REQUIRED" {
+                        store_error = Some(error);
+                    }
+                    continue;
+                }
+                Err(error) => return Err(error),
+            };
+            for candidate in candidates {
                 let token = Uuid::new_v4();
                 sessions.push(NativeSessionChoice {
                     candidate: token,
@@ -451,6 +504,17 @@ async fn discover(
                 entries.insert(token, candidate);
             }
         }
+        if let (Some(store), Some(error)) = (store, store_error) {
+            failed_stores.push((store, error));
+        }
+    }
+    if !any_store_available
+        && let Some((_, error)) = failed_stores
+            .iter()
+            .find(|(_, error)| error.code == "ACP_SIGN_IN_REQUIRED")
+            .or_else(|| failed_stores.first())
+    {
+        return Err(error.clone());
     }
     let _operation = host.live_runtime_operation_gate.lock().await;
     if authorized(host, &scope)?.canonical_path() != project.canonical_path() {
@@ -467,6 +531,13 @@ async fn discover(
     Ok(NativeSessionListV1 {
         protocol: PROTOCOL,
         sessions,
+        source_issues: failed_stores
+            .into_iter()
+            .map(|(store, error)| NativeSessionSourceIssue {
+                source: store.source(),
+                message: error.message,
+            })
+            .collect(),
     })
 }
 
@@ -674,6 +745,69 @@ mod tests {
                 b"original native history marker"
             );
             reopened.workspace.shutdown_all().await;
+        });
+    }
+
+    #[test]
+    fn antigravity_discovery_keeps_the_available_store_and_reports_the_failed_one() {
+        block_on(async {
+            let fixture = Fixture::new("agy-partial-discovery", false);
+            let repo = fixture.root.join("project");
+            let project_id = fixture.project(&repo, TrustState::Trusted);
+            let mut cli = source(&repo, &fixture.root.join("cli.db"));
+            cli.native.source = NativeSessionSource::Cli;
+            let desktop = source(&repo, &fixture.root.join("desktop.db"));
+            let state = &fixture.state;
+            *state
+                .native_session_choices
+                .fixtures
+                .lock()
+                .expect("fixtures") = Some(vec![cli, desktop]);
+            let scope = NativeSessionScopeV1 {
+                project_id,
+                provider: Provider::Antigravity,
+            };
+            let sign_in = WorkspaceError::acp_sign_in_required();
+
+            for (working, failed) in [
+                (AntigravityStore::Cli, AntigravityStore::Desktop),
+                (AntigravityStore::Desktop, AntigravityStore::Cli),
+            ] {
+                *state
+                    .native_session_choices
+                    .fixture_store_errors
+                    .lock()
+                    .expect("error fixture") = HashMap::from([(failed, sign_in.clone())]);
+                let listed = discover(state, scope.clone())
+                    .await
+                    .expect("one store available");
+                assert_eq!(listed.sessions.len(), 1);
+                assert!(listed.sessions[0].source == working.source());
+                assert_eq!(listed.source_issues.len(), 1);
+                assert!(listed.source_issues[0].source == failed.source());
+                assert_eq!(listed.source_issues[0].message, sign_in.message);
+                let scopes = state
+                    .native_session_choices
+                    .tickets
+                    .lock()
+                    .expect("issued tickets");
+                assert!(scopes[&scope].contains_key(&listed.sessions[0].candidate));
+            }
+
+            *state
+                .native_session_choices
+                .fixture_store_errors
+                .lock()
+                .expect("error fixture") = HashMap::from([
+                (AntigravityStore::Cli, WorkspaceError::runtime()),
+                (AntigravityStore::Desktop, sign_in.clone()),
+            ]);
+            let denied = discover(state, scope)
+                .await
+                .err()
+                .expect("both stores failed");
+            assert_eq!(denied.code, sign_in.code);
+            assert_eq!(denied.message, sign_in.message);
         });
     }
 

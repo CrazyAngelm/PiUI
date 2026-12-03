@@ -32,6 +32,9 @@ from the first call. Both use the main app window and app origin. Safe mode
 refuses both before any adapter executes. Discovery sends only read-only metadata
 requests. The WebView sees the title, update time, source label and worktree
 branch. The host retains the actual native ID, path and account information.
+An unavailable Antigravity store is reported beside the sessions it could list.
+If every store fails and an adapter requires sign-in, the picker shows the
+sign-in instructions.
 
 Before adding the binding, the host verifies the project, the provider's
 current view of the candidate, its native reference, and the canonical working

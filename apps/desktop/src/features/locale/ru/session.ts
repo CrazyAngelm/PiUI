@@ -18,6 +18,7 @@ export const sessionRu: Readonly<Record<string, string>> = {
   'Includes local terminal and Desktop sessions exposed by your Antigravity installation.': 'Доступны локальные сессии терминала и Desktop, которые видит установленный Antigravity.',
   'Looking for saved sessions…': 'Поиск сохранённых сессий…',
   'No saved sessions were found for this project.': 'Сохранённые сессии для этого проекта не найдены.',
+  'No saved sessions were found in the available sources.': 'В доступных источниках нет сохранённых сессий для этого проекта.',
   'Untitled session': 'Сессия без названия',
   'Local Claude Code': 'Локальный Claude Code',
   'Antigravity': 'Antigravity',
