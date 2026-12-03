@@ -41,7 +41,7 @@
   let paletteOpen = $state(false);
   let drawerOpen = $state(false);
   let phonePanel = $state<'sessions' | 'more' | 'projects'>();
-  $effect(() => { if (!remotePhone.current) phonePanel = undefined; });
+  $effect(() => { if (remotePhone && !remotePhone.current) phonePanel = undefined; });
   function closeNavigation(): void {
     drawerOpen = false;
     phonePanel = undefined;
@@ -241,7 +241,7 @@
       cancelUnloadedConfirmation();
       return;
     }
-    if (remotePhone.current && phonePanel && event.key === 'Escape') {
+    if (remotePhone?.current && phonePanel && event.key === 'Escape') {
       event.preventDefault();
       dismissPhonePanel();
       return;
@@ -334,16 +334,16 @@
       </div>
     {/if}
     <div class="frame" style:--sidebar-width={sidebarWidth === undefined ? undefined : `${sidebarWidth}px`}>
-      <NavRail onSearch={() => (paletteOpen = true)} onNavigate={closeNavigation} {paletteOpen} {phonePanel} onPanel={togglePhonePanel} sidebarHidden={!narrow && sidebarCollapsed} onShowSidebar={toggleSidebar} />
-      {#if remotePhone.current && phonePanel === 'sessions'}
+      <NavRail onSearch={() => (paletteOpen = true)} onNavigate={closeNavigation} {paletteOpen} {phonePanel} onPanel={remoteMode ? togglePhonePanel : undefined} sidebarHidden={!narrow && sidebarCollapsed} onShowSidebar={toggleSidebar} />
+      {#if remotePhone?.current && phonePanel === 'sessions'}
         <div id="remote-session-drawer" class="remote-sessions">
           <RemoteSessionList onNavigate={closeNavigation} />
         </div>
       {/if}
-      {#if remotePhone.current && phonePanel}
+      {#if remotePhone?.current && phonePanel}
         <button type="button" class="scrim phone-scrim" tabindex="-1" aria-label={$t('Close navigation')} onclick={dismissPhonePanel}></button>
       {/if}
-      {#if remotePhone.current ? phonePanel === 'projects' : narrow ? drawerOpen : !sidebarCollapsed}
+      {#if remotePhone?.current ? phonePanel === 'projects' : narrow ? drawerOpen : !sidebarCollapsed}
         <div id="workspace-sidebar" class="sidebar-slot" class:sidebar-slot--drawer={narrow}>
           <Sidebar
             onTrust={openTrust}
@@ -357,7 +357,7 @@
             {linkLoad}
           />
         </div>
-        {#if narrow && !remotePhone.current}
+        {#if narrow && !remotePhone?.current}
           <button type="button" class="scrim" aria-label={$t('Close navigation')} onclick={() => (drawerOpen = false)}></button>
         {:else if !narrow}
           {#await loadSidebarResize() then resize}
@@ -368,8 +368,8 @@
         {/if}
       {/if}
 
-      <main id="main" tabindex="-1" inert={remotePhone.current ? !!phonePanel : narrow && drawerOpen}>
-        {#if narrow && !remotePhone.current}
+      <main id="main" tabindex="-1" inert={remotePhone?.current ? !!phonePanel : narrow && drawerOpen}>
+        {#if narrow && !remotePhone?.current}
           <div class="narrow-bar">
             <IconButton label={$t('Open navigation')} onclick={() => (drawerOpen = true)}><Menu /></IconButton>
             <strong>{remoteMode ? mobileTitle : 'Nano Desktop'}</strong>
@@ -384,7 +384,7 @@
             <Button size="sm" variant="ghost" onclick={() => void store.retryCatalog()}>{$t('Retry')}</Button>
           </div>
         {/if}
-        {#if !remotePhone.current && (store.route.name === 'home' || store.route.name === 'chat') && lazyViews.loaded.tabs}
+        {#if !remotePhone?.current && (store.route.name === 'home' || store.route.name === 'chat') && lazyViews.loaded.tabs}
           {@const TabStrip = lazyViews.loaded.tabs}
           <TabStrip />
         {/if}
@@ -571,21 +571,6 @@
   .view {
     flex: 1;
     min-height: 0;
-  }
-  @media (max-width: 640px) {
-    .app--remote .frame { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
-    .app--remote main { grid-row: 1; grid-column: 1; }
-    .app--remote .sidebar-slot--drawer { grid-area: 1 / 1 / 2 / 2; inset: 0 auto 0 0; width: min(88%, 320px); }
-    .app--remote .phone-scrim { grid-area: 1 / 1 / 2 / 2; inset: 0; background: color-mix(in srgb, #080d0a 35%, transparent); }
-    .remote-sessions {
-      position: absolute; grid-area: 1 / 1 / 2 / 2; inset: 0 auto 0 0; z-index: var(--piui-z-overlay);
-      width: calc(100% * 2 / 3); min-width: 0; overflow: hidden;
-      background: var(--piui-bg-raised); border-inline-end: 1px solid var(--piui-border);
-      box-shadow: var(--piui-shadow-2); animation: reveal-sessions var(--piui-duration) var(--piui-ease-out);
-    }
-    @keyframes reveal-sessions { from { transform: translateX(-100%); } }
-    @media (prefers-reduced-motion: reduce) { .remote-sessions { animation: none; } }
-    .app--remote .narrow-bar strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   }
   .view-loading {
     width: min(760px, calc(100% - 48px));

@@ -606,10 +606,4 @@
   .piui-models__error {
     color: var(--piui-danger);
   }
-  :global(.piui-models.piui-models--inline) {
-    max-width: 100%; max-height: none; overflow: visible; border: none;
-    border-radius: 0; background: transparent; box-shadow: none; animation: none;
-  }
-  :global(.piui-models--inline .piui-models__streak) { display: none; }
-  :global(.piui-models--inline .piui-models__list) { max-height: 25dvh; }
 </style>

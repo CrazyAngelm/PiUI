@@ -7,6 +7,7 @@ import '../../../../apps/desktop/src/styles/tokens.css';
 import '../../../../apps/desktop/src/styles/app.css';
 import '../../../../apps/desktop/src/styles/motion.css';
 import './remote.css';
+import './remotePhone.css';
 import RemoteGate from './RemoteGate.svelte';
 import { RemoteConnection, shellMatches, type ClosedReason, type ConnectionState } from './connection';
 import { installEscapeChord } from './escapeChord';

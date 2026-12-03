@@ -18,7 +18,6 @@
   import { errorMessage } from '../workspaceStore.svelte';
   import { runLauncher } from '../triggers/runLauncher.svelte';
   import { remotePhone } from '../nano/remotePhone.svelte';
-  import '../nano/remotePhoneComposer.css';
   import RuntimeChip from './RuntimeChip.svelte';
   import { steerEchoes, userBlockIds } from './steerEcho.svelte';
   import ExecutorPicker, { type Executor } from '../chatPipelines/ExecutorPicker.svelte';
@@ -692,7 +691,7 @@
   }
 </script>
 
-<div class="composer-wrap" class:phone-composer={remotePhone.current} data-nano-composer="root" bind:this={root}>
+<div class="composer-wrap" class:phone-composer={remotePhone?.current} data-nano-composer="root" bind:this={root}>
   {#if queue.length || composer?.queue.paused}
     <section class="queue" aria-label={$t('Message queue')}>
       {#if composer?.queue.paused}
@@ -865,7 +864,7 @@
         {/if}
         {#if !pipelineId && !dictating}
           <RuntimeChip
-            compact={remotePhone.current}
+            compact={remotePhone?.current}
             session={snapshot.session}
             disabled={busy || snapshot.session.status !== 'idle' || !snapshot.capabilities.models.supported}
             {safeMode}

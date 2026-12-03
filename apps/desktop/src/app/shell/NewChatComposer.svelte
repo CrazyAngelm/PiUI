@@ -3,7 +3,6 @@
   import Check from '@lucide/svelte/icons/check';
   import HarnessMark from './HarnessMark.svelte';
   import { remotePhone } from '../nano/remotePhone.svelte';
-  import '../nano/remotePhoneComposer.css';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Zap from '@lucide/svelte/icons/zap';
@@ -1334,7 +1333,7 @@
   />
 {/snippet}
 
-<div data-nano-composer="root" class="new-composer" class:phone-composer={remotePhone.current}>
+<div data-nano-composer="root" class="new-composer" class:phone-composer={remotePhone?.current}>
 {#if !remoteMode}
   <FusionModeBar
     {workspaceId}
@@ -1396,7 +1395,7 @@
       {/await}
     {/if}
   {/if}
-  {#if remotePhone.current}
+  {#if remotePhone?.current}
     {#if phoneSettings}
       <section id="new-chat-settings" class="phone-settings" aria-label={$t('Chat settings')}>
         <h2>{$t('Chat settings')}</h2>
@@ -1443,7 +1442,7 @@
       }}
       onclick={syncCaret}
       onpaste={pasted}
-      minRows={remotePhone.current ? 1 : 3}
+      minRows={remotePhone?.current ? 1 : 3}
       maxRows={14}
       placeholder={usesPipeline ? $t('Describe the task for the pipeline…') : remoteMode ? $t('Message') : attachments.images.length ? imageOnlyText : $t('Message')}
       aria-label={$t('Message')}
@@ -1468,7 +1467,7 @@
   {/if}
   <div data-nano-composer="bar">
     <!-- While dictating, only Cancel, Stop and Send are left in the bar. -->
-    {#if !remotePhone.current}
+    {#if !remotePhone?.current}
     <div class="chips">
       {#if !dictating}
       {#if !remoteMode}

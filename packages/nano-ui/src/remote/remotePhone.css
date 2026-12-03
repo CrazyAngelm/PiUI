@@ -1,0 +1,140 @@
+/* The shared shell loads its component styles after the remote entry. The paired
+   phone layout takes precedence over those desktop defaults. */
+#app .phone-composer [data-nano-composer="surface"] {
+  --piui-text: #242821;
+  --piui-text-muted: #46503f;
+  --piui-text-faint: #55624e;
+  --piui-text-disabled: #63705a;
+  --piui-surface-1: #f6f7f0;
+  --piui-surface-2: #e4e8db;
+  --piui-surface-3: #dce1d4;
+  --piui-border: #c4cabc;
+  --piui-border-subtle: #d2d8c9;
+  --piui-bg-sunken: #d9dfd1;
+  --piui-accent: #355125;
+  --piui-action: #304624;
+  --piui-action-ink: #efffdc;
+  --piui-focus: #557c41;
+  --nano-composer-editor-padding: 11px 3px;
+  --nano-composer-action-size: 44px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  padding: 5px;
+  border: 1px solid var(--piui-border);
+  border-radius: 20px;
+  color-scheme: light;
+  background: #eceee4;
+  color: var(--piui-text);
+}
+:root[data-theme="light"] #app .phone-composer [data-nano-composer="surface"] { background: #fff; }
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] #app .phone-composer [data-nano-composer="surface"] { background: #fff; }
+}
+#app .phone-composer [data-nano-composer="surface"] > * { flex-basis: 100%; min-width: 0; }
+#app .phone-composer [data-nano-composer="surface"] > .composer__field { order: 2; flex: 1; }
+#app .phone-composer [data-nano-composer="editor"] { font-size: 16px; line-height: 22px; }
+#app .phone-composer [data-nano-composer="bar"] { display: contents; }
+#app .phone-composer .composer__left { order: 1; flex: none; }
+#app .phone-composer .composer__left:empty { display: none; }
+#app .phone-composer :is(.actions, .composer__right) { order: 3; flex: none; }
+#app .phone-composer [data-nano-composer="send"] { border-radius: 14px; }
+#app .phone-composer [data-nano-composer="surface"] .phone-settings-toggle {
+  order: 1; flex: 0 0 44px; width: 44px; height: 44px; padding: 0;
+  display: grid; place-items: center; border: 0; border-radius: 14px;
+  color: #35432f; background: #dce1d4;
+}
+#app .phone-composer .phone-settings-toggle[aria-expanded="true"] { background: #293327; color: #d7fb75; }
+#app .phone-composer .phone-settings { padding: 8px 8px 12px; margin-bottom: 5px; border-bottom: 1px solid var(--piui-border); }
+.phone-settings h2 { margin: 0 0 11px; font-size: 18px; line-height: 1.25; letter-spacing: -.04em; }
+.phone-sections { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 3px; gap: 3px; border-radius: 10px; background: var(--piui-bg-sunken); }
+.phone-sections button { min-height: 36px; border: 0; border-radius: 8px; background: transparent; color: var(--piui-text); font: inherit; font-size: 13px; }
+.phone-sections button[aria-pressed="true"] { background: #293327; color: #e7ffb9; }
+.phone-options { overflow: auto; overscroll-behavior: contain; margin-top: 8px; max-height: min(36dvh, 340px); }
+.phone-option { display: flex; align-items: center; gap: 9px; text-align: start; width: 100%; min-height: 42px; padding: 5px; border: 0; background: none; color: var(--piui-text); font: inherit; }
+.phone-option > span:nth-child(2) { flex: 1; }
+.phone-option[aria-pressed="true"] { color: var(--piui-accent); font-weight: 650; }
+
+.home.home--phone .home__inner {
+  display: flex; flex-direction: column; height: 100%; min-width: 0;
+  width: 100%; padding: 0 14px 9px; box-sizing: border-box;
+}
+.home.home--phone .hero {
+  display: flex; flex: 1; flex-direction: column; align-items: flex-start;
+  justify-content: safe center; min-height: 0; overflow: auto;
+  margin: 0; padding: 14px 10px; text-align: start; gap: 0;
+}
+.home--phone .device-link {
+  display: block; flex: none; width: min(245px, 100%); height: clamp(58px, 15dvh, 102px);
+  background: var(--piui-accent); mask: url('./remote-device-link.svg') left center / contain no-repeat;
+  margin-bottom: clamp(12px, 3dvh, 25px);
+}
+.home.home--phone h1 {
+  max-width: min-content; font-size: clamp(54px, 18vw, 84px); line-height: .94;
+  font-weight: 680; letter-spacing: -.075em;
+}
+.home--phone .cursor { display: inline-block; width: .34em; height: .105em; margin-left: .08em; background: var(--piui-accent); }
+.home--phone .hero__agent {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px;
+  margin-top: 7px; padding: 0; border: 0; background: none; color: var(--piui-text-muted);
+  font: 500 12px/1.3 var(--piui-font-mono); cursor: pointer;
+}
+.home--phone .hero__agent svg { color: var(--piui-accent); }
+.home.home--phone .hero__hint { margin: 6px 0; font-size: var(--piui-text-sm); }
+@media (max-height: 520px) {
+  .home.home--phone .hero { padding-block: 6px; }
+  .home--phone .device-link { display: none; }
+  .home.home--phone h1 { max-width: none; font-size: 32px; }
+}
+
+.remote-dock {
+  grid-area: 2 / 1; display: grid; grid-template-columns: 42px repeat(var(--sections), minmax(0, 1fr));
+  box-sizing: border-box; height: 48px; margin: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  overflow: hidden; border: 1px solid var(--piui-border); border-radius: 0 8px 8px 0; background: var(--piui-bg-raised);
+}
+.dock-button {
+  display: grid; place-items: center; position: relative; width: 100%; height: 100%; min-width: 0; padding: 0;
+  border: 0; border-radius: 0; background: transparent; color: var(--piui-text-muted);
+}
+.dock-sessions { background: var(--piui-surface-1); border-inline-end: 1px solid var(--piui-border); }
+.dock-button.active { background: var(--piui-selected); color: var(--piui-accent); }
+.dock-button:focus-visible { outline-offset: -3px; }
+.remote-more {
+  grid-area: 1 / 1 / 2 / 2; position: absolute; inset: auto 0 0; z-index: var(--piui-z-overlay);
+  max-height: 100%; padding: 10px 20px; overflow: auto; overscroll-behavior: contain;
+  background: var(--piui-bg-raised); box-shadow: var(--piui-shadow-2); border: 1px solid var(--piui-border);
+  border-radius: 22px 22px 0 0;
+}
+.remote-more header { display: flex; align-items: center; justify-content: space-between; }
+.remote-more h2 { font-size: 22px; outline: none; }
+.remote-more button {
+  width: 100%; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 0;
+  color: var(--piui-text); border: 0; background: transparent; text-align: start;
+}
+.remote-more header button { width: 44px; justify-content: center; }
+.remote-more hr { margin: 4px 0; border: 0; border-top: 1px solid var(--piui-border-subtle); }
+.remote-more > button:last-child { font-size: var(--piui-text-sm); color: var(--piui-text-muted); }
+
+@media (max-width: 640px) {
+  #app .app--remote .frame { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  #app .app--remote main { grid-row: 1; grid-column: 1; }
+  #app .app--remote .sidebar-slot--drawer { grid-area: 1 / 1 / 2 / 2; inset: 0 auto 0 0; width: min(88%, 320px); }
+  #app .app--remote .phone-scrim { grid-area: 1 / 1 / 2 / 2; inset: 0; background: color-mix(in srgb, #080d0a 35%, transparent); }
+  .remote-sessions {
+    position: absolute; grid-area: 1 / 1 / 2 / 2; inset: 0 auto 0 0; z-index: var(--piui-z-overlay);
+    width: calc(100% * 2 / 3); min-width: 0; overflow: hidden;
+    background: var(--piui-bg-raised); border-inline-end: 1px solid var(--piui-border);
+    box-shadow: var(--piui-shadow-2); animation: reveal-sessions var(--piui-duration) var(--piui-ease-out);
+  }
+  @keyframes reveal-sessions { from { transform: translateX(-100%); } }
+  @media (prefers-reduced-motion: reduce) { .remote-sessions { animation: none; } }
+  #app .app--remote .narrow-bar strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+}
+
+.piui-models.piui-models--inline {
+  max-width: 100%; max-height: none; overflow: visible; border: none;
+  border-radius: 0; background: transparent; box-shadow: none; animation: none;
+}
+.piui-models--inline .piui-models__streak { display: none; }
+.piui-models--inline .piui-models__list { max-height: 25dvh; }

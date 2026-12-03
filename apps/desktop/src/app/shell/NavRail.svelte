@@ -26,14 +26,14 @@
   interface Props {
     onSearch: () => void;
     phonePanel?: 'sessions' | 'projects' | 'more';
-    onPanel: (panel: 'sessions' | 'projects' | 'more') => void;
+    onPanel?: (panel: 'sessions' | 'projects' | 'more') => void;
     paletteOpen: boolean;
     onNavigate?: () => void;
     /** The sidebar is hidden: the first control brings it back. */
     sidebarHidden?: boolean;
     onShowSidebar?: () => void;
   }
-  let { onSearch, phonePanel, onPanel, paletteOpen, onNavigate = () => {}, sidebarHidden = false, onShowSidebar = undefined }: Props = $props();
+  let { onSearch, phonePanel, onPanel = () => {}, paletteOpen, onNavigate = () => {}, sidebarHidden = false, onShowSidebar = undefined }: Props = $props();
   const store = useWorkspace();
   const siteBrowserAvailable = !hostRemote && typeof navigator !== 'undefined'
     && (!desktopAvailable || /^(Win|Linux)/.test(navigator.platform));
@@ -48,6 +48,7 @@
   const inboxCount = $derived(store.inboxApprovals.length);
   let lastChatId = $state('');
   $effect(() => {
+    if (!remoteMode) return;
     if (store.route.name === 'chat') lastChatId = store.route.sessionId;
     else if (store.route.name === 'home') lastChatId = '';
   });
@@ -116,7 +117,7 @@
       label: $t({ agents: 'Agents', teams: 'Teams', pipelines: 'Step lists' }[section]),
       onSelect: () => go(() => store.navigate({ name: 'pipelines', section })),
     }));
-    if (remotePhone.current) {
+    if (remotePhone?.current) {
       entries.unshift(
         { label: $t('Projects'), icon: Folder, onSelect: () => onPanel('projects') },
         ...items.filter(item => item.id === 'runs' || item.id === 'automations').map(item => ({ label: item.label, icon: item.icon, onSelect: item.run })),
@@ -129,13 +130,13 @@
     }
     if (remoteMode) {
       if (entries.length) entries.push({ type: 'separator' });
-      entries.push({ label: $t(remotePhone.current ? 'About this connection' : 'Remote access details'), icon: Info, onSelect: () => { onNavigate(); accessOpen = true; } });
+      entries.push({ label: $t(remotePhone?.current ? 'About this connection' : 'Remote access details'), icon: Info, onSelect: () => { onNavigate(); accessOpen = true; } });
     }
     return entries;
   });
 </script>
 
-{#if remotePhone.current}
+{#if remotePhone?.current}
   <nav class="remote-dock" aria-label={$t('Main navigation')} style:--sections={phoneItems.length + 1}>
     <button type="button" class="dock-button dock-sessions" class:active={phonePanel === 'sessions'}
       aria-label={$t('Session list')} aria-expanded={phonePanel === 'sessions'} aria-controls={phonePanel === 'sessions' ? 'remote-session-drawer' : undefined}
@@ -242,33 +243,6 @@
     background: var(--piui-bg-raised);
     border-right: 1px solid var(--piui-border-subtle);
   }
-  .remote-dock {
-    grid-area: 2 / 1; display: grid; grid-template-columns: 42px repeat(var(--sections), minmax(0, 1fr));
-    box-sizing: border-box; height: 48px; margin: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-    overflow: hidden; border: 1px solid var(--piui-border); border-radius: 0 8px 8px 0; background: var(--piui-bg-raised);
-  }
-  .dock-button {
-    display: grid; place-items: center; position: relative; width: 100%; height: 100%; min-width: 0; padding: 0;
-    border: 0; border-radius: 0; background: transparent; color: var(--piui-text-muted);
-  }
-  .dock-sessions { background: var(--piui-surface-1); border-inline-end: 1px solid var(--piui-border); }
-  .dock-button.active { background: var(--piui-selected); color: var(--piui-accent); }
-  .dock-button:focus-visible { outline-offset: -3px; }
-  .remote-more {
-    grid-area: 1 / 1 / 2 / 2; position: absolute; inset: auto 0 0; z-index: var(--piui-z-overlay);
-    max-height: 100%; padding: 10px 20px; overflow: auto; overscroll-behavior: contain;
-    background: var(--piui-bg-raised); box-shadow: var(--piui-shadow-2); border: 1px solid var(--piui-border);
-    border-radius: 22px 22px 0 0;
-  }
-  .remote-more header { display: flex; align-items: center; justify-content: space-between; }
-  .remote-more h2 { font-size: 22px; outline: none; }
-  .remote-more button {
-    width: 100%; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 0;
-    color: var(--piui-text); border: 0; background: transparent; text-align: start;
-  }
-  .remote-more header button { width: 44px; justify-content: center; }
-  .remote-more hr { margin: 4px 0; border: 0; border-top: 1px solid var(--piui-border-subtle); }
-  .remote-more > button:last-child { font-size: var(--piui-text-sm); color: var(--piui-text-muted); }
   .rail__cell {
     position: relative;
     display: inline-flex;

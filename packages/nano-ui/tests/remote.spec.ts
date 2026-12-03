@@ -327,6 +327,8 @@ test('the paired phone fits both themes and keeps the draft when changing mobile
     await expect(shell.locator('html')).toHaveAttribute('data-theme', theme);
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(draft).toBeVisible();
+    await expect(draft).toHaveCSS('font-size', '16px');
+    await expect(shell.locator('.phone-composer [data-nano-composer="bar"]')).toHaveCSS('display', 'contents');
     colors.push(await dock.evaluate(el => getComputedStyle(el).backgroundColor));
     await testInfo.attach('phone-home-' + theme, { body: await page.screenshot({ animations: 'disabled' }), contentType: 'image/png' });
     await tab('sessions').click();
