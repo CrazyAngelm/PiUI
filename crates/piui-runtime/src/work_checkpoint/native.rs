@@ -288,8 +288,8 @@ pub fn snapshot_antigravity_database(
 }
 
 /// Publishes the transferred bytes at the destination's native Claude path.
-/// Call only after accepting the signed release. A replay may find the exact
-/// file or a native append to it, but an unrelated transcript is never changed.
+/// Call only after accepting the signed release with the writer stopped.
+/// Only an exact extension of a local transcript may replace it.
 pub fn install_claude_transcript(
     prepared: &PreparedCheckpoint,
 ) -> Result<PathBuf, CheckpointError> {
@@ -301,25 +301,56 @@ pub fn install_claude_transcript(
     let projects = private_directory(&home.join("projects"))?;
     let key = private_directory(&projects.join(key.file_name().ok_or(CheckpointError::Invalid)?))?;
     let target = key.join(target.file_name().ok_or(CheckpointError::Invalid)?);
-    let mut source = File::open(&prepared.native_path)?;
-    if !target.try_exists()? {
-        let mut temporary = tempfile::NamedTempFile::new_in(&key)?;
-        io::copy(&mut source, &mut temporary)?;
-        temporary.as_file().sync_all()?;
-        match temporary.persist_noclobber(&target) {
-            Ok(_) => {
-                sync_directories([home.as_path(), projects.as_path(), key.as_path()])?;
-                return regular_path(&target, false);
-            }
-            Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(error.error.into()),
-        }
+    let signed_hash = verify_artifact_hash(prepared)?;
+    if publish_claude_transcript(&prepared.native_path, &target, &signed_hash)? {
+        sync_directories([home.as_path(), projects.as_path(), key.as_path()])?;
     }
-    let target = regular_path(&target, false)?;
-    if !has_exact_prefix(File::open(&prepared.native_path)?, File::open(&target)?)? {
+    regular_path(&target, false)
+}
+
+fn publish_claude_transcript(
+    staged: &Path,
+    target: &Path,
+    signed_hash: &str,
+) -> Result<bool, CheckpointError> {
+    if claude_target_state(target, staged)? == Some(false) {
+        return Ok(false);
+    }
+    let parent = target.parent().ok_or(CheckpointError::Invalid)?;
+    let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
+    if describe_file(staged, &mut temporary)?.0.sha256 != signed_hash {
         return Err(CheckpointError::Invalid);
     }
-    Ok(target)
+    temporary.as_file().sync_all()?;
+    // Recheck against the immutable publication copy immediately before
+    // changing the target. An identical replay does not replace the file.
+    match claude_target_state(target, temporary.path())? {
+        Some(false) => Ok(false),
+        Some(true) => {
+            temporary.persist(target).map_err(|error| error.error)?;
+            Ok(true)
+        }
+        None => {
+            temporary
+                .persist_noclobber(target)
+                .map_err(|error| error.error)?;
+            Ok(true)
+        }
+    }
+}
+
+// None means absent; Some(false) means identical; Some(true) means an extension.
+fn claude_target_state(target: &Path, staged: &Path) -> Result<Option<bool>, CheckpointError> {
+    let Some(existing) = optional_direct(target, false)? else {
+        return Ok(None);
+    };
+    let existing = File::open(existing)?;
+    let staged = File::open(staged)?;
+    let longer = existing.metadata()?.len() < staged.metadata()?.len();
+    if !has_exact_prefix(existing, staged)? {
+        return Err(CheckpointError::Invalid);
+    }
+    Ok(Some(longer))
 }
 
 pub(super) fn check_claude_home() -> Result<PathBuf, CheckpointError> {
@@ -366,12 +397,7 @@ fn check_claude_target_path(
     optional_direct(home, true)?;
     optional_direct(&home.join("projects"), true)?;
     optional_direct(target.parent().ok_or(CheckpointError::Invalid)?, true)?;
-    if let Some(existing) = optional_direct(target, false)?
-        && !has_exact_prefix(File::open(staged)?, File::open(existing)?)?
-    {
-        return Err(CheckpointError::Invalid);
-    }
-    Ok(())
+    claude_target_state(target, staged).map(|_| ())
 }
 
 pub(super) fn has_exact_prefix(source: File, target: File) -> io::Result<bool> {
@@ -821,10 +847,22 @@ mod tests {
         check_claude_target_path(&home, &target, &staged).unwrap();
         assert!(!home.exists());
         fs::create_dir_all(target.parent().unwrap()).unwrap();
-        fs::write(&target, b"original\nnext\n").unwrap();
+        fs::write(&target, b"original\n").unwrap();
+        fs::write(&staged, b"original\nnext\n").unwrap();
         check_claude_target_path(&home, &target, &staged).unwrap();
+        let hash = format!("{:x}", Sha256::digest(b"original\nnext\n"));
+        assert!(publish_claude_transcript(&staged, &target, &hash).unwrap());
+        assert_eq!(fs::read(&target).unwrap(), b"original\nnext\n");
+        assert!(!publish_claude_transcript(&staged, &target, &hash).unwrap());
+        assert_eq!(fs::read(&staged).unwrap(), b"original\nnext\n");
+        fs::write(&staged, b"original\n").unwrap();
+        let hash = format!("{:x}", Sha256::digest(b"original\n"));
+        assert!(check_claude_target_path(&home, &target, &staged).is_err());
+        assert!(publish_claude_transcript(&staged, &target, &hash).is_err());
+        assert_eq!(fs::read(&target).unwrap(), b"original\nnext\n");
         fs::write(&target, b"unrelated\n").unwrap();
         assert!(check_claude_target_path(&home, &target, &staged).is_err());
+        assert!(publish_claude_transcript(&staged, &target, &hash).is_err());
         assert_eq!(fs::read(&target).unwrap(), b"unrelated\n");
     }
 
