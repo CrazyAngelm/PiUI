@@ -51,10 +51,12 @@
         <dt>{$t('Folder')}</dt>
         <dd><code class="path">{worktree.path}</code></dd>
       </div>
-      <div>
-        <dt>{$t('Started from')}</dt>
-        <dd><code>{worktree.base}</code></dd>
-      </div>
+      {#if !placement?.adopted}
+        <div>
+          <dt>{$t('Started from')}</dt>
+          <dd><code>{worktree.base}</code></dd>
+        </div>
+      {/if}
     </dl>
     {#if worktree.state === 'removed'}
       <p class="note"><Badge>{$t('Removed')}</Badge></p>

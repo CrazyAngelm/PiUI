@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type {
-    NativeSessionChoiceV1, NativeSessionProvider, NativeSessionSource,
+  import {
+    NATIVE_SESSION_PROVIDERS, type NativeSessionChoiceV1, type NativeSessionProvider, type NativeSessionSource,
   } from '../../../../../contracts/workspace-native-sessions-v1';
   import { Button, Dialog } from '../../lib/ui';
   import { t, language } from '../../features/locale/language';
@@ -67,7 +67,10 @@
 >
   <label>
     <span>{$t('Harness')}</span>
-    <select bind:value={provider} onchange={() => void list()} disabled={opening}>
+    <select value={provider} onchange={(event) => {
+      provider = NATIVE_SESSION_PROVIDERS.find((option) => option === event.currentTarget.value) ?? '';
+      void list();
+    }} disabled={opening}>
       <option value="">{$t('Choose a harness')}</option>
       <option value="claudeCode">Claude Code</option>
       <option value="codex">Codex</option>

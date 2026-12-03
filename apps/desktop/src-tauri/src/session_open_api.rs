@@ -243,7 +243,7 @@ impl AntigravityStore {
         }
     }
 
-    fn path(self, native_id: &str) -> Option<PathBuf> {
+    pub(crate) fn path(self, native_id: &str) -> Option<PathBuf> {
         let id = Uuid::parse_str(native_id).ok()?;
         if id.to_string() != native_id {
             return None;

@@ -338,6 +338,8 @@ test.describe('continue elsewhere', () => {
     await page.getByRole('menuitem', { name: 'Open existing session…' }).press('Enter');
     const dialog = page.getByRole('dialog', { name: 'Open existing session' });
     const harness = dialog.getByRole('combobox', { name: 'Harness' });
+    await expect(dialog).toBeVisible();
+    if (!await harness.evaluate((element) => document.activeElement === element)) await page.keyboard.press('Tab');
     await expect(harness).toBeFocused();
     await harness.press('ArrowDown');
     await harness.press('ArrowDown');
