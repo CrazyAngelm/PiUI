@@ -52,7 +52,9 @@ export interface NanoExecutionRecoveryV1 {
  */
 export type NanoExecutionErrorV1 =
   | 'safe-mode' | 'sign-in-required' | 'unavailable' | 'unpaired' | 'busy' | 'invalid' | 'git-state'
-  | 'unsupported-pair' | 'peer-without-fusion';
+  | 'unsupported-pair' | 'peer-without-fusion' | 'native-destination-unavailable';
+
+export type NanoTransferNativeProviderV1 = 'codex' | 'antigravity';
 
 export type NanoExecutionIncomingPromptV1 =
   | { readonly type: 'listening' | 'pair-code' | 'pair-matched'; readonly attemptId: string }

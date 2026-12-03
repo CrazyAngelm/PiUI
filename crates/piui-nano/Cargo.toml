@@ -17,6 +17,7 @@ http = "1"
 http-body-util = "0.1"
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
+piui-contracts = { path = "../piui-contracts" }
 piui-remote-host = { path = "../piui-remote-host" }
 # rustls without a bundled provider: the crate builds its own ring-based TLS
 # configuration with the platform verifier (no aws-lc, no native-tls).

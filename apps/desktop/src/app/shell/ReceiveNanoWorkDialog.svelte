@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { NanoExecutionIncomingDecisionV1, NanoExecutionIncomingPromptV1 } from '../../../../../contracts/nano-execution-ui-v1';
+  import type { NanoExecutionIncomingDecisionV1, NanoExecutionIncomingPromptV1, NanoTransferNativeProviderV1 } from '../../../../../contracts/nano-execution-ui-v1';
   import { t } from '../../features/locale/language';
   import { nanoExecution, nanoExecutionError } from '../../host-api/nanoExecutionClient';
   import { Button, Dialog, Input } from '../../lib/ui';
@@ -95,6 +95,15 @@
     if (!busy) onClose();
     else if (!answering && prompt) void reply({ type: 'stop' });
   }
+
+  async function signInProvider(provider: NanoTransferNativeProviderV1): Promise<void> {
+    try {
+      await nanoExecution.nativeSignIn(provider);
+      error = '';
+    } catch {
+      error = 'Could not open native sign-in for transferred work.';
+    }
+  }
 </script>
 
 <Dialog open title={$t('Receive work')} size="sm" dismissible={!busy} closeLabel={$t('Close')}
@@ -118,6 +127,13 @@
     <p><strong>{$t('Trust is not a sandbox.')}</strong> {$t('Native agent processes may access more of your computer unless their permission mode is enforced by the harness.')}</p>
   {:else if busy}
     <p role="status">{$t(prompt?.type === 'listening' ? 'Waiting for work from another device…' : 'Preparing to receive work…')}</p>
+  {/if}
+  {#if !prompt || prompt.type === 'listening'}
+    <p>{$t('Sign in once to receive Codex or Antigravity conversations on this device.')}</p>
+    <div>
+      <Button variant="ghost" onclick={() => void signInProvider('codex')}>{$t('Sign in to Codex for transfers')}</Button>
+      <Button variant="ghost" onclick={() => void signInProvider('antigravity')}>{$t('Sign in to Antigravity for transfers')}</Button>
+    </div>
   {/if}
   {#if error}<p class="error" role="alert">{$t(error)}</p>{/if}
   <BackgroundReceiveOption />

@@ -70,7 +70,11 @@ pub(super) async fn run(
         &root.join("inbox").join(transfer_id).join("manifest.json"),
         false,
     )?;
-    let header = parse_header_checked(&fs::read(manifest)?, &digest)?;
+    let bytes = fs::read(&manifest)?;
+    let header = parse_header_checked(&bytes, &digest)?;
+    if header.native.is_some() {
+        return Err(CheckpointError::Invalid);
+    }
     let environment =
         crate::script_runner::script_environment(&crate::search_path::host_environment());
     let output = run_contained(
@@ -181,6 +185,7 @@ pub(super) fn verify_receipt(
         manifest_sha256: digest,
         permission_mode,
         fusion,
+        native: None,
     })
 }
 
@@ -231,7 +236,7 @@ fn prepared_fusion(
     Ok(PreparedFusion { journal, sidekick })
 }
 
-fn parse_header_checked(
+pub(super) fn parse_header_checked(
     manifest: &[u8],
     digest: &[u8; 32],
 ) -> Result<super::mode::ManifestHeader, CheckpointError> {

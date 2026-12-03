@@ -114,13 +114,15 @@ struct StrictManifest {
     files: Vec<StrictFile>,
     attachments: Vec<StrictAttachment>,
     git: Option<StrictGit>,
-    fusion: StrictFusion,
+    fusion: Option<StrictFusion>,
+    native: Option<piui_contracts::native_work::Producer>,
 }
 
 /// What a checked manifest declares: its version and every object it names.
 pub(super) struct Checkpoint {
     pub(super) version: u8,
     pub(super) objects: BTreeMap<String, u64>,
+    pub(super) native: Option<NativeRoute>,
 }
 
 /// The legacy entry: versions 1 and 2 only. A version 3 manifest names a
@@ -130,13 +132,14 @@ pub(super) fn object_list(
     manifest: &[u8],
     expected: &[u8; 32],
 ) -> Result<BTreeMap<String, u64>, WorkWireError> {
-    inspect(manifest, expected, false).map(|checkpoint| checkpoint.objects)
+    inspect(manifest, expected, false, false).map(|checkpoint| checkpoint.objects)
 }
 
 pub(super) fn inspect(
     manifest: &[u8],
     expected: &[u8; 32],
     accept_fusion: bool,
+    accept_native: bool,
 ) -> Result<Checkpoint, WorkWireError> {
     if <[u8; 32]>::from(Sha256::digest(manifest)) != *expected {
         return Err(WorkWireError::Protocol);
@@ -158,13 +161,16 @@ pub(super) fn inspect(
     };
     let header: serde_json::Value =
         serde_json::from_slice(manifest).map_err(|_| WorkWireError::Protocol)?;
-    if header.get("version") == Some(&serde_json::Value::from(3)) {
-        if !accept_fusion {
+    let version = header.get("version").and_then(serde_json::Value::as_u64);
+    if matches!(version, Some(3 | 4)) {
+        if (version == Some(3) && (!accept_fusion || header.get("native").is_some()))
+            || (version == Some(4) && (!accept_native || header.get("fusion").is_some()))
+        {
             return Err(WorkWireError::Protocol);
         }
         let parsed: StrictManifest =
             serde_json::from_slice(manifest).map_err(|_| WorkWireError::Protocol)?;
-        check_strict(&parsed)?;
+        let native = check_strict(&parsed)?;
         add(&parsed.checkpoint.sha256, parsed.checkpoint.size)?;
         for file in &parsed.files {
             add(&file.sha256, file.size)?;
@@ -178,13 +184,16 @@ pub(super) fn inspect(
                 add(&patch.sha256, patch.size)?;
             }
         }
-        add(&parsed.fusion.journal.sha256, parsed.fusion.journal.size)?;
-        if let Some(sidekick) = &parsed.fusion.sidekick {
-            add(&sidekick.checkpoint.sha256, sidekick.checkpoint.size)?;
+        if let Some(fusion) = &parsed.fusion {
+            add(&fusion.journal.sha256, fusion.journal.size)?;
+            if let Some(sidekick) = &fusion.sidekick {
+                add(&sidekick.checkpoint.sha256, sidekick.checkpoint.size)?;
+            }
         }
         return Ok(Checkpoint {
             version: parsed.version,
             objects,
+            native,
         });
     }
     let parsed: Manifest = serde_json::from_slice(manifest).map_err(|_| WorkWireError::Protocol)?;
@@ -211,6 +220,7 @@ pub(super) fn inspect(
     Ok(Checkpoint {
         version: parsed.version,
         objects,
+        native: None,
     })
 }
 
@@ -227,19 +237,32 @@ fn valid_opaque(text: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
 }
 
-fn check_strict(manifest: &StrictManifest) -> Result<(), WorkWireError> {
-    let sidekick_valid = manifest.fusion.sidekick.as_ref().is_none_or(|sidekick| {
-        valid_opaque(&sidekick.session_id)
-            && valid_opaque(&sidekick.native_id)
-            && sidekick.native_id != manifest.native_id
-            && valid_mode(&sidekick.permission_mode)
-    });
+fn check_strict(manifest: &StrictManifest) -> Result<Option<NativeRoute>, WorkWireError> {
+    let native = match (manifest.version, &manifest.fusion, &manifest.native) {
+        (3, Some(fusion), None)
+            if valid_mode(&manifest.permission_mode)
+                && fusion.protocol == 1
+                && fusion.sidekick.as_ref().is_none_or(|sidekick| {
+                    valid_opaque(&sidekick.session_id)
+                        && valid_opaque(&sidekick.native_id)
+                        && sidekick.native_id != manifest.native_id
+                        && valid_mode(&sidekick.permission_mode)
+                }) =>
+        {
+            None
+        }
+        (native_work::MANIFEST_VERSION, None, Some(producer))
+            if producer.supports_layout()
+                && producer.checkpoint_filename(&manifest.native_id).is_some() =>
+        {
+            let permission = native_work::Permission::parse(&manifest.permission_mode)
+                .ok_or(WorkWireError::Protocol)?;
+            Some(NativeRoute::from_manifest(producer, permission))
+        }
+        _ => return Err(WorkWireError::Protocol),
+    };
     let mut ids = BTreeSet::new();
-    if manifest.version != 3
-        || !valid_mode(&manifest.permission_mode)
-        || !valid_opaque(&manifest.native_id)
-        || manifest.fusion.protocol != 1
-        || !sidekick_valid
+    if !valid_opaque(&manifest.native_id)
         || !paths_valid(manifest.files.iter().map(|file| file.path.as_str()))
         || !paths_valid(
             manifest
@@ -254,7 +277,7 @@ fn check_strict(manifest: &StrictManifest) -> Result<(), WorkWireError> {
     {
         return Err(WorkWireError::Protocol);
     }
-    Ok(())
+    Ok(native)
 }
 
 /// Portable, relative and free of case-insensitive file/directory conflicts.

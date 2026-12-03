@@ -41,6 +41,47 @@ pub enum ConnectedWorkError {
     /// The destination does not restore a Fusion pair (an older build). It is
     /// found before anything is frozen or stopped here.
     PeerWithoutFusion,
+    /// The paired receiver cannot currently start this native provider.
+    NativeDestinationUnavailable,
+}
+
+/// Official local login for the separate provider profile used by transfers.
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TransferNativeProvider {
+    Codex,
+    Antigravity,
+}
+
+#[tauri::command]
+pub async fn nano_execution_native_sign_in_v1(
+    state: State<'_, HostState>,
+    provider: TransferNativeProvider,
+) -> Result<(), ConnectedWorkError> {
+    if state.safe_mode {
+        return Err(ConnectedWorkError::SafeMode);
+    }
+    let root = state
+        .workspace
+        .execution_host_root()
+        .map_err(|_| ConnectedWorkError::Unavailable)?;
+    let format = match provider {
+        TransferNativeProvider::Codex => piui_contracts::native_work::HistoryFormat::CodexRolloutV1,
+        TransferNativeProvider::Antigravity => {
+            piui_contracts::native_work::HistoryFormat::AntigravityConversationV1
+        }
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let profile = piui_runtime::work_checkpoint::managed_native_profile(&root, format)
+            .map_err(|_| ConnectedWorkError::Unavailable)?;
+        let (launch, environment) =
+            piui_runtime::workspace_runtime::resolve_work_vendor_login(format, &profile)
+                .map_err(|_| ConnectedWorkError::NativeDestinationUnavailable)?;
+        crate::terminal::open(&launch.program, &launch.args, &profile, &environment)
+            .map_err(|_| ConnectedWorkError::Unavailable)
+    })
+    .await
+    .map_err(|_| ConnectedWorkError::Unavailable)?
 }
 
 #[derive(Serialize)]
@@ -393,7 +434,12 @@ pub async fn nano_execution_move_v1(
     let mut cancelled = Some(cancelled);
     let mut fusion = None;
     let mut pair = false;
+    let mut native_route = None;
     if resend.is_none() {
+        native_route = state
+            .workspace
+            .native_move_route(&request.session_id)
+            .map_err(|error| checkpoint_refusal(&error))?;
         pair = match state.workspace.fusion_move_kind(&request.session_id).await {
             FusionMoveKind::Plain => false,
             FusionMoveKind::Pair => true,
@@ -412,7 +458,7 @@ pub async fn nano_execution_move_v1(
         // A Fusion pair asks the destination what it restores first, on the very
         // channel the move will use, and only then freezes and waits: an older
         // destination is found while the pair still runs.
-        if !pair {
+        if !pair && native_route.is_none() {
             let waited = state
                 .workspace
                 .begin_nano_work_checkpoint(
@@ -487,6 +533,9 @@ pub async fn nano_execution_move_v1(
         None
     };
     let sealed_pair = sealed_retry.as_ref().is_some_and(|sealed| sealed.pair);
+    if let Some(sealed) = &sealed_retry {
+        native_route = sealed.native;
+    }
     // Destination preflight happens before stopping or sealing the runtime.
     let destination = RetryDestination {
         host: request.target,
@@ -516,7 +565,13 @@ pub async fn nano_execution_move_v1(
             }
         }
     }
-    if pair {
+    if let Some(route) = native_route
+        && channel.probe_native(route).await.is_err()
+    {
+        let _ = channel.close().await;
+        return Err(ConnectedWorkError::NativeDestinationUnavailable);
+    }
+    if pair || (native_route.is_some() && sealed_retry.is_none()) {
         let waited = state
             .workspace
             .begin_nano_work_checkpoint(
@@ -553,6 +608,7 @@ pub async fn nano_execution_move_v1(
                     &target.identity_spki,
                     &request.attachment_ids,
                     fusion,
+                    native_route,
                 )
                 .await;
             match sealed {

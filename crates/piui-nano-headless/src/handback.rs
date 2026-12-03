@@ -17,7 +17,9 @@ use std::sync::Arc;
 
 use piui_nano::connected_host::{ConnectedExecutionHost, ConnectedHostError};
 use piui_nano::execution_hosts::{ExecutionHost, HostEventStream, RelayEvent};
-use piui_nano::execution_work::{WorkChannel, verify_checkpoint, verify_checkpoint_with_fusion};
+use piui_nano::execution_work::{
+    WorkChannel, verify_checkpoint, verify_checkpoint_with_fusion, verify_native_checkpoint,
+};
 use piui_nano::{NanoAccount, Relay};
 use piui_remote_host::identity::Spki;
 use piui_remote_host::ids::{CommandId, GrantId};
@@ -25,8 +27,9 @@ use piui_remote_host::work_transfer::{Handover, OwnershipStore, RetryDestination
 use piui_runtime::fusion::{FileFusionStore, FusionBroker, OfflineHost};
 use piui_runtime::git::GitRunner;
 use piui_runtime::work_checkpoint::{
-    AttachmentSource, PermissionMode, PreparedCheckpoint, capture_git_work, capture_git_work_v2,
-    preflight_git_work, prepare_installed_checkpoint,
+    self, AttachmentSource, NativeCapture, NativeHistoryFormat, NativeWorkRoute, PermissionMode,
+    PreparedCheckpoint, capture_git_native_work, capture_git_work, capture_git_work_v2,
+    preflight_git_work, prepare_installed_checkpoint, verify_claude_transcript,
 };
 use piui_runtime::work_checkpoint::{
     FusionCapture, FusionSidekickCapture, capture_git_fusion_work,
@@ -656,18 +659,25 @@ async fn exchange(
     let root = context.host.root();
     let returns = private_directory(&root.join("returns"))?;
     let parent = private_directory(&returns.join(context.id.to_string()))?;
-    let offer = match pending {
-        Some(offer) => offer,
+    let (offer, kind) = match pending {
+        Some(offer) => {
+            let source = parent.join(hex(&offer.manifest_sha256));
+            let kind = if let Ok(route) =
+                verify_native_checkpoint(&source, &offer.manifest_sha256).await
+            {
+                channel.probe_native(route).await?;
+                ReturnCheckpoint::Native(route)
+            } else {
+                ReturnCheckpoint::Single
+            };
+            (offer, kind)
+        }
         None => {
-            let prepared = prepare_installed_checkpoint(
-                &context.settings.native.node,
-                &context.settings.native.cli,
-                root,
-                &context.id.to_string(),
-                context.record.handover.manifest_sha256,
-            )
-            .await
-            .map_err(|_| Error::Startup)?;
+            let prepared = context
+                .settings
+                .native
+                .prepare(root, context.id, context.record.handover.manifest_sha256)
+                .await?;
             let git = GitRunner::resolve(private_directory(&root.join("git-hooks"))?)
                 .map_err(|_| Error::Handback("Git is unavailable on this device"))?;
             let staging = tempfile::tempdir_in(&parent).map_err(|_| Error::Local)?;
@@ -690,16 +700,120 @@ async fn exchange(
                 .ok_or(Error::Handback(
                     "there is no live session for this transfer",
                 ))?;
+            let history = running.history_path(context.id).ok_or(Error::Startup)?;
+            let (kind, producer, profile) = if let Some(previous) = &prepared.native {
+                let profile = if previous.format == NativeHistoryFormat::ClaudeTranscriptV1 {
+                    None
+                } else {
+                    Some(
+                        work_checkpoint::managed_native_profile(root, previous.format)
+                            .map_err(|_| Error::Startup)?,
+                    )
+                };
+                let producer = match previous.format {
+                    NativeHistoryFormat::ClaudeTranscriptV1 => {
+                        verify_claude_transcript(&history, &prepared.native_id)
+                            .map_err(|_| Error::Startup)?;
+                        piui_runtime::workspace_runtime::claude_work_installation(root).await
+                    }
+                    NativeHistoryFormat::CodexRolloutV1 => {
+                        work_checkpoint::verify_codex_rollout(
+                            &history,
+                            previous,
+                            &prepared.native_id,
+                        )
+                        .map_err(|_| Error::Startup)?;
+                        piui_runtime::workspace_runtime::codex_work_installation(
+                            root,
+                            profile.as_deref(),
+                        )
+                        .await
+                    }
+                    NativeHistoryFormat::AntigravityConversationV1 => {
+                        work_checkpoint::verify_antigravity_database(&history, &prepared.native_id)
+                            .map_err(|_| Error::Startup)?;
+                        piui_runtime::workspace_runtime::antigravity_work_installation(
+                            profile.as_deref().ok_or(Error::Startup)?,
+                        )
+                        .await
+                    }
+                };
+                let mut producer = producer.map_err(|_| Error::Startup)?;
+                producer
+                    .rollout_file_name
+                    .clone_from(&previous.rollout_file_name);
+                let permission_mode =
+                    piui_runtime::work_checkpoint::NativeWorkPermission::parse(mode.as_str())
+                        .ok_or(Error::Startup)?;
+                let route = NativeWorkRoute::from_manifest(&producer, permission_mode);
+                channel.probe_native(route).await?;
+                (ReturnCheckpoint::Native(route), Some(producer), profile)
+            } else {
+                (ReturnCheckpoint::Single, None, None)
+            };
             // Set first: a failed stop can end the session, and the owner
             // still holds the work, so the caller must reopen it.
             *stopped = true;
             running
-                .quiesce(context.id, &prepared.native_id, &prepared.native_path)
+                .quiesce(context.id, &prepared.native_id, &history)
                 .await?;
             // A read-only snapshot stays a version 1 manifest, which receivers
             // read as read-only; any other mode is named in a version 2 one.
-            let captured = match mode {
-                Permission::ReadOnly => {
+            let captured = match (kind, producer.as_ref(), mode) {
+                (ReturnCheckpoint::Native(route), Some(producer), _) => {
+                    if let Some(profile) = &profile {
+                        let received = &context.record.handover;
+                        let generation =
+                            received.generation.checked_add(1).ok_or(Error::Startup)?;
+                        work_checkpoint::retire_managed_native_history(
+                            profile,
+                            producer,
+                            &prepared.native_id,
+                            &history,
+                            native::managed_generation(&received.work_id, generation)?,
+                        )
+                        .map_err(|_| Error::Startup)?;
+                    }
+                    let backing = tempfile::tempdir_in(&parent).map_err(|_| Error::Local)?;
+                    let source = match route.format {
+                        NativeHistoryFormat::ClaudeTranscriptV1 => {
+                            verify_claude_transcript(&history, &prepared.native_id)
+                                .map_err(|_| Error::Startup)?;
+                            history.clone()
+                        }
+                        NativeHistoryFormat::CodexRolloutV1 => {
+                            work_checkpoint::verify_codex_rollout(
+                                &history,
+                                producer,
+                                &prepared.native_id,
+                            )
+                            .map_err(|_| Error::Startup)?;
+                            history.clone()
+                        }
+                        NativeHistoryFormat::AntigravityConversationV1 => {
+                            work_checkpoint::snapshot_antigravity_database(
+                                &history,
+                                &prepared.native_id,
+                                backing.path(),
+                            )
+                            .map_err(|_| Error::Startup)?
+                        }
+                    };
+                    capture_git_native_work(
+                        &git,
+                        &prepared.project_path,
+                        NativeCapture {
+                            producer,
+                            permission_mode: route.permission_mode,
+                            native_id: &prepared.native_id,
+                            history: &source,
+                        },
+                        &sources,
+                        staging.path(),
+                    )
+                    .await
+                }
+                (ReturnCheckpoint::Single, _, Permission::ReadOnly) => {
                     capture_git_work(
                         &git,
                         &prepared.project_path,
@@ -710,7 +824,7 @@ async fn exchange(
                     )
                     .await
                 }
-                mode => {
+                (ReturnCheckpoint::Single, _, mode) => {
                     capture_git_work_v2(
                         &git,
                         &prepared.project_path,
@@ -722,42 +836,30 @@ async fn exchange(
                     )
                     .await
                 }
+                _ => return Err(Error::Startup),
             };
             let sealed = captured
                 .map_err(|_| Error::Handback("the final checkpoint could not be captured"))?;
-            publish(
-                &parent,
-                staging.path(),
-                &sealed.manifest_sha256,
-                ReturnCheckpoint::Single,
-            )
-            .await?;
+            publish(&parent, staging.path(), &sealed.manifest_sha256, kind).await?;
             // The write is durable before the fence below can name it.
-            owner
+            let offer = owner
                 .offer(
                     &context.record.handover.work_id,
                     context.target,
                     sealed.manifest_sha256,
                 )
-                .map_err(ConnectedHostError::from)?
+                .map_err(ConnectedHostError::from)?;
+            (offer, kind)
         }
     };
-    stage_and_release(
-        context,
-        channel,
-        owner,
-        offer,
-        &parent,
-        offered,
-        ReturnCheckpoint::Single,
-    )
-    .await
+    stage_and_release(context, channel, owner, offer, &parent, offered, kind).await
 }
 
 #[derive(Clone, Copy)]
 enum ReturnCheckpoint {
     Single,
     Fusion,
+    Native(NativeWorkRoute),
 }
 
 impl ReturnCheckpoint {
@@ -765,6 +867,11 @@ impl ReturnCheckpoint {
         match self {
             Self::Single => verify_checkpoint(source, digest).await?,
             Self::Fusion => verify_checkpoint_with_fusion(source, digest).await?,
+            Self::Native(route) => {
+                if verify_native_checkpoint(source, digest).await? != route {
+                    return Err(Error::Startup);
+                }
+            }
         }
         Ok(())
     }

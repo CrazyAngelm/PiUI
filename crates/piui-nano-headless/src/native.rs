@@ -11,13 +11,19 @@ use piui_remote_host::ids::CommandId;
 use piui_remote_host::work_transfer::{Handover, OwnershipStore, WorkId};
 use piui_runtime::nano::{NANO_BUNDLED_ASSETS, NANO_GUARD_EXTENSION_SOURCE};
 use piui_runtime::script_runner::process_directory;
-use piui_runtime::work_checkpoint::PreparedCheckpoint;
+use piui_runtime::work_checkpoint::{
+    self, ManagedGeneration, NativeHistoryFormat, NativeWorkPermission, NativeWorkRoute,
+    PreparedCheckpoint, install_claude_transcript, manifest_admission,
+    prepare_installed_checkpoint, prepare_native_checkpoint,
+};
 use piui_runtime::workspace_runtime::{
-    BlockKind, BlockStatus, HarnessKind, NanoRelayKey, NanoRuntimeLaunch, NativeEvent,
-    NativeEventReceiver, NativeRuntime, NativeRuntimeConfig, NativeTaskStatus, PromptMode,
-    SessionStatus, TurnOutcome, WorkspaceModel,
+    ApprovalDecision, BlockKind, BlockStatus, HarnessKind, NanoRelayKey, NanoRuntimeLaunch,
+    NativeEvent, NativeEventReceiver, NativeRuntime, NativeRuntimeConfig, NativeTaskStatus,
+    PromptMode, SessionStatus, TurnOutcome, WorkspaceModel, native_work_harness,
+    work_antigravity_command,
 };
 use serde::Deserialize;
+use sha2::{Digest as _, Sha256};
 use tokio::sync::{OnceCell, mpsc, oneshot};
 use tokio::task::JoinHandle;
 
@@ -49,6 +55,24 @@ impl Installed {
             node,
             cli: direct(&package.join("cli.js"), false)?,
         })
+    }
+
+    pub async fn prepare(
+        &self,
+        root: &Path,
+        id: CommandId,
+        digest: [u8; 32],
+    ) -> Result<PreparedCheckpoint, Error> {
+        let text = id.to_string();
+        let manifest = direct(&root.join("inbox").join(&text).join("manifest.json"), false)?;
+        let bytes = fs::read(manifest).map_err(|_| Error::Local)?;
+        let (_, provider) = manifest_admission(&bytes, &digest).map_err(|_| Error::Startup)?;
+        let receipt = if provider.is_some() {
+            prepare_native_checkpoint(&self.node, root, &text, digest).await
+        } else {
+            prepare_installed_checkpoint(&self.node, &self.cli, root, &text, digest).await
+        };
+        receipt.map_err(|_| Error::Startup)
     }
 }
 
@@ -91,7 +115,7 @@ pub(crate) fn workspace_gate(
     account: &NanoAccount,
     settings: &Settings,
 ) -> Result<(AccountGeneration, Vec<NanoModeV1>), Error> {
-    expect_account(account, &settings.email)?;
+    transport_gate(account, settings)?;
     let (generation, status) = account.status_with_generation();
     if status.selected_workspace_id.as_deref() != Some(&settings.workspace) {
         return Err(Error::Workspace);
@@ -110,6 +134,53 @@ pub(crate) fn workspace_gate(
     Ok((generation, entitlements.modes))
 }
 
+fn transport_gate(account: &NanoAccount, settings: &Settings) -> Result<AccountGeneration, Error> {
+    expect_account(account, &settings.email)?;
+    let (generation, status) = account.status_with_generation();
+    if status.selected_workspace_id.as_deref() != Some(&settings.workspace) {
+        return Err(Error::Workspace);
+    }
+    Ok(generation)
+}
+
+pub(crate) fn managed_generation(
+    work: &WorkId,
+    generation: u64,
+) -> Result<ManagedGeneration, Error> {
+    let encoded = serde_json::to_vec(work).map_err(|_| Error::Local)?;
+    Ok(ManagedGeneration {
+        work: Sha256::digest(encoded).into(),
+        generation,
+    })
+}
+
+pub(crate) async fn preflight_received_native(
+    root: &Path,
+    offer: &Handover,
+    prepared: &PreparedCheckpoint,
+    permission: Permission,
+) -> Result<(), Error> {
+    let producer = prepared.native.as_ref().ok_or(Error::Startup)?;
+    let mode =
+        NativeWorkPermission::parse(prepared.permission_mode.as_str()).ok_or(Error::Startup)?;
+    let route = NativeWorkRoute::from_manifest(producer, mode);
+    work_checkpoint::preflight_native_route(root, route, permission == Permission::Native)
+        .await
+        .map_err(|_| Error::Startup)?;
+    work_checkpoint::verify_native_history(prepared).map_err(|_| Error::Startup)?;
+    if producer.format != NativeHistoryFormat::ClaudeTranscriptV1 {
+        let profile = work_checkpoint::managed_native_profile(root, producer.format)
+            .map_err(|_| Error::Startup)?;
+        let owner = managed_generation(
+            &offer.work_id,
+            offer.generation.checked_add(1).ok_or(Error::Startup)?,
+        )?;
+        work_checkpoint::check_managed_native_transfer(prepared, &profile, owner)
+            .map_err(|_| Error::Startup)?;
+    }
+    Ok(())
+}
+
 #[derive(Default)]
 pub(crate) struct Sessions(BTreeMap<CommandId, Session>);
 
@@ -125,6 +196,7 @@ struct Session {
     /// identity, its project and the attachments its checkpoint prepared.
     known: web_send::Known,
     native_path: PathBuf,
+    native_provider: bool,
 }
 
 /// A request only the owning runner may carry out, because only it holds the
@@ -244,7 +316,7 @@ impl Sessions {
     pub fn send_known(&self, id: CommandId) -> Option<web_send::Known> {
         self.0
             .get(&id)
-            .filter(|session| !session.runner.is_finished())
+            .filter(|session| !session.native_provider && !session.runner.is_finished())
             .map(|session| session.known.clone())
     }
 
@@ -284,6 +356,13 @@ impl Sessions {
             .map(|session| session.permission)
     }
 
+    pub fn history_path(&self, id: CommandId) -> Option<PathBuf> {
+        self.0
+            .get(&id)
+            .filter(|session| !session.runner.is_finished())
+            .map(|session| session.native_path.clone())
+    }
+
     pub fn submit(&self, id: CommandId, text: String) {
         let Some(input) = self.0.get(&id).and_then(|session| session.input.as_ref()) else {
             eprintln!("Nano transfer {id} has no local session available for prompts.");
@@ -301,13 +380,14 @@ impl Sessions {
         model_relay: &OnceCell<Relay>,
         root: &Path,
         offer: &Handover,
-        (prepared, permission): (PreparedCheckpoint, Permission),
+        (mut prepared, permission): (PreparedCheckpoint, Permission),
     ) -> Result<(), Error> {
         let id = offer.id;
         // The one place a native process starts: never above what the sender
         // signed or what this installation's owner allowed.
         if permission > Permission::from(prepared.permission_mode)
-            || permission > settings.permission
+            || permission
+                > settings.ceiling(prepared.native.as_ref().map(|provider| provider.format))
         {
             return Err(Error::Startup);
         }
@@ -319,55 +399,102 @@ impl Sessions {
         if self.0.values().any(|session| session.work == offer.work_id) {
             return Err(Error::Startup);
         }
-        let (generation, modes) = workspace_gate(account, settings)?;
-        let mode = modes
-            .iter()
-            .find(|mode| mode.id.as_str() == settings.mode)
-            .ok_or(Error::Workspace)?;
-        let relay = model_relay
-            .get_or_try_init(|| Relay::start(account.clone()))
-            .await?;
-        let lease = Arc::new(relay.register_session(generation)?);
-        let lease_probe = Arc::downgrade(&lease);
-        let agents = private_directory(&root.join("agents"))?;
-        let agent_dir = private_directory(&agents.join(id.to_string()))?;
-        let agent = prepare_pi_agent_dir(
-            &agent_dir,
-            &lease.base_url(),
-            &modes,
-            NANO_GUARD_EXTENSION_SOURCE,
-        )
-        .map_err(|_| Error::Local)?;
-        prepare_pi_bundled_assets(&agent_dir, NANO_BUNDLED_ASSETS).map_err(|_| Error::Local)?;
-        // Full access runs without the approval guard, as Nano Desktop does.
-        let guard_extension = (permission != Permission::FullAccess).then_some(agent.guard_path);
-        let config = resume_config(
-            &prepared,
-            permission,
-            WorkspaceModel {
-                id: mode.id.as_str().into(),
-                provider: Some("nano".into()),
-                name: mode.name.clone(),
-                thinking_levels: None,
-            },
-            NanoRuntimeLaunch {
-                agent_dir,
-                bundle_cache_dir: root.to_owned(),
-                guard_extension,
-                relay_key: NanoRelayKey::new(lease.key().expose()),
-            },
-        )?;
-        let (runtime, mut events) = NativeRuntime::spawn_installed_nano(
-            config,
-            &settings.native.node,
-            &settings.native.cli,
-        )
-        .await
-        .map_err(|_| Error::Startup)?;
-        runtime.attach_lease(Box::new(lease));
+        let native_provider = prepared.native.is_some();
+        let generation = transport_gate(account, settings)?;
+        let (runtime, mut events, lease_probe) = if let Some(format) =
+            prepared.native.as_ref().map(|provider| provider.format)
+        {
+            if !owns_transferred_generation(&root.join("ownership.sqlite3"), offer) {
+                return Err(Error::Startup);
+            }
+            preflight_received_native(root, offer, &prepared, permission).await?;
+            let profile = if format == NativeHistoryFormat::ClaudeTranscriptV1 {
+                prepared.native_path =
+                    install_claude_transcript(&prepared).map_err(|_| Error::Startup)?;
+                None
+            } else {
+                let profile = work_checkpoint::managed_native_profile(root, format)
+                    .map_err(|_| Error::Startup)?;
+                let owner = managed_generation(
+                    &offer.work_id,
+                    offer.generation.checked_add(1).ok_or(Error::Startup)?,
+                )?;
+                prepared.native_path =
+                    work_checkpoint::install_managed_native_transfer(&prepared, &profile, owner)
+                        .map_err(|_| Error::Startup)?;
+                Some(profile)
+            };
+            let harness = native_work_harness(format).map_err(|_| Error::Startup)?;
+            let mut config = base_resume_config(&prepared, permission, harness)?;
+            config.agent_dir = profile.clone();
+            if format == NativeHistoryFormat::ClaudeTranscriptV1 {
+                config.native_subagents = Some(false);
+                config.background_tasks = Some(false);
+            }
+            let (runtime, events) = if format == NativeHistoryFormat::AntigravityConversationV1 {
+                let profile = profile.as_deref().ok_or(Error::Startup)?;
+                let (launch, _) = work_antigravity_command(profile).map_err(|_| Error::Startup)?;
+                NativeRuntime::spawn_acp(config, launch).await
+            } else {
+                NativeRuntime::spawn(config).await
+            }
+            .map_err(|_| Error::Startup)?;
+            (runtime, events, None)
+        } else {
+            let (_, modes) = workspace_gate(account, settings)?;
+            let mode = modes
+                .iter()
+                .find(|mode| mode.id.as_str() == settings.mode)
+                .ok_or(Error::Workspace)?;
+            let relay = model_relay
+                .get_or_try_init(|| Relay::start(account.clone()))
+                .await?;
+            let lease = Arc::new(relay.register_session(generation)?);
+            let lease_probe = Arc::downgrade(&lease);
+            let agents = private_directory(&root.join("agents"))?;
+            let agent_dir = private_directory(&agents.join(id.to_string()))?;
+            let agent = prepare_pi_agent_dir(
+                &agent_dir,
+                &lease.base_url(),
+                &modes,
+                NANO_GUARD_EXTENSION_SOURCE,
+            )
+            .map_err(|_| Error::Local)?;
+            prepare_pi_bundled_assets(&agent_dir, NANO_BUNDLED_ASSETS).map_err(|_| Error::Local)?;
+            // Full access runs without the approval guard, as Nano Desktop does.
+            let guard_extension =
+                (permission != Permission::FullAccess).then_some(agent.guard_path);
+            let config = resume_config(
+                &prepared,
+                permission,
+                WorkspaceModel {
+                    id: mode.id.as_str().into(),
+                    provider: Some("nano".into()),
+                    name: mode.name.clone(),
+                    thinking_levels: None,
+                },
+                NanoRuntimeLaunch {
+                    agent_dir,
+                    bundle_cache_dir: root.to_owned(),
+                    guard_extension,
+                    relay_key: NanoRelayKey::new(lease.key().expose()),
+                },
+            )?;
+            let (runtime, events) = NativeRuntime::spawn_installed_nano(
+                config,
+                &settings.native.node,
+                &settings.native.cli,
+            )
+            .await
+            .map_err(|_| Error::Startup)?;
+            runtime.attach_lease(Box::new(lease));
+            (runtime, events, Some(lease_probe))
+        };
         let changes = account.subscribe();
         if !confirmed_binding(&mut events, &prepared)
-            || workspace_gate(account, settings).map(|gate| gate.0).ok() != Some(generation)
+            || transport_gate(account, settings).ok() != Some(generation)
+            || (!native_provider
+                && workspace_gate(account, settings).map(|gate| gate.0).ok() != Some(generation))
         {
             let _ = runtime.terminate().await;
             return Err(Error::Startup);
@@ -379,6 +506,7 @@ impl Sessions {
             db: root.join("ownership.sqlite3"),
             transfer: offer.clone(),
             lease: lease_probe,
+            native_provider,
         };
         // A local line can wait to be dispatched, but only an idle native
         // session admits it. Busy requests never become follow-ups.
@@ -421,6 +549,7 @@ impl Sessions {
                 control,
                 known,
                 native_path: prepared.native_path.clone(),
+                native_provider,
             },
         );
         Ok(())
@@ -433,18 +562,26 @@ struct PromptAuthority {
     settings: Settings,
     db: PathBuf,
     transfer: Handover,
-    lease: Weak<RelaySession>,
+    lease: Option<Weak<RelaySession>>,
+    native_provider: bool,
 }
 
 impl PromptAuthority {
     async fn allows_prompt(&self) -> bool {
-        if self.lease.strong_count() == 0
+        let lease_ended = || {
+            self.lease
+                .as_ref()
+                .is_some_and(|lease| lease.strong_count() == 0)
+        };
+        if lease_ended()
             || self.account.access_token().await.is_err()
-            || self.lease.strong_count() == 0
-            || workspace_gate(&self.account, &self.settings)
-                .map(|gate| gate.0)
-                .ok()
-                != Some(self.generation)
+            || lease_ended()
+            || transport_gate(&self.account, &self.settings).ok() != Some(self.generation)
+            || (self.lease.is_some()
+                && workspace_gate(&self.account, &self.settings)
+                    .map(|gate| gate.0)
+                    .ok()
+                    != Some(self.generation))
         {
             return false;
         }
@@ -470,6 +607,7 @@ async fn run_session(
 ) {
     let id = authority.transfer.id;
     let mut gate = TurnGate::new();
+    gate.completed = authority.native_provider;
     loop {
         tokio::select! {
             biased;
@@ -485,6 +623,18 @@ async fn run_session(
             event = events.recv() => match event {
                 None | Some(NativeEvent::Status { status: SessionStatus::Failed | SessionStatus::Closed }) => break,
                 Some(NativeEvent::Status { status }) => gate.status(status),
+                Some(NativeEvent::Approval { approval }) if authority.native_provider => {
+                    // Deny authority requests when no interactive native
+                    // approval channel is attached to this headless runner.
+                    let decision = if approval.decisions.contains(&ApprovalDecision::Deny) {
+                        ApprovalDecision::Deny
+                    } else {
+                        ApprovalDecision::Cancel
+                    };
+                    if events.buffer_while(runtime.respond(approval.id, decision, None)).await.is_err() {
+                        break;
+                    }
+                }
                 Some(NativeEvent::Block { block }) if prompts.is_some()
                     && block.kind == BlockKind::Assistant && block.status == BlockStatus::Complete => {
                     if let Some(text) = block.text { display_assistant(id, &text); }
@@ -609,20 +759,31 @@ fn resume_config(
     model: WorkspaceModel,
     launch: NanoRuntimeLaunch,
 ) -> Result<NativeRuntimeConfig, Error> {
+    let mut config = base_resume_config(prepared, permission, HarnessKind::Nano)?;
+    config.model = Some(model);
+    config.nano = Some(launch);
+    Ok(config)
+}
+
+fn base_resume_config(
+    prepared: &PreparedCheckpoint,
+    permission: Permission,
+    harness: HarnessKind,
+) -> Result<NativeRuntimeConfig, Error> {
     let sessions = prepared
         .native_path
         .parent()
         .ok_or(Error::Startup)?
         .to_owned();
     Ok(NativeRuntimeConfig {
-        harness: HarnessKind::Nano,
+        harness,
         cwd: prepared.project_path.clone(),
         session_dir: sessions,
         native_id: Some(prepared.native_id.clone()),
         native_path: Some(prepared.native_path.clone()),
         fork: None,
         title: None,
-        model: Some(model),
+        model: None,
         thinking_level: None,
         instructions: None,
         base_instructions: None,
@@ -640,7 +801,7 @@ fn resume_config(
         coordination: false,
         plugin_mcp_servers: Vec::new(),
         host_tools: Vec::new(),
-        nano: Some(launch),
+        nano: None,
     })
 }
 

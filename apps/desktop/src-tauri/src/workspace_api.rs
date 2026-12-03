@@ -2320,7 +2320,15 @@ impl WorkspaceHost {
             }
             _ => allowed_tools,
         };
-        let plugin_mcp_servers = if sidekick || record.nano_connector {
+        let transferred_native = if self.resumed_from_transfer(&record)? {
+            work_transfer::native_history_format(record.harness)
+        } else {
+            None
+        };
+        let plain_transferred_native = transferred_native.is_some();
+        let plain_transferred_claude =
+            plain_transferred_native && record.harness == HarnessKind::ClaudeCode;
+        let plugin_mcp_servers = if sidekick || record.nano_connector || plain_transferred_native {
             Vec::new()
         } else {
             let mut servers = self.plugin_mcp_servers(&record, &cwd, managed).await;
@@ -2336,7 +2344,9 @@ impl WorkspaceHost {
             servers
         };
         let board = match resume_binding(&record) {
-            Ok(_) if !sidekick && !record.nano_connector => self.board_setup(&record).await,
+            Ok(_) if !sidekick && !record.nano_connector && !plain_transferred_native => {
+                self.board_setup(&record).await
+            }
             _ => None,
         };
         let (mut host_tools, mut instructions) = match &board {
@@ -2357,6 +2367,7 @@ impl WorkspaceHost {
         let sessions_admitted = !sidekick
             && !orchestrated
             && !record.nano_connector
+            && !plain_transferred_native
             && record.harness.supports_sessions_tool()
             && self
                 .session_links_hooks()
@@ -2366,12 +2377,13 @@ impl WorkspaceHost {
             instructions = merge_instructions(instructions, Some(LINKED_CHATS_INSTRUCTIONS));
         }
         #[cfg(windows)]
-        if browser_form.is_some() {
+        if browser_form.is_some() && !plain_transferred_native {
             host_tools.push(HostTool::BrowserForm);
         }
         if self.inner.interactive_answers.load(Ordering::Relaxed)
             && !sidekick
             && !orchestrated
+            && !plain_transferred_native
             && crate::interactive_answers::applies(record.harness)
         {
             instructions =
@@ -2425,6 +2437,16 @@ impl WorkspaceHost {
             } else {
                 model
             };
+            let managed_profile = match transferred_native {
+                Some(format) if !plain_transferred_claude => Some(
+                    piui_runtime::work_checkpoint::managed_native_profile(
+                        &self.execution_host_root()?,
+                        format,
+                    )
+                    .map_err(|_| WorkspaceError::not_supported())?,
+                ),
+                _ => None,
+            };
             let config = NativeRuntimeConfig {
                 harness: record.harness,
                 cwd,
@@ -2445,8 +2467,12 @@ impl WorkspaceHost {
                 permission_mode: record.permission_mode,
                 network_access,
                 allowed_tools,
-                native_subagents,
-                background_tasks: sidekick.then_some(false),
+                native_subagents: if plain_transferred_claude {
+                    Some(false)
+                } else {
+                    native_subagents
+                },
+                background_tasks: (sidekick || plain_transferred_claude).then_some(false),
                 coordination: coordinator.is_some(),
                 plugin_mcp_servers,
                 daemon_socket: isolated_daemon_socket(
@@ -2455,15 +2481,20 @@ impl WorkspaceHost {
                     &record.id,
                 ),
                 package_root: None,
-                agent_dir: None,
+                agent_dir: managed_profile.clone(),
                 kernel_python: None,
                 host_tools,
                 // Filled by the Nano host in `spawn_native` for a Nano start.
                 nano: None,
             };
             // An ACP agent starts only from its trusted, resolved descriptor.
-            let acp = match record.harness.acp_agent() {
-                Some(agent) => {
+            let acp = match (record.harness.acp_agent(), managed_profile.as_deref()) {
+                (Some(_), Some(profile)) => Some(
+                    piui_runtime::workspace_runtime::work_antigravity_command(profile)
+                        .map_err(|_| WorkspaceError::not_supported())?
+                        .0,
+                ),
+                (Some(agent), None) => {
                     if nano_source {
                         self.inner
                             .acp
@@ -2472,7 +2503,7 @@ impl WorkspaceHost {
                     }
                     Some(self.acp_launch(agent).await?)
                 }
-                None => None,
+                (None, _) => None,
             };
             // Dropping an unfinished spawn terminates its partially started
             // process tree; it never affects another session.

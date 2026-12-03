@@ -185,6 +185,7 @@ async fn a_live_session_reports_the_mode_it_was_started_with() {
     sessions.0.insert(
         id,
         Session {
+            native_provider: false,
             work: store.create_work().unwrap(),
             permission: Permission::ReadOnly,
             runner: tokio::spawn(std::future::pending::<()>()),

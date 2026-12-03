@@ -1117,6 +1117,7 @@ pub fn run() -> Result<(), tauri::Error> {
             app_update::app_update_restart_v1,
             nano::commands::nano_account_status_v1,
             nano::connected_work::nano_execution_sign_in_v1,
+            nano::connected_work::nano_execution_native_sign_in_v1,
             nano::connected_work::nano_execution_devices_v1,
             nano::connected_work::nano_execution_pair_v1,
             nano::connected_work::nano_execution_pair_decision_v1,

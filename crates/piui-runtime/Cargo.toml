@@ -16,6 +16,7 @@ piui-contracts = { path = "../piui-contracts" }
 piui-platform = { path = "../piui-platform" }
 # Linear-time matching of user-authored ACP descriptor version patterns.
 regex = "1.11"
+rusqlite = { version = "0.32.1", features = ["backup", "bundled"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

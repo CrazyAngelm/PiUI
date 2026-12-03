@@ -205,6 +205,7 @@ pub(crate) fn staged(document: &FusionDocument, sidekick: Option<(&str, Signed)>
                     permission_mode: mode,
                 }),
             }),
+            native: None,
         },
         _temp: temp,
     }

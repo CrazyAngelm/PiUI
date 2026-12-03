@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as BASE64;
+use piui_contracts::native_work::{self, Route as NativeRoute};
 use piui_remote_host::identity::Spki;
 use piui_remote_host::ids::{CommandId, GrantId};
 use piui_remote_host::tls::PeerKeyStatus;
@@ -74,7 +75,7 @@ impl PeerCapabilities {
 /// Check a previously staged source checkpoint without changing its contents.
 /// A replay is admissible only if its manifest and every named object remain.
 pub async fn verify_checkpoint(root: &Path, digest: &[u8; 32]) -> Result<(), WorkWireError> {
-    verify_staged(root, digest, false).await
+    verify_staged(root, digest, false, false).await.map(|_| ())
 }
 
 /// Like `verify_checkpoint`, but also admits a version 3 Fusion checkpoint, so
@@ -83,10 +84,24 @@ pub async fn verify_checkpoint_with_fusion(
     root: &Path,
     digest: &[u8; 32],
 ) -> Result<(), WorkWireError> {
-    verify_staged(root, digest, true).await
+    verify_staged(root, digest, true, false).await.map(|_| ())
 }
 
-async fn verify_staged(root: &Path, digest: &[u8; 32], fusion: bool) -> Result<(), WorkWireError> {
+pub async fn verify_native_checkpoint(
+    root: &Path,
+    digest: &[u8; 32],
+) -> Result<NativeRoute, WorkWireError> {
+    verify_staged(root, digest, false, true)
+        .await?
+        .ok_or(WorkWireError::Protocol)
+}
+
+async fn verify_staged(
+    root: &Path,
+    digest: &[u8; 32],
+    fusion: bool,
+    native: bool,
+) -> Result<Option<NativeRoute>, WorkWireError> {
     if !fs::symlink_metadata(root).await?.is_dir() {
         return Err(WorkWireError::Protocol);
     }
@@ -101,17 +116,27 @@ async fn verify_staged(root: &Path, digest: &[u8; 32], fusion: bool) -> Result<(
         return Err(WorkWireError::Protocol);
     }
     let manifest = fs::read(&manifest).await?;
-    for (hash, size) in inbox::inspect(&manifest, digest, fusion)?.objects {
+    let checkpoint = inbox::inspect(&manifest, digest, fusion, native)?;
+    for (hash, size) in checkpoint.objects {
         if !inbox::stored_file(&objects.join(&hash), &hash, size).await? {
             return Err(WorkWireError::Protocol);
         }
     }
-    Ok(())
+    Ok(checkpoint.native)
 }
 
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "kebab-case", deny_unknown_fields)]
 enum Message {
+    NativeCapabilityRequest {
+        channel: String,
+        route: NativeRoute,
+    },
+    NativeCapability {
+        channel: String,
+        route: NativeRoute,
+        accepted: bool,
+    },
     /// Sent by a pair source on a fresh channel before the offer. Peers that
     /// predate it fail to decode it and close the channel.
     CapabilityRequest {
@@ -171,6 +196,7 @@ pub struct WorkChannel<'a> {
     peer: Spki,
     /// The capability proof of this very channel and none other.
     proven: Option<PeerCapabilities>,
+    native: Option<NativeRoute>,
     /// Set once an offer or a probe ran on this channel.
     started: bool,
 }
@@ -184,6 +210,7 @@ pub struct IncomingOffer {
     offer: Handover,
     history: Vec<Released>,
     fusion: bool,
+    native: Option<NativeRoute>,
 }
 
 impl IncomingOffer {
@@ -194,6 +221,10 @@ impl IncomingOffer {
     /// Whether this offer was admitted by a receiver that accepts a Fusion pair.
     pub fn accepts_fusion(&self) -> bool {
         self.fusion
+    }
+
+    pub fn native_route(&self) -> Option<NativeRoute> {
+        self.native
     }
 }
 
@@ -219,8 +250,39 @@ impl<'a> WorkChannel<'a> {
             own,
             peer,
             proven: None,
+            native: None,
             started: false,
         })
+    }
+
+    /// Proves the intended provider and authority on this exact pinned
+    /// channel, before the source freezes or allocates a handover.
+    pub async fn probe_native(&mut self, route: NativeRoute) -> Result<(), WorkWireError> {
+        if self.started {
+            return Err(WorkWireError::Protocol);
+        }
+        self.started = true;
+        let channel = self.connection.id().to_owned();
+        self.send(Message::NativeCapabilityRequest {
+            channel: channel.clone(),
+            route,
+        })
+        .await
+        .map_err(unsupported_on_close)?;
+        match self.receive().await.map_err(unsupported_on_close)? {
+            Message::NativeCapability {
+                channel: answered,
+                route: echoed,
+                accepted,
+            } if answered == channel && echoed == route => {
+                if !accepted {
+                    return Err(WorkWireError::UnsupportedPeer);
+                }
+                self.native = Some(route);
+                Ok(())
+            }
+            _ => Err(WorkWireError::Protocol),
+        }
     }
 
     /// Asks the peer, on this channel, which checkpoint versions it restores.
@@ -268,7 +330,10 @@ impl<'a> WorkChannel<'a> {
         self.check_direction(offer)?;
         let history = store.ownership_history(offer)?;
         let manifest = fs::read(source.join("manifest.json")).await?;
-        let checkpoint = inbox::inspect(&manifest, &offer.manifest_sha256, true)?;
+        let checkpoint = inbox::inspect(&manifest, &offer.manifest_sha256, true, true)?;
+        if checkpoint.native != self.native {
+            return Err(WorkWireError::UnsupportedPeer);
+        }
         // A version 3 pair is offered only to a peer that proved, on this very
         // channel and before the source froze, that it restores one.
         if checkpoint.version == FUSION_CHECKPOINT_VERSION
@@ -390,7 +455,23 @@ impl<'a> WorkChannel<'a> {
         store: &mut OwnershipStore<'_>,
         accept_fusion: bool,
     ) -> Result<IncomingWork, WorkWireError> {
+        self.receive_offer_with_native(store, accept_fusion, |_| async { false })
+            .await
+    }
+
+    /// Accepts a native offer only after the receiving application has
+    /// confirmed its executable, credentials and local authority.
+    pub async fn receive_offer_with_native<F>(
+        &mut self,
+        store: &mut OwnershipStore<'_>,
+        accept_fusion: bool,
+        preflight: impl FnOnce(NativeRoute) -> F,
+    ) -> Result<IncomingWork, WorkWireError>
+    where
+        F: std::future::Future<Output = bool>,
+    {
         let mut first = self.receive().await?;
+        let mut native = None;
         if let Message::CapabilityRequest { channel } = first {
             if channel != self.connection.id() {
                 return Err(WorkWireError::Protocol);
@@ -401,6 +482,22 @@ impl<'a> WorkChannel<'a> {
             }
             self.send(Message::Capabilities { channel, versions })
                 .await?;
+            first = self.receive().await?;
+        } else if let Message::NativeCapabilityRequest { channel, route } = first {
+            if channel != self.connection.id() {
+                return Err(WorkWireError::Protocol);
+            }
+            let accepted = preflight(route).await;
+            self.send(Message::NativeCapability {
+                channel,
+                route,
+                accepted,
+            })
+            .await?;
+            if !accepted {
+                return Err(WorkWireError::UnsupportedPeer);
+            }
+            native = Some(route);
             first = self.receive().await?;
         }
         match first {
@@ -420,6 +517,7 @@ impl<'a> WorkChannel<'a> {
                     offer,
                     history,
                     fusion: accept_fusion,
+                    native,
                 }))
             }
             Message::Cancelled { cancellation } => Ok(IncomingWork::Cancel(cancellation)),
@@ -454,9 +552,23 @@ impl<'a> WorkChannel<'a> {
                 break;
             }
         }
-        let objects =
-            inbox::inspect(&manifest, &incoming.offer.manifest_sha256, incoming.fusion)?.objects;
-        inbox::receive(self, &incoming.offer, &manifest, &objects, private_root).await
+        let checkpoint = inbox::inspect(
+            &manifest,
+            &incoming.offer.manifest_sha256,
+            incoming.fusion,
+            incoming.native.is_some(),
+        )?;
+        if checkpoint.native != incoming.native {
+            return Err(WorkWireError::Protocol);
+        }
+        inbox::receive(
+            self,
+            &incoming.offer,
+            &manifest,
+            &checkpoint.objects,
+            private_root,
+        )
+        .await
     }
 
     /// Call under the local execution gate after the harness verifies and
