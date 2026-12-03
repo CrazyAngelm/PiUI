@@ -8,7 +8,7 @@ use super::{
     WorkspaceLaunchRequest, WorkspaceModel, lock, message_title, now_string,
 };
 use crate::session_placement::{SessionPlacement, SessionTools, WorktreeBinding};
-use piui_platform::ProjectDirectory;
+use piui_platform::{ProjectDirectory, native_file_identity};
 use piui_runtime::workspace_runtime::NativeSessionCandidate;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
@@ -38,10 +38,18 @@ pub(crate) fn worktree_missing() -> WorkspaceError {
 
 /// Whether two native paths name the same existing file.
 fn same_file(left: &Path, right: &Path) -> bool {
-    match (std::fs::canonicalize(left), std::fs::canonicalize(right)) {
-        (Ok(left), Ok(right)) => left == right,
-        _ => left == right,
-    }
+    left == right
+        || matches!((std::fs::canonicalize(left), std::fs::canonicalize(right)),
+        (Ok(left), Ok(right)) if left == right)
+        || matches!((native_file_identity(left), native_file_identity(right)),
+        (Ok(left), Ok(right)) if left == right)
+}
+
+fn checked_worktree_cwd(binding: &WorktreeBinding, external: bool) -> Option<PathBuf> {
+    let cwd = binding.cwd();
+    (cwd.is_dir()
+        && (!external || std::fs::canonicalize(&cwd).is_ok_and(|canonical| canonical == cwd)))
+    .then_some(cwd)
 }
 
 fn bound_pi(
@@ -179,17 +187,8 @@ impl WorkspaceHost {
         };
         match &placement.worktree {
             Some(binding) if binding.removed() => Err(worktree_removed()),
-            Some(binding) => {
-                let cwd = binding.cwd();
-                if cwd.is_dir()
-                    && (!placement.external_worktree
-                        || std::fs::canonicalize(&cwd).is_ok_and(|canonical| canonical == cwd))
-                {
-                    Ok(cwd)
-                } else {
-                    Err(worktree_missing())
-                }
-            }
+            Some(binding) => checked_worktree_cwd(binding, placement.external_worktree)
+                .ok_or_else(worktree_missing),
             None => Ok(project),
         }
     }
@@ -201,11 +200,12 @@ impl WorkspaceHost {
         match self.inner.tools.placement(session_id) {
             Ok(Some(SessionPlacement {
                 worktree: Some(binding),
+                external_worktree,
                 ..
-            })) => {
-                let cwd = binding.cwd();
-                (!binding.removed() && cwd.is_dir()).then_some(cwd)
-            }
+            })) if !binding.removed() => checked_worktree_cwd(&binding, external_worktree),
+            Ok(Some(SessionPlacement {
+                worktree: Some(_), ..
+            })) => None,
             Ok(_) => Some(project.to_path_buf()),
             Err(_) => None,
         }
@@ -227,8 +227,13 @@ impl WorkspaceHost {
         match self.inner.tools.placement(session_id)? {
             Some(SessionPlacement {
                 worktree: Some(binding),
+                external_worktree,
                 ..
-            }) => ProjectDirectory::resolve(&binding.cwd()).map_err(|_| worktree_missing()),
+            }) => {
+                let cwd = checked_worktree_cwd(&binding, external_worktree)
+                    .ok_or_else(worktree_missing)?;
+                ProjectDirectory::resolve(&cwd).map_err(|_| worktree_missing())
+            }
             _ => Ok(project),
         }
     }
@@ -383,29 +388,51 @@ impl WorkspaceHost {
         let mut registry = lock(&self.inner.registry)?;
         for existing in registry.sessions() {
             if existing.harness != harness
-                || existing.nano_connector
                 || existing.native_id.as_deref() != Some(candidate.native_id.as_str())
             {
                 continue;
             }
-            if let (Some(existing), Some(candidate)) =
-                (existing.native_path.as_deref(), path.as_deref())
-                && !same_file(Path::new(existing), Path::new(candidate))
-            {
-                continue;
+            if let Some(path) = candidate.native_path.as_deref() {
+                if let Some(existing_path) = existing.native_path.as_deref() {
+                    if !same_file(Path::new(existing_path), path) {
+                        continue;
+                    }
+                } else if harness
+                    .acp_agent()
+                    .is_some_and(|agent| agent.as_str() == "antigravity")
+                    && crate::session_open_api::antigravity_binding(&candidate.native_id, path)
+                        == Some(crate::session_open_api::AntigravityStore::Desktop)
+                {
+                    // Older Antigravity bindings without a file used the built-in CLI store.
+                    continue;
+                }
             }
-            if existing.workspace_id != workspace_id
+            let existing_placement = self.inner.tools.placement(&existing.id)?;
+            if existing.nano_connector
+                || existing.workspace_id != workspace_id
                 || existing.profile_id.is_some()
                 || existing.run_id.is_some()
-                || self
-                    .worktree_binding(&existing.id)?
+                || existing_placement.as_ref().is_some_and(|placement| {
+                    placement
+                        .worktree
+                        .as_ref()
+                        .is_some_and(WorktreeBinding::removed)
+                })
+                || existing_placement
                     .as_ref()
+                    .and_then(SessionPlacement::active_worktree)
                     .map(WorktreeBinding::cwd)
                     != worktree.as_ref().map(WorktreeBinding::cwd)
             {
                 return Err(WorkspaceError::conflict());
             }
             self.require_execution_owner(existing)?;
+            if candidate.busy
+                && self.pending_start(&existing.id).is_none()
+                && self.live_runtime(&existing.id)?.is_none()
+            {
+                return Err(crate::session_open_api::source_busy());
+            }
             return Ok((existing.id.clone(), false));
         }
         if candidate.busy {

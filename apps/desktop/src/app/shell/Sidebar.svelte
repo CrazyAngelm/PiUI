@@ -277,7 +277,10 @@
       onOpen={(id) => {
         const projectId = nativeSessionProject;
         nativeSessionProject = undefined;
-        go(() => void store.loadCatalog(projectId).then(() => store.openSession(id)));
+        go(() => {
+          void store.loadCatalog(projectId).then(() => store.openSession(id))
+            .catch(() => toasts.error($t('Could not open the session')));
+        });
       }}
     />
   {/await}

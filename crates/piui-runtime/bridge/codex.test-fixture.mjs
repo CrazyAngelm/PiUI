@@ -128,6 +128,12 @@ const textOnlyModel = process.argv.includes("--text-only-model");
 const skillsFixture = process.argv.includes("--skills");
 // Rollout path the thread reports, and a `piui/board` call after it opens.
 const rolloutPath = process.argv.find((argument) => argument.startsWith("--rollout="))?.slice("--rollout=".length) ?? "/fixture/thread.jsonl";
+const discoveryHome = process.argv.find((argument) => argument.startsWith("--discovery-home="))?.slice("--discovery-home=".length);
+const savedCwd = process.argv.find((argument) => argument.startsWith("--saved-cwd="))?.slice("--saved-cwd=".length);
+const discoveredThread = {
+  id: "known-saved-thread", path: rolloutPath, cwd: savedCwd ?? process.cwd(),
+  originator: "Codex Desktop", source: "vscode", ephemeral: false, name: "Saved desktop thread",
+};
 const boardCallFixture = process.argv.includes("--board-call");
 // Rich input (images, skill items) is echoed as the native user message and
 // summarized in the thread name so tests can read what reached turn/start.
@@ -241,7 +247,7 @@ input.on("line", (line) => {
     const userAgent = process.argv.includes("--raw-user-agent")
       ? codexVersion
       : `${originator}/${codexVersion} (Fixture OS 1.0; x86_64) fixture-terminal (${message.params?.clientInfo?.name}; ${message.params?.clientInfo?.version})`;
-    send({ id: message.id, result: { userAgent, codexHome: "/fixture", platformFamily: "fixture", platformOs: "fixture" } });
+    send({ id: message.id, result: { userAgent, codexHome: discoveryHome ?? "/fixture", platformFamily: "fixture", platformOs: "fixture" } });
     // Observed from the real 0.157.1 app-server right after the initialize
     // response, before `initialized`: remote-control state and, for a user
     // config.toml with unrecognized keys, a configuration warning.
@@ -267,6 +273,17 @@ input.on("line", (line) => {
     if (process.argv.includes("--deprecation-notice")) {
       send({ method: "deprecationNotice", params: { summary: "PRIVATE_DEPRECATION_DETAIL", details: null } });
     }
+  } else if (discoveryHome && message.method === "account/read") {
+    send({ id: message.id, result: { requiresOpenaiAuth: true, account: process.argv.includes("--discovery-signed-out") ? null : { type: "chatgpt", email: "fixture@example.test" } } });
+  } else if (discoveryHome && message.method === "thread/list") {
+    if (message.params.currentAccountOnly !== true || message.params.archived !== false) {
+      send({ id: message.id, error: { code: -32602, message: "Expected current account and unarchived filter" } });
+    } else {
+      const data = process.argv.includes("--discovery-hidden") ? [] : [discoveredThread];
+      send({ id: message.id, result: { data, nextCursor: "" } });
+    }
+  } else if (discoveryHome && message.method === "thread/read") {
+    send({ id: message.id, result: { thread: discoveredThread } });
   } else if (message.method === "initialized") {
     if (process.argv.includes("--echo-disables")) {
       send({ method: "thread/name/updated", params: { threadId, threadName: `disable:${disabledFeatures.join(",")}` } });
@@ -358,7 +375,7 @@ input.on("line", (line) => {
       ].map((frame) => JSON.stringify(frame) + "\n").join(""))
       : send;
     respondToOpen({ id: message.id, result: {
-      thread: { id: threadId, path: rolloutPath, status: threadStatus, turns: message.method === "thread/resume" ? [] : turns },
+      thread: { id: threadId, path: rolloutPath, cwd: savedCwd, status: threadStatus, turns: message.method === "thread/resume" ? [] : turns },
       initialTurnsPage: message.method === "thread/resume" ? { data: turns, nextCursor: pagedHistoryFixture ? "page-1" : null, backwardsCursor: null } : null,
       model: "fixture-model",
       modelProvider: process.argv.includes("--nano-named-native-provider") ? "nano-codex-subscription" : "openai",

@@ -9,7 +9,6 @@
 
 mod containment;
 mod disk_space;
-#[cfg(windows)]
 mod file_links;
 #[cfg(windows)]
 mod machine_credential;
@@ -27,6 +26,7 @@ pub use containment::{
     ShutdownAction,
 };
 pub use disk_space::available_space;
+pub use file_links::{NativeFileIdentity, native_file_identity};
 pub use project_directory::{
     ProjectDirectory, ProjectDirectoryError, ProjectDirectoryIdentity,
     ProjectDirectoryIdentityToken,

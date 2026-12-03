@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { EventEmitter } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve, toNamespacedPath, win32 } from "node:path";
 import test from "node:test";
@@ -21,6 +21,64 @@ const config = {
   runtimeArgs: [fixture],
   daemonSocket: "fixture-reserved-endpoint",
 };
+
+test("native discovery and revalidation use the current account's unarchived list", async () => {
+  const home = await mkdtemp(join(tmpdir(), "piui-codex-find-"));
+  const sessions = join(home, "sessions");
+  const rollout = join(sessions, "original.jsonl");
+  const launch = [fixture, `--discovery-home=${home}`, `--rollout=${rollout}`];
+  const nativeId = "known-saved-thread";
+  try {
+    await mkdir(sessions);
+    await writeFile(rollout, "native metadata");
+    for (const flag of [undefined, "--discovery-hidden", "--discovery-signed-out"]) {
+      const runtimeArgs = flag ? [...launch, flag] : launch;
+      const adapter = await createCodexAdapter({ ...config, runtimeArgs, catalogOnly: true }, () => {});
+      try {
+        if (flag === "--discovery-signed-out") {
+          await assert.rejects(adapter.nativeSessions({ cwd: config.cwd }), { bridgeCode: "codex-sign-in-required" });
+          continue;
+        }
+        const listed = await adapter.nativeSessions({ cwd: config.cwd });
+        assert.equal(listed.cursor, undefined);
+        const checked = await adapter.nativeSessions({ cwd: config.cwd, nativeId });
+        assert.deepEqual(checked.sessions, listed.sessions, "a thread/read hit cannot bypass the scoped list");
+        assert.equal(listed.sessions[0]?.source, flag ? undefined : "desktop");
+      } finally { await adapter.dispose(); }
+    }
+  } finally { await rm(home, { recursive: true, force: true }); }
+});
+
+test("Codex resumes the same cwd and rollout through aliases and rejects another file", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "piui-codex-alias-"));
+  const working = join(directory, "work");
+  const alias = join(directory, "alias");
+  const rollout = join(directory, "thread.jsonl");
+  const hardLink = join(directory, "alternate.jsonl");
+  const different = join(directory, "different.jsonl");
+  const nativeId = "known-saved-thread";
+  try {
+    await mkdir(working);
+    await symlink(working, alias, process.platform === "win32" ? "junction" : "dir");
+    await writeFile(rollout, "original");
+    await writeFile(different, "different");
+    await link(rollout, hardLink);
+    const runtimeArgs = [fixture, `--rollout=${rollout}`, `--saved-cwd=${alias}`];
+    const adapter = await createCodexAdapter({ ...config, cwd: working, nativeId, runtimeArgs, nativePath: hardLink }, () => {});
+    try { assert.equal((await adapter.snapshot()).nativeId, nativeId); }
+    finally { await adapter.dispose(); }
+    let exited;
+    const openChild = (program, args, options) => {
+      const child = spawn(program, args, options);
+      exited = once(child, "close");
+      return child;
+    };
+    await assert.rejects(createCodexAdapter({ ...config, cwd: working, nativeId, runtimeArgs, nativePath: different }, () => {}, undefined, openChild), {
+      bridgeCode: "invalid-session",
+    });
+    await exited;
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
 
 const branchTurns = [
   { id: "source-turn-1", status: "completed", items: [

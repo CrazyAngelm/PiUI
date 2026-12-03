@@ -6,7 +6,7 @@ use crate::state::HostState;
 use crate::workspace_api::{
     WorkspaceError, WorkspaceHost, catalog_probe_config, message_title, runtime_failure,
 };
-use piui_platform::ProjectDirectory;
+use piui_platform::{NativeFileIdentity, ProjectDirectory, native_file_identity};
 use piui_runtime::acp::AcpLaunch;
 use piui_runtime::git;
 use piui_runtime::workspace_runtime::{
@@ -97,6 +97,7 @@ struct Candidate {
     native: NativeSessionCandidate,
     profile: Option<String>,
     cwd: PathBuf,
+    file_identity: Option<NativeFileIdentity>,
 }
 
 #[derive(Default)]
@@ -106,6 +107,10 @@ pub(crate) struct NativeSessionChoices {
     fixtures: Mutex<Option<Vec<Candidate>>>,
     #[cfg(test)]
     fixture_store_errors: Mutex<HashMap<AntigravityStore, WorkspaceError>>,
+    #[cfg(test)]
+    fixture_probe_gate: tokio::sync::Mutex<()>,
+    #[cfg(test)]
+    fixture_probe_entered: tokio::sync::Notify,
 }
 
 fn stale() -> WorkspaceError {
@@ -123,6 +128,12 @@ pub(crate) fn source_busy() -> WorkspaceError {
 }
 
 fn native_error(error: &NativeRuntimeError) -> WorkspaceError {
+    if matches!(
+        error,
+        NativeRuntimeError::Bridge(BridgeFailureCode::CodexSignInRequired)
+    ) {
+        return tool_error("CODEX_SIGN_IN_REQUIRED", "Sign in to Codex and try again.");
+    }
     if matches!(
         error,
         NativeRuntimeError::Bridge(BridgeFailureCode::UnsupportedMethod)
@@ -146,6 +157,24 @@ fn authorized(
         return Err(WorkspaceError::invalid());
     }
     Ok(verified_project_directory(host, &scope.project_id, true)?)
+}
+
+fn other_project_roots(
+    host: &HostState,
+    project_id: &str,
+) -> Result<HashSet<PathBuf>, WorkspaceError> {
+    let index = host.index.lock().map_err(|_| WorkspaceError::io())?;
+    Ok(index
+        .list_projects()
+        .map_err(|_| WorkspaceError::io())?
+        .into_iter()
+        .filter(|entry| entry.id != project_id && !entry.missing)
+        .map(|entry| index.canonical_project_path(&entry.id))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| WorkspaceError::io())?
+        .into_iter()
+        .flatten()
+        .collect())
 }
 
 #[derive(Clone)]
@@ -177,20 +206,7 @@ async fn placements(
         return Ok(placements);
     };
     let known = workspace.tools().placements()?;
-    let other_roots = {
-        let index = host.index.lock().map_err(|_| WorkspaceError::io())?;
-        index
-            .list_projects()
-            .map_err(|_| WorkspaceError::io())?
-            .into_iter()
-            .filter(|entry| entry.id != project_id && !entry.missing)
-            .map(|entry| index.canonical_project_path(&entry.id))
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|_| WorkspaceError::io())?
-            .into_iter()
-            .flatten()
-            .collect::<HashSet<_>>()
-    };
+    let other_roots = other_project_roots(host, project_id)?;
     for row in registered.into_iter().filter(|row| row.root != origin.top) {
         if known.iter().any(|placement| {
             placement.workspace_id != project_id
@@ -348,6 +364,13 @@ async fn probe(
     store: Option<AntigravityStore>,
 ) -> Result<Vec<Candidate>, WorkspaceError> {
     #[cfg(test)]
+    {
+        host.native_session_choices
+            .fixture_probe_entered
+            .notify_one();
+        drop(host.native_session_choices.fixture_probe_gate.lock().await);
+    }
+    #[cfg(test)]
     if let Some(fixtures) = host
         .native_session_choices
         .fixtures
@@ -415,18 +438,31 @@ async fn probe(
                     {
                         continue;
                     }
+                    let Some(file_identity) = native
+                        .native_path
+                        .as_deref()
+                        .and_then(|path| native_file_identity(path).ok())
+                    else {
+                        continue;
+                    };
                     native.updated_at = native.updated_at.as_ref().and_then(|value| {
                         chrono::DateTime::parse_from_rfc3339(value)
                             .ok()
-                            .map(|time| time.to_rfc3339())
+                            .map(|time| {
+                                time.with_timezone(&chrono::Utc)
+                                    .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+                            })
                     });
                     sessions.push(Candidate {
                         native,
                         profile: page.profile.clone(),
                         cwd: cwd.to_path_buf(),
+                        file_identity: Some(file_identity),
                     });
                 }
-                let Some(next) = page.cursor else { break };
+                let Some(next) = page.cursor.filter(|cursor| !cursor.is_empty()) else {
+                    break;
+                };
                 if !pages.insert(next.clone()) {
                     return Err(WorkspaceError::runtime());
                 }
@@ -442,7 +478,7 @@ async fn probe(
     result
 }
 
-fn has_antigravity_desktop_store(_host: &HostState) -> bool {
+fn has_antigravity_store(store: AntigravityStore, _host: &HostState) -> bool {
     #[cfg(test)]
     if _host
         .native_session_choices
@@ -452,7 +488,7 @@ fn has_antigravity_desktop_store(_host: &HostState) -> bool {
     {
         return true;
     }
-    antigravity_store_root(AntigravityStore::Desktop).is_some_and(|root| root.is_dir())
+    antigravity_store_root(store).is_some_and(|root| root.is_dir())
 }
 
 async fn discover(
@@ -471,7 +507,7 @@ async fn discover(
     let mut failed_stores = Vec::new();
     let mut any_store_available = false;
     for &store in stores {
-        if store == Some(AntigravityStore::Desktop) && !has_antigravity_desktop_store(host) {
+        if store.is_some_and(|store| !has_antigravity_store(store, host)) {
             continue;
         }
         let mut store_error = None;
@@ -541,6 +577,21 @@ async fn discover(
     })
 }
 
+fn ticket(
+    host: &HostState,
+    scope: &NativeSessionScopeV1,
+    id: Uuid,
+) -> Result<Candidate, WorkspaceError> {
+    host.native_session_choices
+        .tickets
+        .lock()
+        .map_err(|_| WorkspaceError::io())?
+        .get(scope)
+        .and_then(|entries| entries.get(&id))
+        .cloned()
+        .ok_or_else(stale)
+}
+
 async fn bind(
     host: &HostState,
     request: BindNativeSessionV1,
@@ -549,22 +600,41 @@ async fn bind(
         project_id: request.project_id,
         provider: request.provider,
     };
-    let _operation = host.live_runtime_operation_gate.lock().await;
-    let project = authorized(host, &scope)?;
-    let candidate = host
-        .native_session_choices
-        .tickets
-        .lock()
-        .map_err(|_| WorkspaceError::io())?
-        .get(&scope)
-        .and_then(|entries| entries.get(&request.candidate))
-        .cloned()
-        .ok_or_else(stale)?;
+    let (project, candidate) = {
+        let _operation = host.live_runtime_operation_gate.lock().await;
+        (
+            authorized(host, &scope)?,
+            ticket(host, &scope, request.candidate)?,
+        )
+    };
     let placement = placements(host, &scope.project_id, &project)
         .await?
         .into_iter()
         .find(|placement| placement.cwd == candidate.cwd)
         .ok_or_else(stale)?;
+    let cwd = ProjectDirectory::resolve(&placement.cwd).map_err(|_| stale())?;
+    let store = if scope.provider == Provider::Antigravity {
+        let path = candidate.native.native_path.as_deref().ok_or_else(stale)?;
+        Some(antigravity_binding(&candidate.native.native_id, path).ok_or_else(stale)?)
+    } else {
+        None
+    };
+    let mut confirmed = probe(
+        host,
+        scope.provider,
+        &placement.cwd,
+        Some(&candidate),
+        store,
+    )
+    .await?
+    .into_iter()
+    .find(|row| {
+        row.profile == candidate.profile
+            && row.file_identity == candidate.file_identity
+            && row.native.identity == candidate.native.identity
+            && row.native.source == candidate.native.source
+    })
+    .ok_or_else(stale)?;
     if let Some(binding) = placement.binding.as_ref() {
         if placement.external {
             crate::placement_api::verify_external_worktree(
@@ -578,33 +648,67 @@ async fn bind(
                 .await?;
         }
     }
-    let store = if scope.provider == Provider::Antigravity {
-        let path = candidate.native.native_path.as_deref().ok_or_else(stale)?;
-        Some(antigravity_binding(&candidate.native.native_id, path).ok_or_else(stale)?)
-    } else {
-        None
-    };
-    let native = probe(
-        host,
-        scope.provider,
-        &placement.cwd,
-        Some(&candidate),
-        store,
-    )
-    .await?
-    .into_iter()
-    .find(|row| {
-        row.profile == candidate.profile
-            && row.native.native_path == candidate.native.native_path
-            && row.native.identity == candidate.native.identity
-            && row.native.source == candidate.native.source
-    })
-    .ok_or_else(stale)?
-    .native;
+    let _operation = host.live_runtime_operation_gate.lock().await;
+    let current = authorized(host, &scope)?;
+    let current_cwd = ProjectDirectory::resolve(&placement.cwd).map_err(|_| stale())?;
+    ticket(host, &scope, request.candidate)?;
+    if current.canonical_path() != project.canonical_path()
+        || current.identity() != project.identity()
+        || current_cwd.canonical_path() != placement.cwd
+        || current_cwd.identity() != cwd.identity()
+        || confirmed.file_identity.is_some_and(|expected| {
+            confirmed
+                .native
+                .native_path
+                .as_deref()
+                .and_then(|path| native_file_identity(path).ok())
+                != Some(expected)
+        })
+    {
+        return Err(stale());
+    }
+    if let Some(binding) = placement.binding.as_ref() {
+        let owners = host.workspace.tools().placements()?;
+        let mut owners = owners.iter().filter(|placement| {
+            placement
+                .active_worktree()
+                .is_some_and(|worktree| worktree.root == binding.root)
+        });
+        if other_project_roots(host, &scope.project_id)?.contains(&placement.cwd)
+            || owners
+                .clone()
+                .any(|owner| owner.workspace_id != scope.project_id)
+            || (!placement.external
+                && !owners.any(|owner| {
+                    !owner.external_worktree && owner.active_worktree() == Some(binding)
+                }))
+        {
+            return Err(stale());
+        }
+    }
+    if let Some(store) = store
+        && confirmed
+            .native
+            .native_path
+            .as_deref()
+            .and_then(|path| antigravity_binding(&confirmed.native.native_id, path))
+            != Some(store)
+    {
+        return Err(stale());
+    }
+    if matches!(scope.provider, Provider::ClaudeCode | Provider::Codex)
+        && let Some(path) = confirmed.native.native_path.as_deref()
+    {
+        let modified = std::fs::metadata(path)
+            .and_then(|metadata| metadata.modified())
+            .ok();
+        confirmed.native.busy |=
+            crate::adopt_api::recently_written(modified, std::time::SystemTime::now());
+    }
     let (session_id, created) = host.workspace.register_existing_native_session(
         &scope.project_id,
         scope.provider.harness(),
-        native,
+        confirmed.native,
         placement.binding,
         placement.external,
     )?;
@@ -656,6 +760,7 @@ mod tests {
             },
             profile: Some("original account".into()),
             cwd,
+            file_identity: native_file_identity(path).ok(),
         }
     }
 
@@ -680,6 +785,15 @@ mod tests {
             let project_id = fixture.project(&repo, TrustState::Trusted);
             let path = fixture.root.join("native-rollout.jsonl");
             std::fs::write(&path, b"original native history marker").expect("native fixture");
+            let source_file = std::fs::File::options()
+                .write(true)
+                .open(&path)
+                .expect("fixture file");
+            let previous_turn = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+            source_file
+                .set_times(std::fs::FileTimes::new().set_modified(previous_turn))
+                .expect("closed native history");
+            drop(source_file);
             let entry = source(&tree, &path);
             *fixture
                 .state
@@ -710,6 +824,35 @@ mod tests {
             let second = second.expect("deduplicates");
             assert_eq!(first.session_id, second.session_id);
             assert_ne!(first.created, second.created);
+            let preserved = fixture.root.join("original-rollout.jsonl");
+            std::fs::rename(&path, &preserved).expect("move original aside");
+            std::fs::write(&path, b"new file at same path").expect("replace old path");
+            assert_eq!(
+                bind(&fixture.state, request())
+                    .await
+                    .err()
+                    .expect("replacement is refused")
+                    .code,
+                "NATIVE_SESSION_STALE"
+            );
+            std::fs::remove_file(&path).expect("remove replacement");
+            std::fs::rename(&preserved, &path).expect("restore original");
+            let updated = std::fs::File::options()
+                .write(true)
+                .open(&path)
+                .expect("fixture file");
+            updated
+                .set_times(std::fs::FileTimes::new().set_modified(std::time::SystemTime::now()))
+                .expect("source writes recently");
+            drop(updated);
+            assert_eq!(
+                bind(&fixture.state, request())
+                    .await
+                    .err()
+                    .expect("busy rebind is refused")
+                    .code,
+                "NATIVE_SESSION_BUSY"
+            );
 
             let reopened = HostState::open(&fixture.root.join("data"), false)
                 .expect("reads persistent binding");
@@ -745,6 +888,54 @@ mod tests {
                 b"original native history marker"
             );
             reopened.workspace.shutdown_all().await;
+        });
+    }
+
+    #[test]
+    fn binding_does_not_hold_the_workspace_gate_during_the_probe() {
+        block_on(async {
+            let fixture = Fixture::new("native-binding-gate", false);
+            let repo = fixture.root.join("project");
+            let project_id = fixture.project(&repo, TrustState::Trusted);
+            let state = &fixture.state;
+            let choices = &state.native_session_choices;
+            *choices.fixtures.lock().expect("source records") =
+                Some(vec![source(&repo, &fixture.root.join("fixture"))]);
+            let scope = NativeSessionScopeV1 {
+                project_id: project_id.clone(),
+                provider: Provider::Codex,
+            };
+            let selected = discover(state, scope)
+                .await
+                .expect("finds candidate")
+                .sessions[0]
+                .candidate;
+            choices.fixture_probe_entered.notified().await;
+            let blocked = choices.fixture_probe_gate.lock().await;
+            let (binding, ()) = tokio::join!(
+                bind(
+                    state,
+                    BindNativeSessionV1 {
+                        project_id: project_id.clone(),
+                        provider: Provider::Codex,
+                        candidate: selected
+                    }
+                ),
+                async {
+                    choices.fixture_probe_entered.notified().await;
+                    let operation = state
+                        .live_runtime_operation_gate
+                        .try_lock()
+                        .expect("native probe does not block workspace operations");
+                    fixture.set_trust(&project_id, TrustState::Restricted);
+                    drop(operation);
+                    drop(blocked);
+                }
+            );
+            assert!(
+                binding.is_err(),
+                "the final authorization must see the new trust decision"
+            );
         });
     }
 
@@ -882,12 +1073,28 @@ mod tests {
                 .native_session_choices
                 .fixtures
                 .lock()
-                .expect("fixtures") = Some(vec![entry]);
+                .expect("fixtures") = Some(vec![entry.clone()]);
             assert_eq!(
                 bind(&fixture.state, request())
                     .await
                     .err()
                     .expect("profile changed")
+                    .code,
+                "NATIVE_SESSION_STALE"
+            );
+            entry.profile = Some("original account".into());
+            entry.native.identity = Some("replaced file".into());
+            *fixture
+                .state
+                .native_session_choices
+                .fixtures
+                .lock()
+                .expect("fixtures") = Some(vec![entry]);
+            assert_eq!(
+                bind(&fixture.state, request())
+                    .await
+                    .err()
+                    .expect("replacement refused")
                     .code,
                 "NATIVE_SESSION_STALE"
             );

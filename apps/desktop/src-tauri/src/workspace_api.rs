@@ -1826,6 +1826,25 @@ impl WorkspaceHost {
             .map_err(WorkspaceError::acp_refused)
     }
 
+    /// An adopted Antigravity session resumes against the selected original
+    /// store for both an ordinary chat and a contained history replay.
+    async fn acp_launch_for_session(
+        &self,
+        agent: AcpAgentId,
+        record: &PersistedSession,
+    ) -> Result<AcpLaunch, WorkspaceError> {
+        if agent.as_str() != "antigravity" || !self.adopted(&record.id) {
+            return self.acp_launch(agent).await;
+        }
+        let (Some(id), Some(path)) = (record.native_id.as_deref(), record.native_path.as_deref())
+        else {
+            return Err(WorkspaceError::not_found());
+        };
+        let store = crate::session_open_api::antigravity_binding(id, Path::new(path))
+            .ok_or_else(WorkspaceError::not_found)?;
+        crate::session_open_api::antigravity_launch(self, agent, store).await
+    }
+
     /// ACP agents registered in Settings → Harnesses.
     pub(crate) fn acp_agents(&self) -> &AcpAgents {
         &self.inner.acp
@@ -2470,18 +2489,7 @@ impl WorkspaceHost {
                             .require_nano_source(agent)
                             .map_err(WorkspaceError::acp_refused)?;
                     }
-                    if agent.as_str() == "antigravity" && self.adopted(&record.id) {
-                        let (Some(id), Some(path)) =
-                            (config.native_id.as_deref(), config.native_path.as_deref())
-                        else {
-                            return Err(WorkspaceError::not_found());
-                        };
-                        let store = crate::session_open_api::antigravity_binding(id, path)
-                            .ok_or_else(WorkspaceError::not_found)?;
-                        Some(crate::session_open_api::antigravity_launch(self, agent, store).await?)
-                    } else {
-                        Some(self.acp_launch(agent).await?)
-                    }
+                    Some(self.acp_launch_for_session(agent, &record).await?)
                 }
                 None => None,
             };
@@ -3381,6 +3389,7 @@ impl WorkspaceHost {
                     .acp_history_text(agent, record, directory, reference)
                     .await;
             }
+            let directory = self.history_directory(&record.id, directory)?;
             return historical_reference_text(record, directory, reference.clone()).await;
         }
         let snapshot = self.snapshot(&reference.session_id).await?;
@@ -3415,7 +3424,20 @@ impl WorkspaceHost {
                 .require_nano_source(agent)
                 .map_err(WorkspaceError::acp_refused)?;
         }
-        let launch = self.acp_launch(agent).await?;
+        self.verify_worktree_before_open(&record.id, &|workspace_id| {
+            if workspace_id != record.workspace_id {
+                return Err(WorkspaceError::not_found());
+            }
+            let current = ProjectDirectory::resolve(directory.canonical_path())
+                .map_err(|_| WorkspaceError::conflict())?;
+            if current.identity() != directory.identity() {
+                return Err(WorkspaceError::conflict());
+            }
+            Ok(current)
+        })
+        .await?;
+        let cwd = self.launch_cwd(&record.id, &directory)?;
+        let launch = self.acp_launch_for_session(agent, &record).await?;
         let session_directory = self
             .inner
             .native_root
@@ -3423,10 +3445,10 @@ impl WorkspaceHost {
         fs::create_dir_all(&session_directory).map_err(|_| WorkspaceError::io())?;
         let config = NativeRuntimeConfig {
             harness: record.harness,
-            cwd: directory.canonical_path().to_path_buf(),
+            cwd,
             session_dir: session_directory.clone(),
             native_id: Some(native_id),
-            native_path: None,
+            native_path: record.native_path.as_deref().map(PathBuf::from),
             fork: None,
             title: None,
             model,
@@ -3458,7 +3480,13 @@ impl WorkspaceHost {
                 retire_unpublished_runtime(&runtime, events).await;
                 snapshot
                     .map_err(|_| WorkspaceError::runtime())
-                    .and_then(|snapshot| Self::referenced_text(&snapshot.blocks, reference))
+                    .and_then(|snapshot| {
+                        if record.native_id.as_deref() == Some(snapshot.native_id.as_str()) {
+                            Self::referenced_text(&snapshot.blocks, reference)
+                        } else {
+                            Err(WorkspaceError::not_found())
+                        }
+                    })
             }
             Err(error) => Err(runtime_failure(&error)),
         };

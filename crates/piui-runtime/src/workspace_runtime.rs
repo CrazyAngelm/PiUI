@@ -1516,6 +1516,8 @@ pub enum BridgeFailureCode {
     /// The native login is not the user's Claude subscription (Claude Code
     /// only): signed out, an API key, a cloud provider or a bearer token.
     SubscriptionRequired,
+    /// The Codex app server requires a sign-in to list this account's sessions.
+    CodexSignInRequired,
     /// The harness or its current model does not accept an input kind of the
     /// prompt (images). Nothing was sent.
     UnsupportedInput,
@@ -3136,6 +3138,7 @@ fn map_bridge_failure(code: &str) -> BridgeFailureCode {
         | "unsupported-version"
         | "unsupported-protocol" => BridgeFailureCode::Incompatible,
         "claude-subscription-required" => BridgeFailureCode::SubscriptionRequired,
+        "codex-sign-in-required" => BridgeFailureCode::CodexSignInRequired,
         "unsupported-input" => BridgeFailureCode::UnsupportedInput,
         "branch-unsupported" => BridgeFailureCode::BranchUnsupported,
         "branch-point-not-found" => BridgeFailureCode::BranchPointNotFound,

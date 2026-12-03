@@ -2040,10 +2040,10 @@ export async function createClaudeAdapter(config, emit, coordinatorRequest, boar
           else chunks.push(chunk);
         });
         child.once("error", () => rejectStatus(protocolMismatch()));
-        child.once("close", (code) => {
+        child.once("close", () => {
           if (length > FRAME_LIMIT) { rejectStatus(protocolMismatch()); return; }
           try { resolveStatus(JSON.parse(Buffer.concat(chunks).toString("utf8"))); }
-          catch { rejectStatus(code === 1 ? subscriptionRequired() : protocolMismatch()); }
+          catch { rejectStatus(protocolMismatch()); }
         });
       });
       if (account?.loggedIn !== true || account.authMethod !== "claude.ai" || !subscriptionVerified(account)) {
@@ -2068,41 +2068,61 @@ export async function createClaudeAdapter(config, emit, coordinatorRequest, boar
         try {
           const opened = await handle.stat();
           if (info.dev !== opened.dev || info.ino !== opened.ino || info.birthtimeMs !== opened.birthtimeMs) return undefined;
-          const stream = handle.createReadStream({ autoClose: false, end: HISTORY_LINE_LIMIT - 1 });
+          if (!opened.size) return undefined;
+          const stream = handle.createReadStream({ autoClose: false, end: opened.size - 1 });
           let parts = [];
           let length = 0;
+          let oversized = false;
+          let cwd;
           let title;
+          let firstMessage;
+          const inspect = async (line) => {
+            const text = line.toString("utf8");
+            // After ownership is known, only title events affect discovery.
+            if (cwd && !text.includes('"custom-title"')) return;
+            let row;
+            try { row = JSON.parse(text); } catch { return; }
+            if (row?.sessionId !== id || row.isSidechain === true) return;
+            if (row.type === "custom-title" && typeof row.customTitle === "string") title = row.customTitle;
+            if (cwd || !["user", "assistant"].includes(row.type) || typeof row.cwd !== "string" || !isAbsolute(row.cwd)) return;
+            const target = await realpath(row.cwd).catch(() => undefined);
+            if (!target || !samePath(target, originalCwd)) return;
+            cwd = row.cwd;
+            firstMessage = typeof row.message?.content === "string" ? row.message.content
+              : Array.isArray(row.message?.content) ? row.message.content.find(part => part?.type === "text")?.text : undefined;
+          };
+          const append = (segment) => {
+            if (oversized) return;
+            length += segment.length;
+            if (length > HISTORY_LINE_LIMIT) {
+              parts = [];
+              oversized = true;
+            } else if (segment.length) parts.push(segment);
+          };
           for await (const chunk of stream) {
             let start = 0;
             let end;
             while ((end = chunk.indexOf(0x0a, start)) >= 0) {
-              const segment = chunk.subarray(start, end);
-              const line = parts.length === 0 ? segment : Buffer.concat([...parts, segment], length + segment.length);
+              append(chunk.subarray(start, end));
+              if (!oversized && length) await inspect(parts.length === 1 ? parts[0] : Buffer.concat(parts, length));
               parts = [];
               length = 0;
-              let row;
-              try { row = JSON.parse(line.toString("utf8")); } catch { /* partial metadata */ }
+              oversized = false;
               start = end + 1;
-              if (row?.sessionId !== id || row.isSidechain === true) continue;
-              if (row.type === "custom-title" && typeof row.customTitle === "string") title = row.customTitle;
-              if (!["user", "assistant"].includes(row.type) || typeof row.cwd !== "string" || !isAbsolute(row.cwd)
-                || !samePath(await realpath(row.cwd), originalCwd)) continue;
-              const text = typeof row.message?.content === "string" ? row.message.content
-                : Array.isArray(row.message?.content) ? row.message.content.find(part => part?.type === "text")?.text : undefined;
-              return {
-                nativeId: id, cwd: row.cwd, nativePath: path, source: "sharedLocal",
-                title: (title ?? (typeof text === "string" ? text : "")).slice(0, 200),
-                updatedAt: info.mtime.toJSON(), identity: `${info.dev}:${info.ino}:${info.birthtimeMs}`,
-                // Same conservative quiet-period policy used by Pi adoption.
-                busy: Date.now() - info.mtimeMs < 10000,
-              };
             }
-            if (start < chunk.length) {
-              const remainder = chunk.subarray(start);
-              parts.push(remainder);
-              length += remainder.length;
-            }
+            append(chunk.subarray(start));
           }
+          // A complete JSON object at EOF is valid even without a final LF.
+          if (!oversized && length) await inspect(parts.length === 1 ? parts[0] : Buffer.concat(parts, length));
+          if (!cwd) return undefined;
+          const current = await lstat(path);
+          if (!current.isFile() || current.dev !== opened.dev || current.ino !== opened.ino
+            || current.birthtimeMs !== opened.birthtimeMs) return undefined;
+          return {
+            nativeId: id, cwd, nativePath: path, source: "sharedLocal",
+            title: (title ?? (typeof firstMessage === "string" ? firstMessage : "")).slice(0, 200),
+            updatedAt: current.mtime.toJSON(), identity: `${current.dev}:${current.ino}:${current.birthtimeMs}`,
+          };
         } finally { await handle.close(); }
       } catch { /* this source can disappear while the inventory is open */ }
       return undefined;

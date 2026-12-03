@@ -21,8 +21,8 @@ omit conversations that have yet to record a message.
 
 The original app can hold a conversation open at the same time as Nano Desktop.
 Nano Desktop deduplicates its own binding and respects native busy errors.
-Antigravity's ACP listing supplies no active-writer status. Claude Code uses the
-existing Pi session-adoption quiet period for recent transcript writes.
+Antigravity's ACP listing supplies no active-writer status. Claude Code and
+Codex use the existing Pi session-adoption quiet period for recent writes.
 
 ## Host protocol
 

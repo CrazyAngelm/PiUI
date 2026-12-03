@@ -8,6 +8,29 @@ export async function createCodexAdapter(config, emit, coordinatorRequest, openC
   const { spawn } = await import("node:child_process");
   const path = await import("node:path");
   const { realpath, stat } = await import("node:fs/promises");
+  const normalizeCwd = (value) => {
+    const normalized = path.resolve(value);
+    // Native metadata and Windows canonicalization can spell the same path
+    // with or without a verbatim drive or UNC prefix.
+    return process.platform === "win32" ? path.toNamespacedPath(normalized).toLowerCase() : normalized;
+  };
+  const sameCwd = async (left, right) => {
+    if (typeof left !== "string" || !path.isAbsolute(left) || !path.isAbsolute(right)) return false;
+    if (normalizeCwd(left) === normalizeCwd(right)) return true;
+    try {
+      const [a, b] = await Promise.all([realpath(left), realpath(right)]);
+      return normalizeCwd(a) === normalizeCwd(b);
+    } catch { return false; }
+  };
+  const sameRollout = async (left, right) => {
+    if (typeof left !== "string" || !path.isAbsolute(left) || !path.isAbsolute(right)) return false;
+    try {
+      const [a, b] = await Promise.all([realpath(left), realpath(right)]);
+      const [fileA, fileB] = await Promise.all([stat(a, { bigint: true }), stat(b, { bigint: true })]);
+      return fileA.isFile() && fileB.isFile() && (normalizeCwd(a) === normalizeCwd(b)
+        || (fileA.ino !== 0n && fileA.dev === fileB.dev && fileA.ino === fileB.ino));
+    } catch { return false; }
+  };
 
   const fail = (code, message) => {
     const error = new Error(message);
@@ -2038,7 +2061,7 @@ export async function createCodexAdapter(config, emit, coordinatorRequest, openC
     clientInfo: { name: "piui", title: "PiUI", version: "0.3.18" },
     capabilities: { experimentalApi: true, requestAttestation: false },
   });
-  if (!isRecord(initialize) || typeof initialize.codexHome !== "string") {
+  if (!isRecord(initialize) || typeof initialize.codexHome !== "string" || !path.isAbsolute(initialize.codexHome)) {
     throw cleanupStartupFailure(protocolMismatch());
   }
   const versionCheck = checkCodexVersion(typeof initialize.userAgent === "string" ? userAgentVersion(initialize.userAgent) : undefined);
@@ -2465,10 +2488,11 @@ export async function createCodexAdapter(config, emit, coordinatorRequest, openC
   if (config.catalogOnly) {
     // Inventory endpoints belong to the app server and need no thread.
     const { resources, models, catalogModels, dispose } = adapter;
-    const describe = async (thread) => {
+    const describe = async (thread, cwd) => {
       if (!thread || typeof thread.id !== "string" || typeof thread.cwd !== "string"
         || typeof thread.path !== "string" || thread.ephemeral !== false || thread.parentThreadId
-        || thread.attachedToThreadId || thread.threadSource === "subagent") return undefined;
+        || thread.attachedToThreadId || thread.threadSource === "subagent" || thread.archived === true
+        || !await sameCwd(thread.cwd, cwd)) return undefined;
       const desktop = ["Codex Desktop", "codex_desktop"].includes(thread.originator);
       const source = desktop && ["cli", "vscode", "appServer", "unknown"].includes(thread.source) ? "desktop"
         : ["cli", "exec"].includes(thread.source) ? "cli" : undefined;
@@ -2493,26 +2517,45 @@ export async function createCodexAdapter(config, emit, coordinatorRequest, openC
     async function nativeSessions({ cwd, cursor, nativeId }) {
       if (!profile) {
         const account = await callNative("account/read", { refreshToken: false });
+        if (!isRecord(account) || typeof account.requiresOpenaiAuth !== "boolean") throw protocolMismatch();
+        if (account.requiresOpenaiAuth && !account.account) {
+          throw fail("codex-sign-in-required", "Sign in to Codex and try again.");
+        }
         const { createHash } = await import("node:crypto");
         profile = createHash("sha256").update(JSON.stringify([
           initialize.codexHome, account?.account?.type, account?.userId, account?.account?.email,
           account?.account?.workspaceName, account?.workspaceRouting,
         ])).digest("hex");
       }
+      const listPage = async (cursor) => {
+        const page = await callNative("thread/list", {
+          cwd: process.platform === "win32" ? [...new Set([cwd, path.toNamespacedPath(cwd)])] : cwd,
+          cursor, modelProviders: [], currentAccountOnly: true, archived: false,
+          sourceKinds: ["cli", "exec", "vscode", "appServer", "unknown"], sortKey: "updated_at",
+        });
+        if (!Array.isArray(page?.data)) throw protocolMismatch();
+        return { data: page.data, cursor: typeof page.nextCursor === "string" && page.nextCursor ? page.nextCursor : undefined };
+      };
       if (nativeId) {
+        const seen = new Set();
+        let visible;
+        do {
+          const page = await listPage(cursor);
+          visible = page.data.find(thread => thread?.id === nativeId);
+          cursor = page.cursor;
+          if (cursor && seen.has(cursor)) throw protocolMismatch();
+          seen.add(cursor);
+        } while (!visible && cursor);
+        if (!visible) return { sessions: [], profile };
         let response;
         try { response = await callNative("thread/read", { threadId: nativeId, includeTurns: false }); }
         catch (error) { if (error.nativeRejected) return { sessions: [], profile }; throw error; }
-        const row = await describe(response?.thread);
+        const row = response?.thread?.id === nativeId ? await describe(response.thread, cwd) : undefined;
         return { sessions: row ? [row] : [], profile };
       }
-      const page = await callNative("thread/list", {
-        cwd, cursor, modelProviders: [], currentAccountOnly: true,
-        sourceKinds: ["cli", "exec", "vscode", "appServer", "unknown"], sortKey: "updated_at",
-      });
-      if (!Array.isArray(page?.data)) throw protocolMismatch();
-      const sessions = (await Promise.all(page.data.map(describe))).filter(Boolean);
-      return { sessions, cursor: page.nextCursor ?? undefined, profile };
+      const page = await listPage(cursor);
+      const sessions = (await Promise.all(page.data.map(thread => describe(thread, cwd)))).filter(Boolean);
+      return { sessions, cursor: page.cursor, profile };
     }
     return { resources, models, catalogModels, nativeSessions, dispose };
   }
@@ -2732,15 +2775,12 @@ export async function createCodexAdapter(config, emit, coordinatorRequest, openC
     throw cleanupStartupFailure(fail("invalid-session", "Codex returned a different conversation."));
   }
   const effectiveCwd = opened.cwd;
-  const normalizeCwd = (value) => {
-    const normalized = path.resolve(value);
-    // Rust canonicalization returns extended-length Windows paths, while the
-    // native app server may return a drive/UNC path for the same directory.
-    return process.platform === "win32" ? path.toNamespacedPath(normalized).toLowerCase() : normalized;
-  };
-  if (!effectiveCwd || normalizeCwd(effectiveCwd) !== normalizeCwd(config.cwd)
-      || (config.nativeId && typeof thread.cwd === "string" && normalizeCwd(thread.cwd) !== normalizeCwd(config.cwd))) {
+  if (!await sameCwd(effectiveCwd, config.cwd)
+      || (config.nativeId && typeof thread.cwd === "string" && !await sameCwd(thread.cwd, config.cwd))) {
     throw cleanupStartupFailure(fail("native-cwd-mismatch", "Codex opened the thread in a different workspace."));
+  }
+  if (config.nativeId && config.nativePath && !await sameRollout(thread.path, config.nativePath)) {
+    throw cleanupStartupFailure(fail("invalid-session", "Codex opened a different saved conversation file."));
   }
   const effectivePermissionMatches = config.permissionMode === "native"
     || (config.permissionMode === "read-only"

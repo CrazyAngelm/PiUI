@@ -842,7 +842,7 @@ export async function createAcpAdapter(config, emit, coordinatorRequest, boardRe
               title: typeof row.title === 'string' ? row.title.slice(0, 200) : undefined,
               updatedAt: typeof row.updatedAt === 'string' ? row.updatedAt : undefined,
             })),
-            cursor: page.nextCursor ?? undefined,
+            cursor: typeof page.nextCursor === 'string' && page.nextCursor ? page.nextCursor : undefined,
           };
         },
         async dispose() { disposed = true; child.stdin.end(); child.kill(); },

@@ -3,6 +3,7 @@
 //! The lease is deliberately opaque: it neither returns the input path nor a
 //! raw/native handle. It is a non-launching integrity primitive only.
 
+use crate::file_links::windows_file_identity;
 use sha2::{Digest, Sha256};
 use std::fs::File;
 use std::mem::MaybeUninit;
@@ -14,8 +15,7 @@ use windows_sys::Win32::Foundation::{GENERIC_READ, HANDLE, INVALID_HANDLE_VALUE}
 use windows_sys::Win32::Storage::FileSystem::{
     BY_HANDLE_FILE_INFORMATION, CreateFileW, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL,
     FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
-    FILE_ID_INFO, FILE_SHARE_READ, FileIdInfo, GetFileInformationByHandle,
-    GetFileInformationByHandleEx, OPEN_EXISTING,
+    FILE_SHARE_READ, GetFileInformationByHandle, OPEN_EXISTING,
 };
 
 /// Path-free failure categories for [`WindowsStableFileLease`].
@@ -215,30 +215,12 @@ fn inspect_file(file: &File) -> Result<(WindowsFileIdentity, u64), WindowsStable
     }
     let size = (u64::from(information.nFileSizeHigh) << 32) | u64::from(information.nFileSizeLow);
 
-    let mut identity = MaybeUninit::<FILE_ID_INFO>::zeroed();
-    let ok = unsafe {
-        // `file` owns a valid handle and `identity` has exactly the writable
-        // storage required by FileIdInfo. Failure is rejected because the
-        // legacy information above truncates both identity components.
-        GetFileInformationByHandleEx(
-            file.as_raw_handle() as HANDLE,
-            FileIdInfo,
-            identity.as_mut_ptr().cast(),
-            u32::try_from(std::mem::size_of::<FILE_ID_INFO>())
-                .map_err(|_| WindowsStableFileLeaseError::ReadFailed)?,
-        )
-    };
-    if ok == 0 {
-        return Err(WindowsStableFileLeaseError::ReadFailed);
-    }
-    let identity = unsafe {
-        // The API returned success, so the FILE_ID_INFO output is initialized.
-        identity.assume_init()
-    };
+    let (volume_serial, file_id) =
+        windows_file_identity(file).map_err(|_| WindowsStableFileLeaseError::ReadFailed)?;
     Ok((
         WindowsFileIdentity {
-            volume_serial: identity.VolumeSerialNumber,
-            file_id: identity.FileId.Identifier,
+            volume_serial,
+            file_id,
         },
         size,
     ))

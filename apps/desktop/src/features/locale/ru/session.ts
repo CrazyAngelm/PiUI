@@ -11,6 +11,8 @@ export const sessionRu: Readonly<Record<string, string>> = {
   'in worktree {0}': 'в worktree {0}',
   'Open existing session…': 'Открыть существующую сессию…',
   'Open existing session': 'Открыть существующую сессию',
+  'Could not open the session': 'Не удалось открыть сессию',
+  'Sign in to Codex and try again.': 'Войдите в Codex и попробуйте снова.',
   'Continue a saved session from this project or one of its Git worktrees. Close the session in its original app before opening it here.': 'Продолжите сохранённую сессию этого проекта или одного из его Git worktree. Перед открытием здесь закройте сессию в исходном приложении.',
   'Choose a harness': 'Выберите агента',
   'Includes local terminal and Desktop Code sessions available to your Claude Code installation.': 'Доступны локальные сессии терминала и Desktop Code, которые видит установленный Claude Code.',

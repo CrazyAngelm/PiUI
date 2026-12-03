@@ -46,19 +46,32 @@ test("native discovery reads shared local Claude Code metadata with no chat star
   mkdirSync(scoped, { recursive: true });
   const valid = randomUUID();
   const foreign = randomUUID();
+  const undelimited = randomUUID();
+  const incomplete = randomUUID();
   const marker = "Old Claude Code local message";
-  const transcript = `${JSON.stringify({ type: "user", sessionId: valid, cwd, uuid: randomUUID(), parentUuid: null, message: { role: "user", content: marker } })}\n`;
+  const latestTitle = "The latest native title";
+  const transcript = [
+    JSON.stringify({ type: "user", sessionId: valid, cwd, uuid: randomUUID(), parentUuid: null, message: { role: "user", content: marker } }),
+    JSON.stringify({ type: "custom-title", sessionId: valid, customTitle: "Previous title" }),
+    JSON.stringify({ type: "custom-title", sessionId: valid, customTitle: latestTitle }),
+  ].join("\n");
   const nativePath = join(scoped, `${valid}.jsonl`);
   writeFileSync(nativePath, transcript);
+  writeFileSync(join(scoped, `${undelimited}.jsonl`),
+    JSON.stringify({ type: "user", sessionId: undelimited, cwd, message: { content: "Complete JSON at EOF" } }));
+  writeFileSync(join(scoped, `${incomplete}.jsonl`), `{"type":"user","sessionId":"${incomplete}"`);
   writeFileSync(join(scoped, `${foreign}.jsonl`),
     `${JSON.stringify({ type: "user", sessionId: foreign, cwd: foreignCwd, message: { content: "OTHER PROJECT" } })}\n`);
   const { config, records } = setup({ cwd, catalogOnly: true, nativeSessionDiscovery: true });
   const discovery = await createClaudeAdapter(config, () => {});
   try {
     const listed = await discovery.nativeSessions({});
-    assert.deepEqual(listed.sessions.map(row => [row.nativeId, row.source, row.title]),
-      [[valid, "sharedLocal", marker]]);
-    assert.equal((await discovery.nativeSessions({ nativeId: valid })).sessions[0]?.identity, listed.sessions[0].identity);
+    const rows = new Map(listed.sessions.map(row => [row.nativeId, row]));
+    assert.equal(rows.size, 2);
+    assert.equal(rows.get(valid)?.source, "sharedLocal");
+    assert.equal(rows.get(valid)?.title, latestTitle);
+    assert.equal(rows.get(undelimited)?.title, "Complete JSON at EOF");
+    assert.equal((await discovery.nativeSessions({ nativeId: valid })).sessions[0]?.identity, rows.get(valid)?.identity);
     assert.deepEqual((await discovery.nativeSessions({ nativeId: foreign })).sessions, []);
     assert.deepEqual(records().map(row => row.kind), ["auth-status"]);
   } finally { await discovery.dispose(); }

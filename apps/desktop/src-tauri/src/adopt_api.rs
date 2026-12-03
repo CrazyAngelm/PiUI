@@ -43,7 +43,7 @@ pub struct WorkspaceAdoptResultV1 {
     pub created: bool,
 }
 
-fn recently_written(modified: Option<SystemTime>, now: SystemTime) -> bool {
+pub(crate) fn recently_written(modified: Option<SystemTime>, now: SystemTime) -> bool {
     modified.is_some_and(|modified| {
         now.duration_since(modified)
             .map_or(true, |elapsed| elapsed < QUIET_PERIOD)
