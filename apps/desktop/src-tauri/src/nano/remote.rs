@@ -128,7 +128,10 @@ impl RemoteHost {
         self.status.borrow().clone()
     }
 
-    pub(super) async fn call(&self, command: Command) -> Result<NanoRemoteStatusV1, RemoteCommandError> {
+    pub(super) async fn call(
+        &self,
+        command: Command,
+    ) -> Result<NanoRemoteStatusV1, RemoteCommandError> {
         let (reply, answer) = oneshot::channel();
         self.inputs
             .send(Input::Command(command, reply))
