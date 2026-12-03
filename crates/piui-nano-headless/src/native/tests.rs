@@ -121,7 +121,7 @@ fn the_permission_ceiling_is_read_only_unless_the_owner_chooses_another() {
         r#"{"name":"@nanoagents/nano-harness"}"#,
     )
     .unwrap();
-    let serve = |extra: &[&str]| -> Result<Permission, Error> {
+    let settings = |extra: &[&str]| -> Result<Box<crate::Settings>, Error> {
         let mut args: Vec<OsString> = [
             "serve",
             "--email",
@@ -142,10 +142,11 @@ fn the_permission_ceiling_is_read_only_unless_the_owner_chooses_another() {
             package.as_os_str().into(),
         ]);
         match crate::command(args, false)? {
-            crate::Command::Serve(settings) => Ok(settings.permission),
+            crate::Command::Serve(settings) => Ok(settings),
             _ => panic!("serve command"),
         }
     };
+    let serve = |extra: &[&str]| settings(extra).map(|settings| settings.permission);
     // Nothing chosen means read-only; a stronger ceiling must be named.
     assert_eq!(serve(&[]).unwrap(), Permission::ReadOnly);
     assert_eq!(
@@ -171,6 +172,31 @@ fn the_permission_ceiling_is_read_only_unless_the_owner_chooses_another() {
         serve(&["--permission", "read-only", "--permission", "read-only"]),
         Err(Error::Usage)
     ));
+    let codex = Some(NativeHistoryFormat::CodexRolloutV1);
+    assert_eq!(
+        settings(&["--permission", "full-access"])
+            .unwrap()
+            .ceiling(codex),
+        Permission::ReadOnly
+    );
+    let opted_in = settings(&["--accept-codex-workspace-write"]).unwrap();
+    assert_eq!(opted_in.ceiling(codex), Permission::WorkspaceWrite);
+    assert_eq!(opted_in.ceiling(None), Permission::ReadOnly);
+    for (signed, expected) in [
+        (Permission::ReadOnly, Permission::ReadOnly),
+        (Permission::WorkspaceWrite, Permission::WorkspaceWrite),
+        (Permission::Native, Permission::ReadOnly),
+        (Permission::FullAccess, Permission::ReadOnly),
+    ] {
+        let decision = crate::permission::decide_checkpoint(
+            codex,
+            signed,
+            opted_in.ceiling(codex),
+            crate::permission::approval_chain(),
+        )
+        .unwrap();
+        assert_eq!(decision.mode, expected);
+    }
 }
 
 #[tokio::test]
