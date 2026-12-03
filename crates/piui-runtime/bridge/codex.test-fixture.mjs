@@ -276,8 +276,8 @@ input.on("line", (line) => {
   } else if (discoveryHome && message.method === "account/read") {
     send({ id: message.id, result: { requiresOpenaiAuth: true, account: process.argv.includes("--discovery-signed-out") ? null : { type: "chatgpt", email: "fixture@example.test" } } });
   } else if (discoveryHome && message.method === "thread/list") {
-    if (message.params.currentAccountOnly !== true || message.params.archived !== false) {
-      send({ id: message.id, error: { code: -32602, message: "Expected current account and unarchived filter" } });
+    if (message.params.cwd !== undefined || message.params.currentAccountOnly !== true || message.params.archived !== false) {
+      send({ id: message.id, error: { code: -32602, message: "Expected unarchived current-account threads without an exact cwd filter" } });
     } else {
       const data = process.argv.includes("--discovery-hidden") ? [] : [discoveredThread];
       send({ id: message.id, result: { data, nextCursor: "" } });

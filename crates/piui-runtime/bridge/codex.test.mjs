@@ -25,23 +25,28 @@ const config = {
 test("native discovery and revalidation use the current account's unarchived list", async () => {
   const home = await mkdtemp(join(tmpdir(), "piui-codex-find-"));
   const sessions = join(home, "sessions");
+  const working = join(home, "project");
+  const alias = join(home, "project-alias");
+  const cwd = process.platform === "win32" ? toNamespacedPath(working) : working;
   const rollout = join(sessions, "original.jsonl");
-  const launch = [fixture, `--discovery-home=${home}`, `--rollout=${rollout}`];
   const nativeId = "known-saved-thread";
   try {
     await mkdir(sessions);
+    await mkdir(working);
+    await symlink(working, alias, process.platform === "win32" ? "junction" : "dir");
+    const launch = [fixture, "--discovery-home=" + home, "--rollout=" + rollout, "--saved-cwd=" + alias];
     await writeFile(rollout, "native metadata");
     for (const flag of [undefined, "--discovery-hidden", "--discovery-signed-out"]) {
       const runtimeArgs = flag ? [...launch, flag] : launch;
-      const adapter = await createCodexAdapter({ ...config, runtimeArgs, catalogOnly: true }, () => {});
+      const adapter = await createCodexAdapter({ ...config, cwd: working, runtimeArgs, catalogOnly: true }, () => {});
       try {
         if (flag === "--discovery-signed-out") {
-          await assert.rejects(adapter.nativeSessions({ cwd: config.cwd }), { bridgeCode: "codex-sign-in-required" });
+          await assert.rejects(adapter.nativeSessions({ cwd }), { bridgeCode: "codex-sign-in-required" });
           continue;
         }
-        const listed = await adapter.nativeSessions({ cwd: config.cwd });
+        const listed = await adapter.nativeSessions({ cwd });
         assert.equal(listed.cursor, undefined);
-        const checked = await adapter.nativeSessions({ cwd: config.cwd, nativeId });
+        const checked = await adapter.nativeSessions({ cwd, nativeId });
         assert.deepEqual(checked.sessions, listed.sessions, "a thread/read hit cannot bypass the scoped list");
         assert.equal(listed.sessions[0]?.source, flag ? undefined : "desktop");
       } finally { await adapter.dispose(); }

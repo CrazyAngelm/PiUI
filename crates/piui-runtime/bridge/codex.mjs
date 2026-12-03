@@ -2548,8 +2548,9 @@ export async function createCodexAdapter(config, emit, coordinatorRequest, openC
         ])).digest("hex");
       }
       const listPage = async (cursor) => {
+        // Codex stores the original cwd spelling. Match canonical paths locally
+        // so an exact server-side filter cannot hide an equivalent worktree.
         const page = await callNative("thread/list", {
-          cwd: process.platform === "win32" ? [...new Set([cwd, path.toNamespacedPath(cwd)])] : cwd,
           cursor, modelProviders: [], currentAccountOnly: true, archived: false,
           sourceKinds: ["cli", "exec", "vscode", "appServer", "unknown"], sortKey: "updated_at",
         });
@@ -2800,7 +2801,7 @@ export async function createCodexAdapter(config, emit, coordinatorRequest, openC
       || (config.nativeId && typeof thread.cwd === "string" && !await sameCwd(thread.cwd, config.cwd))) {
     throw cleanupStartupFailure(fail("native-cwd-mismatch", "Codex opened the thread in a different workspace."));
   }
-  if (config.nativeId && config.nativePath && !await sameRollout(thread.path, config.nativePath)) {
+  if (!fork && config.nativeId && config.nativePath && !await sameRollout(thread.path, config.nativePath)) {
     throw cleanupStartupFailure(fail("invalid-session", "Codex opened a different saved conversation file."));
   }
   const effectivePermissionMatches = config.permissionMode === "native"
