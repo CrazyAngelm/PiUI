@@ -244,6 +244,7 @@ pub struct HostState {
     /// initialization runs under a per-session start reservation instead,
     /// which revocation withdraws without needing this gate to be released.
     pub live_runtime_operation_gate: AsyncMutex<()>,
+    pub(crate) native_session_choices: crate::session_open_api::NativeSessionChoices,
     /// One bounded discovery gate per opaque project id. Different projects
     /// can reconcile independently; repeated requests for the same project
     /// cannot let an older generation sweep a newer observation.
@@ -308,6 +309,7 @@ impl HostState {
             shutdown_complete: AtomicBool::new(false),
             index: Arc::new(Mutex::new(index)),
             live_runtime_operation_gate: AsyncMutex::new(()),
+            native_session_choices: Default::default(),
             refresh_gates: Arc::new(Mutex::new(HashMap::new())),
             catalog_refreshes: Mutex::new(CatalogRefreshStore::default()),
             catalog_watcher: Arc::new(Mutex::new(None)),

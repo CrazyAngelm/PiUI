@@ -5,10 +5,11 @@
 use super::{
     HarnessKind, PermissionMode, PersistedSession, SessionSnapshot, SessionStatus,
     WorkspaceAuthorization, WorkspaceError, WorkspaceEventPublisher, WorkspaceHost,
-    WorkspaceLaunchRequest, WorkspaceModel, lock, now_string,
+    WorkspaceLaunchRequest, WorkspaceModel, lock, message_title, now_string,
 };
 use crate::session_placement::{SessionPlacement, SessionTools, WorktreeBinding};
 use piui_platform::ProjectDirectory;
+use piui_runtime::workspace_runtime::NativeSessionCandidate;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
@@ -180,7 +181,10 @@ impl WorkspaceHost {
             Some(binding) if binding.removed() => Err(worktree_removed()),
             Some(binding) => {
                 let cwd = binding.cwd();
-                if cwd.is_dir() {
+                if cwd.is_dir()
+                    && (!placement.external_worktree
+                        || std::fs::canonicalize(&cwd).is_ok_and(|canonical| canonical == cwd))
+                {
                     Ok(cwd)
                 } else {
                     Err(worktree_missing())
@@ -246,6 +250,14 @@ impl WorkspaceHost {
             return Err(worktree_removed());
         }
         let project = authorize(&placement.workspace_id)?;
+        if placement.external_worktree {
+            return crate::placement_api::verify_external_worktree(
+                &self.inner.tools,
+                &binding,
+                &project,
+            )
+            .await;
+        }
         crate::placement_api::verify_worktree(&self.inner.tools, &binding, &project).await
     }
 
@@ -348,6 +360,99 @@ impl WorkspaceHost {
                 Err(error)
             }
         }
+    }
+
+    /// Registers an existing native session once, without writing to its store.
+    pub(crate) fn register_existing_native_session(
+        &self,
+        workspace_id: &str,
+        harness: HarnessKind,
+        candidate: NativeSessionCandidate,
+        worktree: Option<WorktreeBinding>,
+        external_worktree: bool,
+    ) -> Result<(String, bool), WorkspaceError> {
+        let path = candidate
+            .native_path
+            .as_deref()
+            .map(|path| {
+                path.to_str()
+                    .ok_or_else(WorkspaceError::invalid)
+                    .map(str::to_owned)
+            })
+            .transpose()?;
+        let mut registry = lock(&self.inner.registry)?;
+        for existing in registry.sessions() {
+            if existing.harness != harness
+                || existing.nano_connector
+                || existing.native_id.as_deref() != Some(candidate.native_id.as_str())
+            {
+                continue;
+            }
+            if let (Some(existing), Some(candidate)) =
+                (existing.native_path.as_deref(), path.as_deref())
+                && !same_file(Path::new(existing), Path::new(candidate))
+            {
+                continue;
+            }
+            if existing.workspace_id != workspace_id
+                || existing.profile_id.is_some()
+                || existing.run_id.is_some()
+                || self
+                    .worktree_binding(&existing.id)?
+                    .as_ref()
+                    .map(WorktreeBinding::cwd)
+                    != worktree.as_ref().map(WorktreeBinding::cwd)
+            {
+                return Err(WorkspaceError::conflict());
+            }
+            self.require_execution_owner(existing)?;
+            return Ok((existing.id.clone(), false));
+        }
+        if candidate.busy {
+            return Err(crate::session_open_api::source_busy());
+        }
+        let id = Uuid::new_v4().to_string();
+        let mut placement = SessionPlacement::new(&id, workspace_id);
+        placement.adopted = true;
+        placement.worktree = worktree;
+        placement.external_worktree = external_worktree;
+        self.inner.tools.save(&placement)?;
+        let title = candidate
+            .title
+            .as_deref()
+            .and_then(message_title)
+            .unwrap_or_else(|| self.generated_title(harness));
+        let record = PersistedSession {
+            composer: Default::default(),
+            usage: Vec::new(),
+            id: id.clone(),
+            workspace_id: workspace_id.to_owned(),
+            harness,
+            title,
+            updated_at: candidate.updated_at.unwrap_or_else(now_string),
+            model: None,
+            nano_connector: false,
+            thinking_level: None,
+            permission_mode: PermissionMode::Native,
+            profile_id: None,
+            run_id: None,
+            member_id: None,
+            native_id: Some(candidate.native_id),
+            native_path: path,
+            revision: 0,
+            materialized: Some(true),
+        };
+        if registry
+            .transact(|sessions| {
+                sessions.push(record);
+                Ok(())
+            })
+            .is_err()
+        {
+            self.inner.tools.discard(&id);
+            return Err(WorkspaceError::io());
+        }
+        Ok((id, true))
     }
 
     /// The project a chat belongs to.

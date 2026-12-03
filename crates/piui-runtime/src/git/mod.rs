@@ -136,6 +136,52 @@ pub struct RepositoryLocation {
     pub common_dir: PathBuf,
 }
 
+#[derive(Debug, Clone)]
+pub struct RegisteredWorktree {
+    pub root: PathBuf,
+    pub head: String,
+    pub branch: Option<String>,
+}
+
+/// Lists Git-registered worktrees without creating, repairing or pruning them.
+pub async fn registered_worktrees(
+    runner: &GitRunner,
+    folder: &Path,
+) -> Result<Vec<RegisteredWorktree>, GitError> {
+    let output = succeeded(
+        read(
+            runner,
+            folder,
+            args(["worktree", "list", "--porcelain", "-z"]),
+            SMALL_OUTPUT,
+        )
+        .await?,
+    )?;
+    let text = String::from_utf8(output.stdout).map_err(|_| GitError::Malformed)?;
+    Ok(text
+        .split("\0\0")
+        .filter_map(|record| {
+            let mut fields = record.split('\0');
+            let root = Path::new(fields.next()?.strip_prefix("worktree ")?);
+            let head = fields.next()?.strip_prefix("HEAD ")?;
+            let mut branch = None;
+            for field in fields {
+                if field.starts_with("prunable") || field == "bare" {
+                    return None;
+                }
+                if let Some(value) = field.strip_prefix("branch refs/heads/") {
+                    branch = Some(value.to_owned());
+                }
+            }
+            Some(RegisteredWorktree {
+                root: std::fs::canonicalize(root).ok()?,
+                head: head.to_owned(),
+                branch,
+            })
+        })
+        .collect())
+}
+
 /// Finds the work tree, the folder's prefix in it and the common git dir.
 ///
 /// # Errors

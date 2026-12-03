@@ -9,7 +9,7 @@ export async function createClaudeAdapter(config, emit, coordinatorRequest, boar
   const { createServer } = await import("node:http");
   const { homedir } = await import("node:os");
   const { basename, isAbsolute, join, relative, resolve, sep } = await import("node:path");
-  const { mkdtemp, open, rm, stat, writeFile } = await import("node:fs/promises");
+  const { lstat, mkdtemp, open, opendir, realpath, rm, stat, writeFile } = await import("node:fs/promises");
 
   const fail = (code, safeMessage) => Object.assign(new Error(code), { bridgeCode: code, safeMessage });
   const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -572,6 +572,10 @@ export async function createClaudeAdapter(config, emit, coordinatorRequest, boar
       let message;
       try { message = JSON.parse(line.toString("utf8")); } catch { protocolFailure(current); return; }
       if (!isRecord(message)) { protocolFailure(current); return; }
+      if (resuming && !ready && ["system", "result"].includes(message.type)
+        && typeof message.session_id === "string" && message.session_id !== nativeId) {
+        current.resumeIdentityMismatch = true;
+      }
       try { handleMessage(message); } catch { unsupportedEvent("malformed"); }
       if (current !== proc || current.ended) return;
     }
@@ -648,6 +652,7 @@ export async function createClaudeAdapter(config, emit, coordinatorRequest, boar
   const verifyInitialize = (initialized) => {
     if (!isRecord(initialized)) throw fail("native-handshake-failed", "The Claude Code handshake failed.");
     if (!subscriptionVerified(initialized.account)) throw subscriptionRequired();
+    if (proc?.resumeIdentityMismatch) throw fail("invalid-session", "Claude Code returned a different saved conversation.");
     if (!catalogOnly) {
       // A requested preset must be the mode Claude Code actually applied;
       // `native` keeps whatever mode the user configured.
@@ -1096,6 +1101,11 @@ export async function createClaudeAdapter(config, emit, coordinatorRequest, boar
     }
     if (permissionMode !== undefined && typeof message.permissionMode === "string" && message.permissionMode !== permissionMode) {
       stopForPolicy("Claude Code left the requested permission mode; the session was stopped.");
+      return;
+    }
+    if (resuming && (message.session_id !== nativeId
+      || (typeof message.cwd === "string" && !samePath(resolve(message.cwd), workspace)))) {
+      stopForPolicy("Claude Code returned a different saved conversation or project.");
       return;
     }
     if (typeof message.session_id === "string" && UUID_PATTERN.test(message.session_id) && message.session_id !== nativeId) {
@@ -2015,15 +2025,118 @@ export async function createClaudeAdapter(config, emit, coordinatorRequest, boar
   // Catalog-only mode: read the native catalog, then stop the process.
   // ---------------------------------------------------------------------------
   if (catalogOnly) {
-    try {
-      verifyInitialize(await launch([]));
-    } finally {
-      await stopProcess(proc, 500);
+    let profile;
+    if (config.nativeSessionDiscovery) {
+      // The authentication command has no chat, hooks or session initialization.
+      const account = await new Promise((resolveStatus, rejectStatus) => {
+        const child = spawn(config.runtimeProgram, [...runtimeArgs, "auth", "status", "--json"], {
+          cwd: workspace, env: childEnvironment, stdio: ["ignore", "pipe", "ignore"], windowsHide: true, shell: false,
+        });
+        const chunks = [];
+        let length = 0;
+        child.stdout.on("data", (chunk) => {
+          length += chunk.length;
+          if (length > FRAME_LIMIT) child.kill();
+          else chunks.push(chunk);
+        });
+        child.once("error", () => rejectStatus(protocolMismatch()));
+        child.once("close", (code) => {
+          if (length > FRAME_LIMIT) { rejectStatus(protocolMismatch()); return; }
+          try { resolveStatus(JSON.parse(Buffer.concat(chunks).toString("utf8"))); }
+          catch { rejectStatus(code === 1 ? subscriptionRequired() : protocolMismatch()); }
+        });
+      });
+      if (account?.loggedIn !== true || account.authMethod !== "claude.ai" || !subscriptionVerified(account)) {
+        throw subscriptionRequired();
+      }
+      profile = createHash("sha256").update(JSON.stringify([
+        configHome, account.email, account.orgId, account.orgName, account.subscriptionType,
+      ])).digest("hex");
+    } else {
+      try { verifyInitialize(await launch([])); }
+      finally { await stopProcess(proc, 500); }
+    }
+    async function describe(id, projects, originalCwd) {
+      if (!UUID_PATTERN.test(id)) return undefined;
+      const path = transcriptPath(id);
+      try {
+        // The project folder name is lossy. Require the actual cwd and UUID
+        // from a top-level native record, and never follow a redirected file.
+        const info = await lstat(path);
+        if (!info.isFile() || !samePath(await realpath(path), join(projects, projectKey, `${id}.jsonl`))) return undefined;
+        const handle = await open(path, "r");
+        try {
+          const opened = await handle.stat();
+          if (info.dev !== opened.dev || info.ino !== opened.ino || info.birthtimeMs !== opened.birthtimeMs) return undefined;
+          const stream = handle.createReadStream({ autoClose: false, end: HISTORY_LINE_LIMIT - 1 });
+          let parts = [];
+          let length = 0;
+          let title;
+          for await (const chunk of stream) {
+            let start = 0;
+            let end;
+            while ((end = chunk.indexOf(0x0a, start)) >= 0) {
+              const segment = chunk.subarray(start, end);
+              const line = parts.length === 0 ? segment : Buffer.concat([...parts, segment], length + segment.length);
+              parts = [];
+              length = 0;
+              let row;
+              try { row = JSON.parse(line.toString("utf8")); } catch { /* partial metadata */ }
+              start = end + 1;
+              if (row?.sessionId !== id || row.isSidechain === true) continue;
+              if (row.type === "custom-title" && typeof row.customTitle === "string") title = row.customTitle;
+              if (!["user", "assistant"].includes(row.type) || typeof row.cwd !== "string" || !isAbsolute(row.cwd)
+                || !samePath(await realpath(row.cwd), originalCwd)) continue;
+              const text = typeof row.message?.content === "string" ? row.message.content
+                : Array.isArray(row.message?.content) ? row.message.content.find(part => part?.type === "text")?.text : undefined;
+              return {
+                nativeId: id, cwd: row.cwd, nativePath: path, source: "sharedLocal",
+                title: (title ?? (typeof text === "string" ? text : "")).slice(0, 200),
+                updatedAt: info.mtime.toJSON(), identity: `${info.dev}:${info.ino}:${info.birthtimeMs}`,
+                // Same conservative quiet-period policy used by Pi adoption.
+                busy: Date.now() - info.mtimeMs < 10000,
+              };
+            }
+            if (start < chunk.length) {
+              const remainder = chunk.subarray(start);
+              parts.push(remainder);
+              length += remainder.length;
+            }
+          }
+        } finally { await handle.close(); }
+      } catch { /* this source can disappear while the inventory is open */ }
+      return undefined;
     }
     return {
       async models() { return catalog.map(workspaceModel); },
       async catalogModels() { return catalog.map(catalogModel); },
       async resources() { return resourceCatalog(); },
+      async nativeSessions({ nativeId }) {
+        const directoryPath = join(configHome, "projects", projectKey);
+        let projects;
+        try {
+          projects = await realpath(join(configHome, "projects"));
+          if (!samePath(await realpath(directoryPath), join(projects, projectKey))) return { sessions: [], profile };
+        } catch (error) {
+          if (error.code === "ENOENT") return { sessions: [], profile };
+          throw error;
+        }
+        const originalCwd = await realpath(workspace);
+        if (nativeId) {
+          const session = await describe(nativeId, projects, originalCwd);
+          return { sessions: session ? [session] : [], profile };
+        }
+        const sessions = [];
+        let directory;
+        try { directory = await opendir(directoryPath); }
+        catch (error) { if (error.code === "ENOENT") return { sessions, profile }; throw error; }
+        for await (const entry of directory) {
+          if (!entry.isFile() || !entry.name.endsWith(".jsonl")) continue;
+          const session = await describe(entry.name.slice(0, -6), projects, originalCwd);
+          if (session) sessions.push(session);
+        }
+        return { sessions, profile };
+      },
       async dispose() { return { disposed: true }; },
     };
   }
@@ -2117,7 +2230,9 @@ export async function createClaudeAdapter(config, emit, coordinatorRequest, boar
     restarting = true;
     try {
       await stopProcess(proc, 3000);
-      const sessionArgs = (await isFile(transcriptPath(nativeId))) ? ["--resume", nativeId] : forkArgs ?? ["--session-id", nativeId];
+      const exists = await isFile(transcriptPath(nativeId));
+      if (resuming && !exists) throw fail("invalid-session", "The saved Claude Code conversation is no longer available in this project.");
+      const sessionArgs = exists ? ["--resume", nativeId] : forkArgs ?? ["--session-id", nativeId];
       verifyInitialize(await launch(sessionArgs));
     } catch (error) {
       restarting = false;

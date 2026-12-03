@@ -701,9 +701,20 @@ impl AcpAgents {
     /// declared minimum refuse; any other version, newer or unreadable
     /// included, starts and is reported as advisory.
     pub(crate) fn launch(&self, id: AcpAgentId) -> Result<AcpLaunch, AcpRefusal> {
+        self.launch_selected(id, false)
+    }
+
+    pub(crate) fn launch_builtin(&self, id: AcpAgentId) -> Result<AcpLaunch, AcpRefusal> {
+        self.launch_selected(id, true)
+    }
+
+    fn launch_selected(&self, id: AcpAgentId, builtin: bool) -> Result<AcpLaunch, AcpRefusal> {
         let (descriptor, source, decision) = {
             let state = self.lock().map_err(|_| AcpRefusal::Unknown)?;
             let (descriptor, source) = self.find(&state, id).ok_or(AcpRefusal::Unknown)?;
+            if builtin && source != AgentSource::BuiltIn {
+                return Err(AcpRefusal::Untrusted);
+            }
             let decision = decision(&state, &descriptor).cloned();
             (descriptor, source, decision)
         };

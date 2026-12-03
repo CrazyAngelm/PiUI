@@ -7,6 +7,7 @@ export async function createCodexAdapter(config, emit, coordinatorRequest, openC
   delete process.env.PIUI_NANO_CODEX_SOURCE;
   const { spawn } = await import("node:child_process");
   const path = await import("node:path");
+  const { realpath, stat } = await import("node:fs/promises");
 
   const fail = (code, message) => {
     const error = new Error(message);
@@ -2464,7 +2465,56 @@ export async function createCodexAdapter(config, emit, coordinatorRequest, openC
   if (config.catalogOnly) {
     // Inventory endpoints belong to the app server and need no thread.
     const { resources, models, catalogModels, dispose } = adapter;
-    return { resources, models, catalogModels, dispose };
+    const describe = async (thread) => {
+      if (!thread || typeof thread.id !== "string" || typeof thread.cwd !== "string"
+        || typeof thread.path !== "string" || thread.ephemeral !== false || thread.parentThreadId
+        || thread.attachedToThreadId || thread.threadSource === "subagent") return undefined;
+      const desktop = ["Codex Desktop", "codex_desktop"].includes(thread.originator);
+      const source = desktop && ["cli", "vscode", "appServer", "unknown"].includes(thread.source) ? "desktop"
+        : ["cli", "exec"].includes(thread.source) ? "cli" : undefined;
+      if (!source) return undefined;
+      try {
+        const file = await realpath(thread.path);
+        const sessions = await realpath(path.join(initialize.codexHome, "sessions"));
+        const relative = path.relative(sessions, file);
+        if (!relative || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) return undefined;
+        const info = await stat(file);
+        if (!info.isFile()) return undefined;
+        return {
+          nativeId: thread.id, cwd: thread.cwd, nativePath: file, source,
+          title: typeof thread.name === "string" ? thread.name.slice(0, 200) : typeof thread.preview === "string" ? thread.preview.slice(0, 200) : undefined,
+          updatedAt: Number.isSafeInteger(thread.updatedAt) ? new Date(thread.updatedAt * 1000).toJSON() : undefined,
+          identity: `${info.dev}:${info.ino}:${info.birthtimeMs}`,
+          busy: thread.status?.type === "active",
+        };
+      } catch { return undefined; }
+    };
+    let profile;
+    async function nativeSessions({ cwd, cursor, nativeId }) {
+      if (!profile) {
+        const account = await callNative("account/read", { refreshToken: false });
+        const { createHash } = await import("node:crypto");
+        profile = createHash("sha256").update(JSON.stringify([
+          initialize.codexHome, account?.account?.type, account?.userId, account?.account?.email,
+          account?.account?.workspaceName, account?.workspaceRouting,
+        ])).digest("hex");
+      }
+      if (nativeId) {
+        let response;
+        try { response = await callNative("thread/read", { threadId: nativeId, includeTurns: false }); }
+        catch (error) { if (error.nativeRejected) return { sessions: [], profile }; throw error; }
+        const row = await describe(response?.thread);
+        return { sessions: row ? [row] : [], profile };
+      }
+      const page = await callNative("thread/list", {
+        cwd, cursor, modelProviders: [], currentAccountOnly: true,
+        sourceKinds: ["cli", "exec", "vscode", "appServer", "unknown"], sortKey: "updated_at",
+      });
+      if (!Array.isArray(page?.data)) throw protocolMismatch();
+      const sessions = (await Promise.all(page.data.map(describe))).filter(Boolean);
+      return { sessions, cursor: page.nextCursor ?? undefined, profile };
+    }
+    return { resources, models, catalogModels, nativeSessions, dispose };
   }
 
   const folderOnlySandbox = sidekickSandbox && config.permissionMode === "workspace-write";
@@ -2678,6 +2728,9 @@ export async function createCodexAdapter(config, emit, coordinatorRequest, openC
     serviceTier ??= isFastTier(opened.serviceTier) ? "fast" : "standard";
   }
   const thread = opened.thread;
+  if (!fork && config.nativeId && thread.id !== config.nativeId) {
+    throw cleanupStartupFailure(fail("invalid-session", "Codex returned a different conversation."));
+  }
   const effectiveCwd = opened.cwd;
   const normalizeCwd = (value) => {
     const normalized = path.resolve(value);
@@ -2685,7 +2738,8 @@ export async function createCodexAdapter(config, emit, coordinatorRequest, openC
     // native app server may return a drive/UNC path for the same directory.
     return process.platform === "win32" ? path.toNamespacedPath(normalized).toLowerCase() : normalized;
   };
-  if (!effectiveCwd || normalizeCwd(effectiveCwd) !== normalizeCwd(config.cwd)) {
+  if (!effectiveCwd || normalizeCwd(effectiveCwd) !== normalizeCwd(config.cwd)
+      || (config.nativeId && typeof thread.cwd === "string" && normalizeCwd(thread.cwd) !== normalizeCwd(config.cwd))) {
     throw cleanupStartupFailure(fail("native-cwd-mismatch", "Codex opened the thread in a different workspace."));
   }
   const effectivePermissionMatches = config.permissionMode === "native"

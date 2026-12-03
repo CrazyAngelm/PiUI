@@ -68,6 +68,9 @@ pub(crate) struct SessionPlacement {
     pub continued_from: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub adopted: bool,
+    /// A Git-registered worktree owned outside Nano Desktop.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub external_worktree: bool,
 }
 
 impl SessionPlacement {
@@ -79,6 +82,7 @@ impl SessionPlacement {
             worktree: None,
             continued_from: None,
             adopted: false,
+            external_worktree: false,
         }
     }
 

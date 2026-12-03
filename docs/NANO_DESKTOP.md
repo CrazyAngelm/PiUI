@@ -27,6 +27,8 @@ Local and cloud sessions never merge: no file, history or credential moves
 between them, and there is no second chat format. The pet avatar is available
 in the first two modes; it is a feature of the account, not of the harness.
 Dictation works in every mode with the source chosen in Settings (section 10).
+Local projects can also [open existing native sessions](NATIVE_SESSIONS.md)
+from the installed harnesses without signing into Nano.
 
 ## 2. Components
 

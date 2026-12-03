@@ -385,7 +385,7 @@ impl WorkspaceError {
             recoverable: true,
         }
     }
-    fn runtime() -> Self {
+    pub(crate) fn runtime() -> Self {
         Self {
             code: "RUNTIME_FAILED",
             message: "The native harness could not complete the request.",
@@ -482,7 +482,7 @@ fn branch_unsupported() -> WorkspaceError {
 /// Maps a native start failure to its typed workspace status. A refused
 /// non-subscription Claude Code login and an ACP agent's sign-in refusal
 /// have dedicated, actionable statuses.
-fn runtime_failure(error: &NativeRuntimeError) -> WorkspaceError {
+pub(crate) fn runtime_failure(error: &NativeRuntimeError) -> WorkspaceError {
     match error {
         NativeRuntimeError::Bridge(BridgeFailureCode::NativeThreadBusy) => WorkspaceError {
             code: "CONFLICT",
@@ -2470,7 +2470,18 @@ impl WorkspaceHost {
                             .require_nano_source(agent)
                             .map_err(WorkspaceError::acp_refused)?;
                     }
-                    Some(self.acp_launch(agent).await?)
+                    if agent.as_str() == "antigravity" && self.adopted(&record.id) {
+                        let (Some(id), Some(path)) =
+                            (config.native_id.as_deref(), config.native_path.as_deref())
+                        else {
+                            return Err(WorkspaceError::not_found());
+                        };
+                        let store = crate::session_open_api::antigravity_binding(id, path)
+                            .ok_or_else(WorkspaceError::not_found)?;
+                        Some(crate::session_open_api::antigravity_launch(self, agent, store).await?)
+                    } else {
+                        Some(self.acp_launch(agent).await?)
+                    }
                 }
                 None => None,
             };
@@ -2496,6 +2507,14 @@ impl WorkspaceHost {
                     });
                 }
             };
+            if record
+                .native_id
+                .as_deref()
+                .is_some_and(|id| self.adopted(&record.id) && native.native_id != id)
+            {
+                retire_unpublished_runtime(&runtime, events).await;
+                return Err(WorkspaceError::conflict());
+            }
             // The Nano source never falls back: a session started or reopened
             // on it must report a Nano mode as its model, or it is retired.
             if nano_source && !is_nano_model(record.harness, native.model.as_ref()) {
@@ -4993,9 +5012,33 @@ async fn spawn_catalog_probe(
         .native_root
         .join(format!("catalog-{id}"));
     fs::create_dir_all(&session_dir).map_err(|_| WorkspaceError::io())?;
-    let config = NativeRuntimeConfig {
+    let config = catalog_probe_config(
         harness,
-        cwd: directory.canonical_path().to_path_buf(),
+        directory.canonical_path(),
+        session_dir,
+        isolated_daemon_socket(harness, &state.workspace.inner.native_root, &id),
+    );
+    let (runtime, mut events) = NativeRuntime::spawn_catalog(config)
+        .await
+        .map_err(|error| {
+            eprintln!(
+                "event=harness_catalog_failed phase=start harness={harness:?} code={error:?}"
+            );
+            runtime_failure(&error)
+        })?;
+    let drain = tokio::spawn(async move { while events.recv().await.is_some() {} });
+    Ok((runtime, drain))
+}
+
+pub(crate) fn catalog_probe_config(
+    harness: HarnessKind,
+    cwd: &Path,
+    session_dir: PathBuf,
+    daemon_socket: Option<String>,
+) -> NativeRuntimeConfig {
+    NativeRuntimeConfig {
+        harness,
+        cwd: cwd.to_path_buf(),
         session_dir,
         native_id: None,
         native_path: None,
@@ -5014,23 +5057,13 @@ async fn spawn_catalog_probe(
         background_tasks: None,
         coordination: false,
         plugin_mcp_servers: Vec::new(),
-        daemon_socket: isolated_daemon_socket(harness, &state.workspace.inner.native_root, &id),
+        daemon_socket,
         package_root: None,
         agent_dir: None,
         kernel_python: None,
         host_tools: Vec::new(),
         nano: None,
-    };
-    let (runtime, mut events) = NativeRuntime::spawn_catalog(config)
-        .await
-        .map_err(|error| {
-            eprintln!(
-                "event=harness_catalog_failed phase=start harness={harness:?} code={error:?}"
-            );
-            runtime_failure(&error)
-        })?;
-    let drain = tokio::spawn(async move { while events.recv().await.is_some() {} });
-    Ok((runtime, drain))
+    }
 }
 
 /// Catalog probes admit no turns and own no saved session. Retire their
@@ -6391,7 +6424,7 @@ const IMAGE_MARKER: &str = "[image]";
 
 /// The name a chat takes from a message: its first line that has words, as
 /// one line of at most 80 characters.
-fn message_title(text: &str) -> Option<String> {
+pub(crate) fn message_title(text: &str) -> Option<String> {
     let line = text
         .lines()
         .map(|line| {

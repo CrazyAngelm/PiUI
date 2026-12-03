@@ -20,6 +20,7 @@
 
   const placement = $derived(placements.get(sessionId));
   const worktree = $derived(placement?.worktree);
+  const harness = $derived(store.catalog.sessions.find((session) => session.id === sessionId)?.harness);
   const source = $derived(
     placement?.continuedFrom === undefined ? undefined : store.catalog.sessions.find((session) => session.id === placement.continuedFrom),
   );
@@ -58,7 +59,7 @@
     {#if worktree.state === 'removed'}
       <p class="note"><Badge>{$t('Removed')}</Badge></p>
     {:else if worktree.state === 'missing'}
-      <p class="note note--warn"><Badge tone="warning">{$t('Missing')}</Badge> {$t('The worktree folder is missing. Remove the worktree to clean up.')}</p>
+      <p class="note note--warn"><Badge tone="warning">{$t('Missing')}</Badge> {$t(placement?.adopted ? 'The original worktree folder is missing.' : 'The worktree folder is missing. Remove the worktree to clean up.')}</p>
     {/if}
     <div class="actions">
       {#if onReview && worktree.state === 'ready'}
@@ -67,7 +68,7 @@
           {$t('Review changes')}
         </Button>
       {/if}
-      {#if worktree.state !== 'removed'}
+      {#if worktree.state !== 'removed' && !placement?.adopted}
         <Button size="sm" variant="ghost" disabled={store.safeMode} onclick={() => (removing = true)}>{$t('Remove worktree…')}</Button>
       {/if}
     </div>
@@ -92,7 +93,7 @@
 
 {#if placement?.adopted}
   <section class="origin">
-    <p class="note"><Terminal size={13} /> {$t('Started in the Pi terminal app.')}</p>
+    <p class="note"><Terminal size={13} /> {$t(harness === 'pi' ? 'Started in the Pi terminal app.' : 'Opened from the original harness.')}</p>
   </section>
 {/if}
 

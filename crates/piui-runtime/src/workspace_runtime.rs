@@ -1276,6 +1276,37 @@ pub struct NativeFork {
     pub before_block_id: Option<String>,
 }
 
+/// Host-only metadata about a saved conversation. Native references stay off the WebView.
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NativeSessionCandidate {
+    pub native_id: String,
+    pub cwd: PathBuf,
+    pub native_path: Option<PathBuf>,
+    pub source: NativeSessionSource,
+    pub title: Option<String>,
+    pub updated_at: Option<String>,
+    pub identity: Option<String>,
+    #[serde(default)]
+    pub busy: bool,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum NativeSessionSource {
+    Cli,
+    Desktop,
+    SharedLocal,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NativeSessionPage {
+    pub sessions: Vec<NativeSessionCandidate>,
+    pub cursor: Option<String>,
+    pub profile: Option<String>,
+}
+
 /// Exact host-owned native session configuration. It is never serialized to a
 /// WebView and its Debug output omits paths, instructions and native ids.
 #[derive(Clone, Serialize)]
@@ -2120,6 +2151,54 @@ impl NativeRuntime {
         spawned
     }
 
+    /// Starts a contained metadata-only adapter. No native conversation is opened.
+    pub async fn spawn_native_session_discovery(
+        config: NativeRuntimeConfig,
+        acp: Option<AcpLaunch>,
+    ) -> Result<(Self, NativeEventReceiver), NativeRuntimeError> {
+        if !matches!(config.harness, HarnessKind::ClaudeCode | HarnessKind::Codex)
+            && !config
+                .harness
+                .acp_agent()
+                .is_some_and(|agent| agent.as_str() == "antigravity")
+        {
+            return Err(NativeRuntimeError::InvalidConfiguration);
+        }
+        let acp = match (config.harness.acp_agent(), acp) {
+            (None, None) => None,
+            (Some(agent), Some(launch)) if launch.agent == agent && launch.nano.is_none() => {
+                Some(launch)
+            }
+            _ => return Err(NativeRuntimeError::InvalidConfiguration),
+        };
+        settle_search_path().await?;
+        validate_config(&config)?;
+        let node = resolve_node()?;
+        let source = if config.harness == HarnessKind::ClaudeCode {
+            format!("{CLAUDE_SOURCE}\nglobalThis.__PIUI_BRIDGE_FACTORY__=(config,...args)=>createClaudeAdapter({{...config,nativeSessionDiscovery:true}},...args);\n{RUNNER_SOURCE}").into_bytes()
+        } else {
+            bridge_source(config.harness)?
+        };
+        let launch = match &acp {
+            Some(acp) => ResolvedHarnessLaunch {
+                program: acp.command.program.clone(),
+                args: acp.command.args.clone(),
+                version: None,
+            },
+            None => resolve_harness_launch_for_config(&config)?,
+        };
+        Self::spawn_resolved(
+            config,
+            node,
+            launch,
+            source,
+            false,
+            true,
+            acp.as_ref().map(IsolatedLaunch::Acp),
+        )
+        .await
+    }
+
     async fn spawn_resolved(
         config: NativeRuntimeConfig,
         node: PathBuf,
@@ -2376,6 +2455,23 @@ impl NativeRuntime {
     pub async fn resources(&self) -> Result<NativeResourceCatalog, NativeRuntimeError> {
         let value = self
             .request("resources", json!({}), RESOURCES_TIMEOUT, false)
+            .await?;
+        serde_json::from_value(value).map_err(|_| NativeRuntimeError::Protocol)
+    }
+
+    pub async fn native_sessions(
+        &self,
+        cwd: &Path,
+        cursor: Option<&str>,
+        native_id: Option<&str>,
+    ) -> Result<NativeSessionPage, NativeRuntimeError> {
+        let value = self
+            .request(
+                "nativeSessions",
+                json!({ "cwd": process_directory(cwd), "cursor": cursor, "nativeId": native_id }),
+                REQUEST_TIMEOUT,
+                false,
+            )
             .await?;
         serde_json::from_value(value).map_err(|_| NativeRuntimeError::Protocol)
     }

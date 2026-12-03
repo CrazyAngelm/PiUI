@@ -41,6 +41,17 @@ const accounts = {
   vertex: { apiProvider: "vertex" },
 };
 const accountName = option("--fixture-account") ?? "subscription";
+if (cliArgs.join(" ") === "auth status --json") {
+  record({ kind: "auth-status", args: cliArgs });
+  send({
+    loggedIn: accountName !== "signed-out",
+    authMethod: accountName === "subscription" ? "claude.ai" : "none",
+    ...accounts[accountName],
+  });
+  process.exitCode = accountName === "signed-out" ? 1 : 0;
+  await new Promise(resolve => process.stdout.write("", resolve));
+  process.exit();
+}
 const models = [
   { value: "default", resolvedModel: "claude-opus-4-8", displayName: "Default (recommended)", description: "Opus", supportsEffort: true, supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"], supportsAdaptiveThinking: true, supportsFastMode: true, supportsAutoMode: true },
   { value: "sonnet", resolvedModel: "claude-sonnet-5", displayName: "Sonnet", description: "Sonnet", supportsEffort: true, supportedEffortLevels: ["low", "medium", "high"] },

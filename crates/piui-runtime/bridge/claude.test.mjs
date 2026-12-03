@@ -39,6 +39,40 @@ function setup(overrides = {}, fixtureArgs = []) {
   return { config, records, dir };
 }
 
+test("native discovery reads shared local Claude Code metadata with no chat startup", async () => {
+  const cwd = tempDir("piui-claude-existing-project-");
+  const foreignCwd = tempDir("piui-claude-existing-foreign-");
+  const scoped = join(process.env.CLAUDE_CONFIG_DIR, "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"));
+  mkdirSync(scoped, { recursive: true });
+  const valid = randomUUID();
+  const foreign = randomUUID();
+  const marker = "Old Claude Code local message";
+  const transcript = `${JSON.stringify({ type: "user", sessionId: valid, cwd, uuid: randomUUID(), parentUuid: null, message: { role: "user", content: marker } })}\n`;
+  const nativePath = join(scoped, `${valid}.jsonl`);
+  writeFileSync(nativePath, transcript);
+  writeFileSync(join(scoped, `${foreign}.jsonl`),
+    `${JSON.stringify({ type: "user", sessionId: foreign, cwd: foreignCwd, message: { content: "OTHER PROJECT" } })}\n`);
+  const { config, records } = setup({ cwd, catalogOnly: true, nativeSessionDiscovery: true });
+  const discovery = await createClaudeAdapter(config, () => {});
+  try {
+    const listed = await discovery.nativeSessions({});
+    assert.deepEqual(listed.sessions.map(row => [row.nativeId, row.source, row.title]),
+      [[valid, "sharedLocal", marker]]);
+    assert.equal((await discovery.nativeSessions({ nativeId: valid })).sessions[0]?.identity, listed.sessions[0].identity);
+    assert.deepEqual((await discovery.nativeSessions({ nativeId: foreign })).sessions, []);
+    assert.deepEqual(records().map(row => row.kind), ["auth-status"]);
+  } finally { await discovery.dispose(); }
+  const resumed = await createClaudeAdapter(setup({ cwd, nativeId: valid, nativePath }).config, () => {});
+  try {
+    const snapshot = await resumed.snapshot();
+    assert.equal(snapshot.nativeId, valid);
+    assert.ok(snapshot.blocks.some(block => block.text === marker));
+  } finally { await resumed.dispose(); }
+  assert.equal(readFileSync(nativePath, "utf8"), transcript);
+  const signedOut = setup({ cwd, catalogOnly: true, nativeSessionDiscovery: true }, ["--fixture-account", "signed-out"]);
+  await assert.rejects(createClaudeAdapter(signedOut.config, () => {}), { bridgeCode: "claude-subscription-required" });
+});
+
 // The existing CLI fake predates --fork-session and prefers --resume's id.
 // Record the bridge's exact invocation, then let that same fake run the child
 // id; native history copying itself is proven by the read-only fork spike.

@@ -345,6 +345,36 @@ pub(crate) async fn verify_worktree(
     Ok(())
 }
 
+/// Vendor worktrees may be outside app data. Git must still register the exact
+/// root and the working folder must occupy the same project prefix.
+pub(crate) async fn verify_external_worktree(
+    tools: &SessionTools,
+    binding: &WorktreeBinding,
+    project: &ProjectDirectory,
+) -> Result<(), WorkspaceError> {
+    let git = tools.git()?;
+    let inside = git::locate(&git, &binding.cwd())
+        .await
+        .map_err(|_| worktree_missing())?;
+    let owner = git::locate(&git, project.canonical_path())
+        .await
+        .map_err(|_| worktree_missing())?;
+    if inside.top != binding.root
+        || inside.common_dir != binding.common_dir
+        || owner.common_dir != binding.common_dir
+        || owner.prefix != binding.prefix
+        || inside.prefix != binding.prefix
+        || !git::registered_worktrees(&git, project.canonical_path())
+            .await
+            .map_err(|_| worktree_missing())?
+            .iter()
+            .any(|worktree| worktree.root == binding.root)
+    {
+        return Err(worktree_missing());
+    }
+    Ok(())
+}
+
 /// Most changes an orphan's removal dialog lists by name.
 const MAX_LISTED_CHANGES: usize = 200;
 
@@ -856,6 +886,17 @@ async fn remove_worktree(
         ));
     }
     let workspace_id = host.workspace.session_workspace_id(&session_id)?;
+    if host
+        .workspace
+        .tools()
+        .placement(&session_id)?
+        .is_some_and(|placement| placement.external_worktree)
+    {
+        return Err(tool_error(
+            "WORKTREE_UNAVAILABLE",
+            "This worktree is no longer managed by Nano Desktop.",
+        ));
+    }
     let binding = host
         .workspace
         .worktree_binding(&session_id)?
@@ -928,6 +969,9 @@ fn worktrees(host: &HostState) -> Result<PlacementResultV1, WorkspaceError> {
     let mut by_root: std::collections::BTreeMap<PathBuf, (SessionPlacement, Vec<String>)> =
         std::collections::BTreeMap::new();
     for placement in host.workspace.tools().placements()? {
+        if placement.external_worktree {
+            continue;
+        }
         let Some(binding) = placement.active_worktree() else {
             continue;
         };

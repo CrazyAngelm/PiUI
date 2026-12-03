@@ -9,7 +9,7 @@ export async function createAcpAdapter(config, emit, coordinatorRequest, boardRe
   const { createHash, randomUUID } = await import('node:crypto');
   const { isAbsolute, join, resolve: resolvePath } = await import('node:path');
   const { fileURLToPath } = await import('node:url');
-  const { mkdtemp, readFile, rm, rmdir } = await import('node:fs/promises');
+  const { mkdtemp, readFile, realpath, rm, rmdir } = await import('node:fs/promises');
 
   const PROTOCOL_VERSION = 1;
   const FRAME_LIMIT = 32 * 1024 * 1024;
@@ -57,7 +57,7 @@ export async function createAcpAdapter(config, emit, coordinatorRequest, boardRe
     || !Array.isArray(config.runtimeArgs) || !config.runtimeArgs.every(arg => typeof arg === 'string')) {
     throw fail('invalid-configuration');
   }
-  if (config.catalogOnly) throw fail('unsupported-method', 'ACP agents list their models only inside a conversation.');
+  if (config.catalogOnly && acp.id !== 'antigravity') throw fail('unsupported-method', 'ACP agents list their models only inside a conversation.');
   // Only settings the protocol can enforce; everything else fails before the agent starts.
   if (config.permissionMode !== 'native' || config.baseInstructions != null || (config.serviceTier != null && config.serviceTier !== 'standard')
     || config.allowedTools != null || config.resourceRules?.length || config.nativeSubagents != null || config.networkAccess) {
@@ -81,7 +81,16 @@ export async function createAcpAdapter(config, emit, coordinatorRequest, boardRe
 
   // Windows canonical paths are verbatim (`\\?\C:\...`); agents expect the plain spelling.
   const plainPath = value => value.startsWith('\\\\?\\UNC\\') ? `\\\\${value.slice(8)}` : value.startsWith('\\\\?\\') ? value.slice(4) : value;
+  // agy 1.5.22 puts a slash before a drive path in session/list on Windows.
+  const sessionCwd = value => process.platform === 'win32' ? plainPath(value).replace(/^\/(?=[A-Za-z]:[\\/])/, '') : value;
   const cwd = plainPath(config.cwd);
+  const sameCwd = async value => {
+    if (typeof value !== 'string' || !isAbsolute(sessionCwd(value))) return false;
+    try {
+      const [left, right] = await Promise.all([realpath(sessionCwd(value)), realpath(cwd)]);
+      return process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
+    } catch { return false; }
+  };
   const oneLine = (value, limit = 200) => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, limit) : '';
   // Bounded text: head and tail around an explicit marker, never splitting a surrogate pair.
   const bounded = (value, limit = TEXT_LIMIT) => {
@@ -503,7 +512,9 @@ export async function createAcpAdapter(config, emit, coordinatorRequest, boardRe
     streaming = undefined;
     put({ id: `acp-event-${++sequence}`, kind: 'custom', label: name, title: `${name} event`, text: `Unsupported agent update: ${label}`, fallback: true, collapsible: true });
   };
+  let foreignReplay = false;
   const onUpdate = params => {
+    if (loading && params?.sessionId !== sessionId) foreignReplay = true;
     if (params?.sessionId !== sessionId && sessionId !== undefined) return;
     const update = params?.update;
     const kind = update?.sessionUpdate;
@@ -806,6 +817,37 @@ export async function createAcpAdapter(config, emit, coordinatorRequest, boardRe
     await verifyNanoGuard();
     agentCapabilities = initialized.agentCapabilities && typeof initialized.agentCapabilities === 'object' ? initialized.agentCapabilities : {};
     authMethods = (Array.isArray(initialized.authMethods) ? initialized.authMethods : []).map(method => oneLine(method?.name ?? method?.id, 80)).filter(Boolean).slice(0, 6);
+    const canList = agentCapabilities.loadSession === true && !disabled.loadSession && agentCapabilities.sessionCapabilities?.list;
+    const listSessions = async (cwd, cursor) => {
+      let page;
+      try {
+        page = await request('session/list', { cwd, ...(cursor ? { cursor } : {}) });
+      } catch (error) {
+        if (error?.nativeCode === AUTH_REQUIRED) throw fail('acp-sign-in-required', 'Sign in to Antigravity first.', { authMethods });
+        throw error;
+      }
+      if (!Array.isArray(page?.sessions)) throw fail('native-protocol-mismatch');
+      return page;
+    };
+    if (config.catalogOnly) {
+      if (!canList) {
+        throw fail('unsupported-method', 'This Antigravity runtime does not support listing and loading saved conversations.');
+      }
+      return {
+        async nativeSessions({ cwd, cursor }) {
+          const page = await listSessions(cwd, cursor);
+          return {
+            sessions: page.sessions.filter(row => typeof row?.sessionId === 'string' && typeof row.cwd === 'string').map(row => ({
+              nativeId: row.sessionId, cwd: sessionCwd(row.cwd), source: 'cli',
+              title: typeof row.title === 'string' ? row.title.slice(0, 200) : undefined,
+              updatedAt: typeof row.updatedAt === 'string' ? row.updatedAt : undefined,
+            })),
+            cursor: page.nextCursor ?? undefined,
+          };
+        },
+        async dispose() { disposed = true; child.stdin.end(); child.kill(); },
+      };
+    }
     if (config.coordination) {
       if (agentCapabilities.mcpCapabilities?.http !== true || disabled.mcpHttp || typeof coordinatorRequest !== 'function') {
         throw fail('unsupported-coordinator', `${name} cannot receive the PiUI workspace tool because it does not accept HTTP MCP servers.`);
@@ -825,13 +867,33 @@ export async function createAcpAdapter(config, emit, coordinatorRequest, boardRe
     const mismatch = (error, what) => error?.bridgeCode === 'native-request-failed' && REJECTED_REQUEST.includes(error.nativeCode) ? fail('native-protocol-mismatch', `${name} rejected the ACP ${what} request.`) : undefined;
     if (config.nativeId) {
       if (agentCapabilities.loadSession !== true || disabled.loadSession) throw fail('resume-unsupported', `${name} cannot reopen saved conversations.`);
+      if (acp.id === 'antigravity' && config.nativePath && config.runtimeArgs.includes('--app-data-dir')) {
+        if (!canList) throw fail('resume-unsupported', `${name} cannot confirm the saved conversation's project.`);
+        let cursor;
+        let found = false;
+        const seen = new Set();
+        do {
+          const page = await listSessions(cwd, cursor);
+          for (const row of page.sessions) {
+            if (row?.sessionId === config.nativeId && await sameCwd(row.cwd)) { found = true; break; }
+          }
+          cursor = page.nextCursor;
+          if (cursor && seen.has(cursor)) throw fail('native-protocol-mismatch');
+          seen.add(cursor);
+        } while (!found && cursor);
+        if (!found) throw fail('invalid-session', `The saved conversation no longer belongs to this project in ${name}.`);
+      }
+      sessionId = config.nativeId;
       loading = true;
       let loaded;
       try { loaded = await request('session/load', { sessionId: config.nativeId, cwd, mcpServers }); }
       catch (error) { throw signIn(error) ?? (error?.bridgeCode === 'native-request-failed' ? fail('invalid-session', `The saved conversation is no longer available in ${name}.`) : error); }
+      if (foreignReplay || (loaded?.sessionId !== undefined && loaded.sessionId !== sessionId)
+        || (typeof loaded?.cwd === 'string' && !await sameCwd(loaded.cwd))) {
+        throw fail('invalid-session', `${name} returned a different saved conversation or project.`);
+      }
       loading = false;
       finishStreaming();
-      sessionId = config.nativeId;
       applySessionState(loaded);
     } else {
       let created;

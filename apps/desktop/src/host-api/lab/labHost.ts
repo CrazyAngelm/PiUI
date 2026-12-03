@@ -37,6 +37,7 @@ import { buildSeed, type SeedActivity } from './scenarios';
 import { demoSessionId } from './scenarios/demoChats';
 import { sessionTasksHandlers } from './sessionTasksFake';
 import { sessionToolsHandlers } from './sessionToolsFake';
+import { nativeSessionsHandlers } from './nativeSessionsFake';
 import { createLabSessionLinks } from './sessionLinksFake';
 import { createLabTeam, seedLabTeam, teammatesHandlers } from './teammatesFake';
 import { withSignedOutClaude } from './scenarios/signedOutClaude';
@@ -281,6 +282,7 @@ export function createLabHost(options: LabHostOptions = {}): LabHost {
     nano_chatgpt_v1: (args) => nanoChatGptHandler(state, args),
     ...dictationHandlers(state, clock),
     ...sessionToolsHandlers(runtime, seed.nativeHistory ?? EMPTY_NATIVE_HISTORY, undefined, sessionLinks.adopt),
+    ...nativeSessionsHandlers(state),
     ...pipelineLibraryHandlers(runtime),
     ...teammatesHandlers(runtime, bus, team),
     ...boardHandlers(runtime, bus, team, boards),

@@ -53,6 +53,7 @@ mod placement_api;
 mod plugins;
 mod review_api;
 mod session_links;
+mod session_open_api;
 mod session_placement;
 #[cfg(test)]
 mod session_tools_contract_tests;
@@ -1103,6 +1104,8 @@ pub fn run() -> Result<(), tauri::Error> {
             review_api::workspace_review_v1,
             placement_api::workspace_placement_v1,
             adopt_api::workspace_adopt_v1,
+            session_open_api::workspace_native_sessions_v1,
+            session_open_api::workspace_bind_native_session_v1,
             pipeline_library::pipeline_library_v1,
             board::board_command_v1,
             fusion::fusion_command_v1,

@@ -331,6 +331,22 @@ test.describe('continue elsewhere', () => {
     await page.getByRole('button', { name: 'Details' }).click();
     await expect(page.getByRole('complementary', { name: 'Chat details' })).toContainText('Started in the Pi terminal app.');
   });
+
+  test('opens an existing Codex session with its history from the project menu', async ({ lab, page }) => {
+    await lab.open();
+    await lab.sidebar.getByRole('button', { name: 'Options for piui' }).press('Enter');
+    await page.getByRole('menuitem', { name: 'Open existing session…' }).press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Open existing session' });
+    const harness = dialog.getByRole('combobox', { name: 'Harness' });
+    await expect(harness).toBeFocused();
+    await harness.press('ArrowDown');
+    await harness.press('ArrowDown');
+    await expect(harness).toHaveValue('codex');
+    await dialog.getByRole('button', { name: 'Codex saved session 2 Desktop' }).press('Enter');
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('heading', { level: 1, name: 'Codex saved session 2' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Conversation messages' })).toContainText('Message from the original session');
+  });
 });
 
 for (const theme of ['light', 'dark'] as const) {
