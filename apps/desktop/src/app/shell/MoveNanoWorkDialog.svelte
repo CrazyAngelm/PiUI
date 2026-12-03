@@ -242,10 +242,12 @@
               {/each}
             </ul>
             {#if filesMissing}<p>{$t(native ? 'All archived chat files must be available to move this conversation.' : 'Only available chat files will be sent.')}</p>{/if}
-            <label class="approval">
-              <input type="checkbox" bind:checked={approvedFiles} />
-              <span>{$t(availableFiles.length ? 'Send the available chat files' : 'Move without the unavailable chat files')}</span>
-            </label>
+            {#if !native || !filesMissing}
+              <label class="approval">
+                <input type="checkbox" bind:checked={approvedFiles} />
+                <span>{$t(availableFiles.length ? 'Send the available chat files' : 'Move without the unavailable chat files')}</span>
+              </label>
+            {/if}
           </fieldset>
         {/if}
       {:else if selected && localDeviceId}

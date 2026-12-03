@@ -81,7 +81,7 @@ test('receive work by keyboard and explicitly trust the exact received folder', 
   await expect(page.getByRole('heading', { name: 'Received Nano work' })).toBeVisible();
 });
 
-test('open device handoff for a Codex conversation without a Nano Web copy option', async ({ lab, page }) => {
+test('hand off a Codex conversation and wait for destination activation', async ({ lab, page }) => {
   await lab.open('demo', '&nano=signed-in&execution=on');
   const title = 'Investigate crash on startup';
   await lab.chat(title).click();
@@ -95,6 +95,17 @@ test('open device handoff for a Codex conversation without a Nano Web copy optio
   await page.keyboard.press('Space');
   await expect(dialog.getByText(/Close this conversation in any other client/)).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Continue in Nano Web' })).toHaveCount(0);
+  const move = dialog.getByRole('button', { name: 'Move', exact: true });
+  await move.press('Enter');
+  await expect(dialog.getByRole('status')).toHaveText('Paused here. Destination confirmation is still pending.');
+  await dialog.getByRole('button', { name: 'Check destination' }).press('Enter');
+  await expect(dialog.getByRole('status')).toHaveText('Active on the destination. You can close this device.');
+  const calls = await page.evaluate(() => window.__piuiLabNanoMoves ?? []);
+  expect(calls).toHaveLength(2);
+  expect(calls[1]).toEqual({ ...calls[0], attachmentIds: [] });
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(lab.main.getByRole('textbox', { name: 'Message' })).toHaveCount(0);
 });
 
 test('hide connected work when the server capability is unavailable', async ({ lab, page }) => {
