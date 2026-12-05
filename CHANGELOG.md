@@ -6,6 +6,12 @@ Nano Desktop is currently a developer preview. Versions before 1.0 may change wi
 
 ## [Unreleased]
 
+## [0.3.20] - 2026-12-05
+
+### Added
+
+- Use the paired-phone workbench in a mobile layout with light and dark themes.
+
 ### Fixed
 
 - File links in answers use **Save as** when clicked if the host finds the file by name or project-relative path. Images with those destinations preview inline. Unavailable files stay copyable.
@@ -490,7 +496,8 @@ PiUI is now a desktop workbench for native agent harnesses and multi-agent pipel
 - Added cache-first session discovery, bounded transcript rendering, explicit project trust, personal chats, and typed local Pi RPC streaming.
 - Added safe rebuildable indexing, versioned host contracts, extension manifest validation, fake runtime scenarios, and platform/security foundations.
 
-[Unreleased]: https://github.com/CrazyAngelm/PiUI/compare/v0.3.19...HEAD
+[Unreleased]: https://github.com/CrazyAngelm/PiUI/compare/v0.3.20...HEAD
+[0.3.20]: https://github.com/CrazyAngelm/PiUI/compare/v0.3.19...v0.3.20
 [0.3.19]: https://github.com/CrazyAngelm/PiUI/compare/v0.3.18...v0.3.19
 [0.3.16]: https://github.com/CrazyAngelm/PiUI/compare/v0.3.15...v0.3.16
 [0.3.15]: https://github.com/CrazyAngelm/PiUI/compare/v0.3.14...v0.3.15
