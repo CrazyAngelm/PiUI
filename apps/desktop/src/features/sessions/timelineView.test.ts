@@ -5,6 +5,7 @@ import {
   groupTimelineBlocks,
   groupTranscriptBlocks,
   isSilentReasoning,
+  PROMPT_ECHO_PREFIX,
   timelineBlockDisplayLabel,
   type TimelineTurnProcess,
   type TimelineViewItem,
@@ -675,5 +676,42 @@ describe('a steer the runtime has not reported yet', () => {
     expect(during[0]).toBe(before[0]);
     expect(during[1]).toBe(before[1]);
     expect(shape(during)).toEqual(['block:user', 'process[note (tool)]', 'block:piui-steer-echo:r1']);
+  });
+});
+
+describe('a message that starts a turn while the previous answer is on screen', () => {
+  const user = block('user', 'user');
+  const plan = withText(block('plan', 'assistant'), 'Plan');
+  const tool = block('tool', 'tool');
+  const answer = withText(block('answer', 'assistant'), 'The OLD answer');
+  const logged = block('logged', 'tool');
+  // A finished turn whose last reply is followed by one more logged call.
+  const finished = [user, plan, tool, answer, logged];
+  const prompt = block(`${PROMPT_ECHO_PREFIX}r2`, 'user', 'streaming');
+  const steer = block('piui-steer-echo:r2', 'user', 'streaming');
+  const reported = block('u2', 'user');
+
+  it('keeps the old answer in the chat while the message waits for the runtime, exactly as before and after it is reported', () => {
+    const before = shape(groupTranscriptBlocks(finished, false));
+    const waiting = shape(groupTranscriptBlocks([...finished, prompt], true));
+    const after = shape(groupTranscriptBlocks([...finished, reported], true));
+
+    expect(before).toEqual(['block:user', 'process[plan (tool)]', 'block:answer', 'process[(logged)]']);
+    expect(waiting).toEqual([...before, `block:${PROMPT_ECHO_PREFIX}r2`]);
+    expect(after).toEqual([...before, 'block:u2']);
+    expect(processes(groupTranscriptBlocks([...finished, prompt], true)).map((item) => item.live)).toEqual([undefined, undefined]);
+  });
+
+  it('is the difference from a steer, which still joins the turn that works', () => {
+    // The same blocks with a steer: the agent is said to be working on that turn, so its answer is a note inside the process.
+    expect(shape(groupTranscriptBlocks([...finished, steer], true))).toEqual(['block:user', 'process[plan (tool) answer (logged)]', 'block:piui-steer-echo:r2']);
+  });
+
+  it('keeps the chat grouping stable between the waiting message and the reported one', () => {
+    const group = createTimelineGrouper();
+    const waiting = group([...finished, prompt], true);
+    const settled = group([...finished, reported], true);
+
+    for (let index = 0; index < 4; index += 1) expect(settled[index]).toBe(waiting[index]);
   });
 });

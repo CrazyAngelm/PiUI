@@ -2,8 +2,11 @@
   import { useTranslation } from '../features/locale/context';
   import { useConversationPresentation } from '../shared/conversation/context';
   import { toasts } from '../lib/ui';
+  import LocalFileLink from './LocalFileLink.svelte';
+  import { chatFileMention } from './chatFileMention';
   const t = useTranslation();
   const presentation = useConversationPresentation();
+  const chatFiles = $derived(presentation.chatFiles?.enabled() ? presentation.chatFiles : undefined);
   import { createMarkdownParser, type InlineNode, type ListItemNode, type MarkdownBlock } from './markdown';
   import { mathSource, typesetMath } from './mathTypeset';
 
@@ -55,6 +58,17 @@
     return language || 'Code';
   }
 
+  function plainLabel(nodes: InlineNode[]): string {
+    return nodes.map((node) => {
+      switch (node.kind) {
+        case 'text': case 'code': case 'math': return node.text;
+        case 'image': return node.alt;
+        case 'link': return plainLabel(node.label);
+        case 'strong': case 'emphasis': case 'delete': return plainLabel(node.children);
+      }
+    }).join('');
+  }
+
   function isWebUrl(href: string): boolean {
     try {
       const { protocol } = new URL(href);
@@ -94,20 +108,22 @@
   }
 </script>
 
-{#snippet inline(nodes: InlineNode[])}
+{#snippet inline(nodes: InlineNode[], linkLabel = false)}
   {#each nodes as node}
     {#if node.kind === 'strong'}
-      <strong>{@render inline(node.children)}</strong>
+      <strong>{@render inline(node.children, linkLabel)}</strong>
     {:else if node.kind === 'emphasis'}
-      <em>{@render inline(node.children)}</em>
+      <em>{@render inline(node.children, linkLabel)}</em>
     {:else if node.kind === 'delete'}
-      <del>{@render inline(node.children)}</del>
+      <del>{@render inline(node.children, linkLabel)}</del>
     {:else if node.kind === 'code'}
       <code class="inline-code">{node.text}</code>
     {:else if node.kind === 'math'}
       {#key node.text}<span class="math" class:math--display={node.display} data-tex={mathSource(node.text)}>{node.text}</span>{/key}
     {:else if node.kind === 'link'}
-      {#if isWebUrl(node.href)}
+      {#if linkLabel}
+        {@render inline(node.label, true)}
+      {:else if isWebUrl(node.href)}
         <span
           class="safe-link"
           role="link"
@@ -115,23 +131,34 @@
           title={node.title ?? node.href}
           data-link-url={rich ? node.href : undefined}
           onclick={() => void openLink(node.href)}
-          onkeydown={(event) => onLinkKey(event, () => void openLink(node.href))}>{@render inline(node.label)}</span>
+          onkeydown={(event) => onLinkKey(event, () => void openLink(node.href))}>{@render inline(node.label, true)}</span>
       {:else}
-        <!-- A path or other non-web address is text for the reader to copy; nothing here is opened. -->
-        <span
-          class="local-link"
-          role="button"
-          tabindex={printMode ? undefined : 0}
-          title={node.href}
-          aria-label={$t('Copy {0}', [node.href])}
-          onclick={() => void copyText(node.href, $t('Copied'))}
-          onkeydown={(event) => onLinkKey(event, () => void copyText(node.href, $t('Copied')), true)}>{@render inline(node.label)}</span>
+        {@const mention = chatFiles !== undefined && !printMode && !streaming ? chatFileMention(node.href) : undefined}
+        {#if chatFiles !== undefined && mention !== undefined}
+          {#key node}
+            <LocalFileLink href={node.href} {mention} files={chatFiles} image={node.image === true} alt={plainLabel(node.label)} copy={copyText}>{@render inline(node.label, true)}</LocalFileLink>
+          {/key}
+        {:else}
+          <!-- A path or other non-web address is text for the reader to copy; nothing here is opened. -->
+          <span
+            class="local-link"
+            role="button"
+            tabindex={printMode ? undefined : 0}
+            title={node.href}
+            aria-label={$t('Copy {0}', [node.href])}
+            onclick={() => void copyText(node.href, $t('Copied'))}
+            onkeydown={(event) => onLinkKey(event, () => void copyText(node.href, $t('Copied')), true)}>{@render inline(node.label, true)}</span>
+        {/if}
       {/if}
     {:else if node.kind === 'image'}
-      {#key JSON.stringify([node.href, node.alt])}
-        <!-- The core never fetches Markdown URLs. Only a trusted owner may fill this empty slot. -->
-        <span class="inline-image"><span class="inline-image-host" data-image-url={rich ? node.href : undefined} data-image-alt={node.alt}></span><span class="inline-image-fallback">{node.alt || $t('Image')}</span></span>
-      {/key}
+      {#if linkLabel}
+        {node.alt || $t('Image')}
+      {:else}
+        {#key JSON.stringify([node.href, node.alt])}
+          <!-- The core never fetches Markdown URLs. Only a trusted owner may fill this empty slot. -->
+          <span class="inline-image"><span class="inline-image-host" data-image-url={rich ? node.href : undefined} data-image-alt={node.alt}></span><span class="inline-image-fallback">{node.alt || $t('Image')}</span></span>
+        {/key}
+      {/if}
     {:else}
       {node.text}
     {/if}

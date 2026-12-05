@@ -4,7 +4,7 @@ import { translate } from '../language';
 import { feedRu } from './feed';
 
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8');
-const sources = ['../../../components/MarkdownContent.svelte', '../../../shared/conversation/CompactionNote.svelte', '../../../shared/conversation/FullAnswerNotice.svelte'].map(read);
+const sources = ['../../../components/MarkdownContent.svelte', '../../../components/LocalFileLink.svelte', '../../../shared/conversation/CompactionNote.svelte', '../../../shared/conversation/FullAnswerNotice.svelte'].map(read);
 
 /** Every literal the feed components pass to the translator. */
 function keys(): string[] {
@@ -19,10 +19,12 @@ describe('Russian copy for the chat feed', () => {
     expect(phrases).toContain('Link copied');
     expect(phrases).toContain('Context compaction failed');
     expect(phrases).toContain('This answer was shortened.');
+    expect(phrases).toContain('Save {0}');
     expect(phrases.filter((phrase) => translate(phrase, 'ru') === phrase)).toEqual([]);
   });
 
   it('keeps the placeholder of the copy label', () => {
     expect(feedRu['Copy {0}']).toContain('{0}');
+    expect(feedRu['Save {0}']).toContain('{0}');
   });
 });

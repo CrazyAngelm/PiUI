@@ -550,7 +550,7 @@
     const effectiveMode = running ? 'follow-up' : 'prompt';
     const id = crypto.randomUUID();
     const known = userBlockIds(snapshot.blocks);
-    steerEchoes.beginSubmission(sessionId, { id, text: displayText, images: imageIds.length, known, submission: 'preparing' });
+    steerEchoes.beginSubmission(sessionId, { id, text: displayText, images: imageIds.length, known, submission: 'preparing', ...(running ? {} : { startsTurn: true }) });
     busy = true;
     error = '';
     let accepted = false;

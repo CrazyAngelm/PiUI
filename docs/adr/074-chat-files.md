@@ -49,8 +49,8 @@ history stays native; a signed-out app and safe mode make no call.
   video, PDF, text or other; the name is only a label. A PNG named `.txt` is an
   image. SVG is a card, never an image (it can carry script or links).
 - **Previews are bytes, shown as `blob:` URLs.** `preview` returns base64 for
-  an image up to 20 MiB, audio or video up to 64 MiB. The WebView makes one
-  `blob:` URL per file, three transfers at a time, and revokes every URL when the
+  an image up to 20 MiB, audio or video up to 64 MiB. The WebView makes
+  `blob:` URLs for previews, runs three transfers at a time, and revokes every URL when the
   chat closes. One memory budget per chat (192 MiB) is shared by the gallery,
   the widgets and the cards: a file's listed size is reserved before its bytes
   are requested, a chat over its budget refuses the next preview instead of
@@ -98,6 +98,23 @@ history stays native; a signed-out app and safe mode make no call.
   there is registered with origin `returned`. Absolute paths, `..`, drive
   letters and UNC names are refused (`null`). The Intelligent UI renderer
   calls `resolve` and then `preview`.
+- **Names in a message's Markdown (amendment, unreleased).** A local file link
+  resolves by name when the reader activates it. A match runs **Save as**
+  through the existing `save` command using the host's opaque file id. An
+  unavailable file falls back to copying the original destination. An image
+  resolves when drawn and previews the resolved id. Each image slot holds and
+  releases its own `blob:` URL under the shared chat media budget. A file
+  whose preview fails can still be saved. Only the outer link acts when a
+  Markdown link contains an image label.
+  `components/chatFileMention.ts` accepts bare names and project-relative
+  paths such as `out/report.xlsx`, with percent-encoding for literal query
+  and fragment characters. Non-web URLs, absolute paths, drive letters,
+  UNC paths, parent folders, raw queries and fragments, control characters and
+  names over the host's byte limit stay copyable. Safe mode, remote viewers
+  and views without a Save as action use the standard copy action throughout.
+  The Pi bridge reports files for `write`/`edit`, an image `read` and inline
+  image results. A picture saved by a shell command can be displayed when the
+  answer links to it by a name the host can resolve.
 - **Safe mode refuses all six commands.** No network call, no account. The
   remote-access allowlist (ADR-062) does not list the command: a remote viewer
   cannot see or save a file on the computer.

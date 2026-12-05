@@ -1263,3 +1263,16 @@ test("Pi emits file events for written paths, an image file read and returned in
     assert.ok((await adapter.snapshot()).blocks.every((block) => !JSON.stringify(block).includes(tinyPng)));
   } finally { await adapter.dispose(); }
 });
+
+test("Pi reports no file for paths a shell command only printed, so the chat resolves names through the host", async () => {
+  const events = [];
+  const adapter = await createPiAdapter(config(), (event) => events.push(event));
+  try {
+    await runScenario(adapter, events, "shellOutput");
+    // The tool block is there, with the text it printed; no `file` frame names photo.png or report.xlsx.
+    const tool = (await adapter.snapshot()).blocks.find((block) => block.kind === "tool");
+    assert.equal(tool?.toolName, "bash");
+    assert.match(tool?.text ?? "", /out\/report\.xlsx/);
+    assert.deepEqual(events.filter((event) => event.type === "file"), []);
+  } finally { await adapter.dispose(); }
+});

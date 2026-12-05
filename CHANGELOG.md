@@ -4,6 +4,13 @@ All notable changes to Nano Desktop (formerly PiUI) are documented here.
 
 Nano Desktop is currently a developer preview. Versions before 1.0 may change without a stable migration promise; changes to typed host contracts remain versioned under `contracts/`.
 
+## [Unreleased]
+
+### Fixed
+
+- File links in answers use **Save as** when clicked if the host finds the file by name or project-relative path. Images with those destinations preview inline. Unavailable files stay copyable.
+- While a new message waits for the agent's runtime to report it, the previous turn's answer no longer folds behind the work control and comes back.
+
 ## [0.3.19] - 2026-12-03
 
 ### Added
