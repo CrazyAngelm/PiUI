@@ -176,7 +176,10 @@ describe('inline structure', () => {
   it('keeps images inert: a link to the picture for everyone, an image slot only for a rich owner', () => {
     const source = '![A **diagram**](https://example.invalid/chart.png "Diagram")';
 
-    expect(parseInline(source)).toEqual([{ kind: 'link', label: [text('A diagram')], href: 'https://example.invalid/chart.png' }]);
+    expect(parseInline(source)).toEqual([{ kind: 'link', label: [text('A diagram')], href: 'https://example.invalid/chart.png', image: true }]);
+    // The link keeps the mark of its origin, so a trusted owner may still resolve a local picture of the chat.
+    expect(parseInline('![photo](out/photo.png)')).toEqual([{ kind: 'link', label: [text('photo')], href: 'out/photo.png', image: true }]);
+    expect(parseInline('[photo](out/photo.png)')).toEqual([{ kind: 'link', label: [text('photo')], href: 'out/photo.png' }]);
     expect(parseInline(source, true)).toEqual([{ kind: 'image', alt: 'A diagram', href: 'https://example.invalid/chart.png' }]);
     expect(parseInline('![blocked](javascript:alert(1))', true)).toEqual([{ kind: 'image', alt: 'blocked', href: 'javascript:alert(1)' }]);
     expect(parseInline('`![code](https://example.invalid/chart.png)`', true)[0]?.kind).toBe('code');

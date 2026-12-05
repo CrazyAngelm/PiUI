@@ -16,7 +16,8 @@ export type InlineNode =
   | { kind: 'code'; text: string }
   | { kind: 'math'; text: string; display: boolean }
   | { kind: 'image'; alt: string; href: string }
-  | { kind: 'link'; label: InlineNode[]; href: string; title?: string };
+  /** `image`: written as `![alt](href)` but shown as a link, because only a trusted rich owner may fill an image slot. */
+  | { kind: 'link'; label: InlineNode[]; href: string; title?: string; image?: true };
 
 export interface ListItemNode {
   /** GFM task item: present only for `- [ ]` and `- [x]`. */
@@ -242,7 +243,7 @@ function appendInline(nodes: InlineNode[], token: RawToken, context: Context): v
       const alt = inlineText(convertInline(token.tokens, context));
       // Only a trusted rich owner may fill an image slot; everyone else gets the description as a link.
       if (context.rich) nodes.push({ kind: 'image', alt, href });
-      else if (href !== '') nodes.push({ kind: 'link', label: [{ kind: 'text', text: alt || href }], href });
+      else if (href !== '') nodes.push({ kind: 'link', label: [{ kind: 'text', text: alt || href }], href, image: true });
       else pushText(nodes, alt);
       return;
     }

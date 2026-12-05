@@ -211,6 +211,15 @@ const scenarios = {
     ] }, isError: false }),
     { type: "agent_settled" },
   ],
+  // A shell command that generated a picture and a spreadsheet and printed where it put them. The result is
+  // text only: a path in tool output is not a file report, so the bridge stays silent (the chat resolves the
+  // names the answer mentions through the host instead).
+  shellOutput: [
+    { type: "agent_start" },
+    tool("tool_execution_start", "call-sh1", "bash", { args: { command: "python make_report.py" } }),
+    tool("tool_execution_end", "call-sh1", "bash", { result: { content: [{ type: "text", text: "saved out/photo.png and out/report.xlsx" }] }, isError: false }),
+    { type: "agent_settled" },
+  ],
   surfaces: [
     { type: "agent_start" },
     { type: "extension_ui_request", id: "native-notify", method: "notify", message: "Deployed to /srv/app", notifyType: "warning" },

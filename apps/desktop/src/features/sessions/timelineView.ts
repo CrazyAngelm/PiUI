@@ -172,12 +172,21 @@ function isTransparent(block: TimelineBlock): boolean {
 }
 
 /**
+ * The id prefix of the message the composer shows for a send that starts a turn (the agent was idle).
+ * It waits for the runtime to report it, like a steer, but it is never one: the turn before it is over.
+ */
+export const PROMPT_ECHO_PREFIX = 'piui-prompt-echo:';
+
+/**
  * A message steered into a running turn that the runtime has not reported yet
  * (the chat shows it as a user block that is still `streaming`). It is not a
- * new turn: the agent is still working on the old one.
+ * new turn: the agent is still working on the old one. A message that starts a
+ * turn (`PROMPT_ECHO_PREFIX`) also waits as a `streaming` user block, but it
+ * must not reopen the finished turn before it: that turn's answer would fold
+ * behind the process while the message waits, and come back when it is reported.
  */
 function isPendingSteer(block: TimelineBlock): boolean {
-  return block.kind === 'user' && block.status === 'streaming';
+  return block.kind === 'user' && block.status === 'streaming' && !block.id.startsWith(PROMPT_ECHO_PREFIX);
 }
 
 /**

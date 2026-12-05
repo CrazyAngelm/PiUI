@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { untrack, type Snippet } from 'svelte';
+  import { untrack, onDestroy, type Snippet } from 'svelte';
   import { chatFilesSource } from '../../interactive/chatFilesSource';
+  import { chatFileMentions } from '../../interactive/chatFileMentions';
   import type { MediaGate } from '../files/mediaGate';
   import { interactiveDecoration, type InteractiveAppTarget, type InteractiveReplyBlock } from '../../interactive/decorate';
   import { language } from '../../../features/locale/language';
@@ -66,8 +67,18 @@
     void [running, replyBlock, onReply];
     decorateMessage?.refresh();
   });
+  // A local file name in an answer is checked against this chat's files by the host (ADR-074). Safe mode and a
+  // view that cannot save files get none, so such a name stays the copyable text it was.
+  const chatFiles = chatFileMentions({
+    source: chatFilesSource(() => props.historySessionId),
+    enabled: () => interactive && props.historySessionId !== undefined && props.onDownloadAttachment !== undefined,
+    save: () => props.onDownloadAttachment,
+    gate: untrack(() => props.mediaGate),
+  });
+  onDestroy(() => chatFiles.dispose());
   setConversationPresentation({
     notify(level, message) { toasts[level](message); },
+    chatFiles,
     // The host owns opening addresses (AGENTS.md); with no route a link is copied for the reader.
     openLink: async (url) => (await onOpenLink?.(url)) ?? false,
     renderer(block) {

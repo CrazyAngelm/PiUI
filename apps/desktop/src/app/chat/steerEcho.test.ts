@@ -37,6 +37,10 @@ describe('steer echoes', () => {
     ]);
   });
 
+  it('shows the echo of a send that starts a turn under its own id, so it never joins the finished turn before it', () => {
+    expect(echoBlocks([{ ...echo('r1', 'Hello'), startsTurn: true }, echo('r2', 'Steer')]).map((block) => block.id)).toEqual(['piui-prompt-echo:r1', 'piui-steer-echo:r2']);
+  });
+
   it('collects the ids of user messages only', () => {
     expect([...userBlockIds([user('u1', 'a'), tool('t1'), user('u2', 'b')])]).toEqual(['u1', 'u2']);
   });

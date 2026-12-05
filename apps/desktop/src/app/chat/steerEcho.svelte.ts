@@ -1,5 +1,6 @@
 import { SvelteMap } from 'svelte/reactivity';
 import type { TimelineBlock } from '../../host-api/types';
+import { PROMPT_ECHO_PREFIX } from '../../features/sessions/timelineView';
 import { splitImageMarkers } from './composer/mentions';
 
 /**
@@ -16,6 +17,8 @@ export interface SteerEcho {
   /** The chat's user messages when this one was sent: none of them is it. */
   readonly known: ReadonlySet<string>;
   readonly submission?: 'preparing' | 'sending';
+  /** The agent was idle: this message starts a turn and is never a steer of the one before it. */
+  readonly startsTurn?: boolean;
 }
 
 const ECHO_ID = 'piui-steer-echo:';
@@ -66,7 +69,7 @@ export function visibleEchoes(echoes: readonly SteerEcho[], blocks: readonly Tim
 export function echoBlocks(echoes: readonly SteerEcho[]): TimelineBlock[] {
   return echoes.map((echo) => {
     const markers = Array.from({ length: echo.images }, () => '[image]').join('\n');
-    return { id: `${ECHO_ID}${echo.id}`, kind: 'user', label: 'You', text: markers ? `${echo.text}\n\n${markers}` : echo.text, status: 'streaming' };
+    return { id: `${echo.startsTurn === true ? PROMPT_ECHO_PREFIX : ECHO_ID}${echo.id}`, kind: 'user', label: 'You', text: markers ? `${echo.text}\n\n${markers}` : echo.text, status: 'streaming' };
   });
 }
 
