@@ -1,4 +1,4 @@
-import { hostInvoke, hostListen } from './transport';
+import { desktopAvailable, hostInvoke, hostListen } from './transport';
 import { workspaceError } from './workspaceClient';
 import {
   COMPOSER_DROP_EVENT,
@@ -154,8 +154,11 @@ export async function composerCatalog(sessionId: string): Promise<ComposerCatalo
 }
 
 function isDropEvent(value: unknown): value is ComposerDropEvent {
-  return isRecord(value) && value.protocol === 1 && ['enter', 'leave', 'drop'].includes(value.type as string)
-    && (value.type !== 'drop' || typeof value.dropId === 'string')
+  return isRecord(value) && value.protocol === 1 && ['enter', 'leave', 'drop', 'paste'].includes(value.type as string)
+    && ((value.type !== 'drop' && value.type !== 'paste') || typeof value.dropId === 'string')
+    && (value.type !== 'paste' || typeof value.target === 'string')
+    && (value.position === undefined
+      || (Array.isArray(value.position) && value.position.length === 2 && value.position.every(Number.isSafeInteger)))
     && (value.count === undefined || (Number.isSafeInteger(value.count) && (value.count as number) >= 0));
 }
 
@@ -164,4 +167,11 @@ export function listenComposerDrops(handler: (event: ComposerDropEvent) => void)
   return hostListen<unknown>(COMPOSER_DROP_EVENT, (payload) => {
     if (isDropEvent(payload)) handler(payload);
   });
+}
+
+/** Identifies a focused Windows composer to the native file-paste accelerator. */
+export function setComposerPasteTarget(target: string | null): void {
+  if (desktopAvailable && navigator.platform.startsWith('Win')) {
+    void hostInvoke('workspace_composer_paste_target_v1', { target }).catch(() => undefined);
+  }
 }

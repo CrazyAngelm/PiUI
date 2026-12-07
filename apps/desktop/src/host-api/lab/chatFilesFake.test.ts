@@ -24,7 +24,7 @@ async function listed(host: LabHost, id: string): Promise<ChatFileV1[]> {
 }
 
 describe('UI Lab chat files', () => {
-  it('reports the demo chat files against its file-change block and previews the media', async () => {
+  it('reports demo chat files and previews media and literal source', async () => {
     const host = labHost();
     const id = sessionId(host, LAB_CHAT_FILES_SESSION_TITLE);
     const block = host.state.sessions.get(id)?.blocks.find((candidate) => candidate.toolName === 'fileChange');
@@ -34,7 +34,7 @@ describe('UI Lab chat files', () => {
     const [image, audio, source, program] = all;
     expect([image?.kind, image?.previewable]).toEqual(['image', true]);
     expect([audio?.kind, audio?.previewable]).toEqual(['audio', true]);
-    expect([source?.kind, source?.previewable, source?.openable]).toEqual(['text', false, true]);
+    expect([source?.kind, source?.previewable, source?.openable]).toEqual(['text', true, true]);
     expect([program?.openable, program?.previewable, program?.revealable]).toEqual([false, false, true]);
 
     const preview = await files<Extract<ChatFilesResult, { type: 'preview' }>>(host, { type: 'preview', sessionId: id, fileId: image?.id });
@@ -43,8 +43,10 @@ describe('UI Lab chat files', () => {
     const sound = await files<Extract<ChatFilesResult, { type: 'preview' }>>(host, { type: 'preview', sessionId: id, fileId: audio?.id });
     expect(sound.mediaType).toBe('audio/wav');
     expect(atob(sound.data).startsWith('RIFF')).toBe(true);
-    // A document is a card: no preview, but Open, Save as and Reveal work. A program is never opened.
-    expect(await code(files(host, { type: 'preview', sessionId: id, fileId: source?.id }))).toBe('CHAT_FILE_NOT_PREVIEWABLE');
+    const text = await files<Extract<ChatFilesResult, { type: 'preview' }>>(host, { type: 'preview', sessionId: id, fileId: source?.id });
+    expect(text).toMatchObject({ mediaType: 'text/plain', fileId: source?.id });
+    expect(atob(text.data)).toContain('<example>literal source</example>');
+    expect(await code(files(host, { type: 'preview', sessionId: id, fileId: program?.id }))).toBe('CHAT_FILE_NOT_PREVIEWABLE');
     expect(await files(host, { type: 'save', sessionId: id, fileId: source?.id })).toMatchObject({ type: 'saved', saved: true });
     expect(await files(host, { type: 'reveal', sessionId: id, fileId: program?.id })).toMatchObject({ type: 'revealed' });
     expect(await files(host, { type: 'open', sessionId: id, fileId: source?.id })).toMatchObject({ type: 'opened' });

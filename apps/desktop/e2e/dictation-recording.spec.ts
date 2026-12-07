@@ -54,6 +54,25 @@ test('a recording in a chat leaves only Cancel, Stop and Send, and Cancel gives 
   lab.expectNoErrors();
 });
 
+test('a requested dictation send still reaches the original chat after switching tabs', async ({ lab, page }) => {
+  await openChat(lab);
+  const field = page.getByRole('textbox', { name: 'Message', exact: true });
+  await field.fill('Recorded in the first chat.');
+  await dictate(page).click();
+  await expectRecording(page);
+  await page.getByRole('button', { name: 'Stop dictation and send' }).click();
+  await lab.chat(/^Streaming markdown renderer spike/).click();
+  await expect(page.getByRole('heading', { name: 'Streaming markdown renderer spike' })).toBeVisible();
+  const words = 'This is synthetic dictated text.';
+  const transcript = page.getByRole('region', { name: 'Conversation messages' });
+  await expect(transcript.getByText(words, { exact: false })).toHaveCount(0);
+
+  await lab.chat(/Route host calls through one transport/).click();
+  await expect(transcript.getByText(words, { exact: false })).toBeVisible();
+  await expect(field).toHaveValue('');
+  lab.expectNoErrors();
+});
+
 test('Escape cancels a recording the same way', async ({ lab, page }) => {
   await openChat(lab);
   await dictate(page).click();

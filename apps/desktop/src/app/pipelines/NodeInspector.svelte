@@ -641,6 +641,7 @@
     min-height: 0;
   }
   .inspector :global(.piui-tabs__bar) {
+    flex-wrap: wrap;
     padding: 0 var(--piui-space-3);
   }
   .inspector :global(.piui-tabs__panel) {
@@ -649,6 +650,8 @@
   }
   .body {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: anywhere;
     gap: var(--piui-space-4);
     padding: var(--piui-space-4) var(--piui-space-4) var(--piui-space-8);
   }

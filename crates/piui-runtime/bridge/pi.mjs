@@ -518,6 +518,15 @@ export async function createPiAdapter(config, emit, _coordinatorRequest, _boardR
     const markers = Array.from({ length: images }, () => "[image]").join("\n");
     return text ? `${text}\n\n${markers}` : markers;
   };
+  // The live event has no session-entry id. Pi saves the native message
+  // identity with the entry, so a fresh branch can resolve the live block.
+  const liveUserId = (message) => {
+    if (typeof message.id === "string" && message.id) return opaque("pi-message", message.id);
+    if (Number.isSafeInteger(message.timestamp) && message.timestamp > 0) {
+      return opaque("pi-user", JSON.stringify([message.timestamp, userText(message)]));
+    }
+    return undefined;
+  };
   // Native image input (Pi RPC `images`: ImageContent). Only a model that
   // declares image input receives them; nothing is ever dropped silently.
   const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
@@ -923,7 +932,7 @@ export async function createPiAdapter(config, emit, _coordinatorRequest, _boardR
         break;
       case "message_start": {
         if (frame.message?.role === "user") {
-          const id = opaque("pi-message", frame.message.id ?? `user-${++blockSequence}`);
+          const id = liveUserId(frame.message) ?? opaque("pi-message", `user-${++blockSequence}`);
           putBlock({ id, kind: "user", label: "You", status: "complete", text: userText(frame.message) });
         } else if (frame.message?.role === "assistant") streamTimestamp = frame.message.timestamp;
         break;
@@ -1132,9 +1141,12 @@ export async function createPiAdapter(config, emit, _coordinatorRequest, _boardR
     // the cut names on the branch Pi is on, then let Pi branch before it.
     const opened = await request("get_entries").catch(() => undefined);
     if (!Array.isArray(opened?.entries)) throw abandon("branch-unsupported", "This chat cannot be branched natively.");
-    const point = activeBranch(opened.entries, opened.leafId)
-      .find((entry) => entry?.type === "message" && entry.message?.role === "user" && typeof entry.id === "string" && opaque("pi-entry", entry.id) === cut);
-    if (!point) throw abandon("branch-point-not-found", "That message is no longer in the chat this one branches from.");
+    const points = activeBranch(opened.entries, opened.leafId)
+      .filter((entry) => entry?.type === "message" && entry.message?.role === "user" && typeof entry.id === "string"
+        && (opaque("pi-entry", entry.id) === cut || liveUserId(entry.message) === cut));
+    // An ambiguous live identity does not identify a safe cut.
+    if (points.length !== 1) throw abandon("branch-point-not-found", "That message is no longer in the chat this one branches from.");
+    const [point] = points;
     // An extension that cancels the fork, or an entry Pi will not fork from, leaves the source as it was.
     const forked = await request("fork", { entryId: point.id }).catch(() => undefined);
     if (forked?.cancelled !== false) throw abandon("branch-unsupported", "This chat cannot be branched natively.");

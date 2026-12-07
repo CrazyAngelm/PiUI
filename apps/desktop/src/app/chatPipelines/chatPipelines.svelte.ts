@@ -9,7 +9,9 @@
  */
 import { SvelteSet } from 'svelte/reactivity';
 import { hostSupports, remoteMode } from '../nano/remoteMode';
-import type { HarnessKind, PermissionMode, WorkspaceModel } from '../../../../../contracts/workspace-v15';
+import { teammates } from '../team/teammatesStore.svelte';
+import { choicePrompt, readPipelineChoice } from './automaticSelection';
+import type { HarnessKind, PermissionMode, SessionSnapshot, WorkspaceModel } from '../../../../../contracts/workspace-v15';
 import {
   orchestrationError,
   orchestrationHost,
@@ -67,6 +69,19 @@ export class ChatPipelineError extends Error {
   }
 }
 
+interface AutomaticPreparation {
+  readonly id: string;
+  readonly workspaceId: string;
+}
+
+interface AutomaticSelection extends AutomaticPreparation {
+  readonly message: string;
+  readonly prompt: string;
+  readonly choices: readonly ChatPipelineDetail[];
+  sawTurn: boolean;
+  launching: boolean;
+}
+
 const TERMINAL = new Set<OrchestrationRunV6['status']>(['succeeded', 'failed', 'cancelled']);
 
 export function runFinished(run: OrchestrationRunV6 | undefined): boolean {
@@ -86,6 +101,9 @@ export class ChatPipelinesStore {
   /** Answer text per finished run. */
   answers = $state<Record<string, string>>({});
   readonly loadingProjects = new SvelteSet<string>();
+
+  private readonly automatic = new Map<string, AutomaticPreparation | AutomaticSelection>();
+  automaticStatus = $state<Record<string, { pending: boolean; error?: string }>>({});
 
   private stopLive: (() => void) | undefined;
   private liveStarting = false;
@@ -344,7 +362,7 @@ export class ChatPipelinesStore {
   }
 
   /** A step's whole result text: its recorded output, else the agent's final native answer. */
-  private async stepText(step: PipelineStep, task: TaskRecord): Promise<string | undefined> {
+  async stepText(step: PipelineStep, task: TaskRecord, allowLastAnswer: boolean = true): Promise<string | undefined> {
     if (task.output?.text) return task.output.text;
     const sessionId = task.resultReference?.sessionId ?? task.execution?.id;
     if (sessionId && step.executor?.type !== 'script' && step.executor?.type !== 'plugin' && step.executor?.type !== 'pipeline') {
@@ -352,7 +370,7 @@ export class ChatPipelinesStore {
         const blocks = await this.readHistory(sessionId);
         const answers = blocks.filter((block) => block.kind === 'assistant' && block.text);
         const exact = task.resultReference?.blockId ? answers.find((block) => block.id === task.resultReference?.blockId) : undefined;
-        const text = (exact ?? answers.at(-1))?.text;
+        const text = (exact ?? (allowLastAnswer ? answers.at(-1) : undefined))?.text;
         if (text) return text;
       } catch {
         // Fall back to the recorded result fields.
@@ -393,6 +411,117 @@ export class ChatPipelinesStore {
     // Only the first message goes through the pipeline; follow-ups talk to the chat's agent.
     await this.startRun(detail, request.workspaceId, sessionId, inputs, request.safeMode);
     return sessionId;
+  }
+
+  /** An explicit per-message choice authorizes one launch from this project's saved catalog. */
+  async prepareAutomatic(workspaceId: string, sessionId: string, message: string, context: string): Promise<AutomaticSelection> {
+    if (this.automatic.has(sessionId)) throw new ChatPipelineError('Wait for the agent to choose a pipeline.');
+    const preparation = { id: crypto.randomUUID(), workspaceId };
+    this.automatic.set(sessionId, preparation);
+    this.automaticStatus = { ...this.automaticStatus, [sessionId]: { pending: true } };
+    try {
+      const [commands] = await Promise.all([this.loadCommands(workspaceId), teammates.ensure(workspaceId, true)]);
+      if (!commands || teammates.errors[workspaceId]) throw new ChatPipelineError('Pipelines could not be loaded. Try again.');
+      const saved = commands.filter(command => !teammates.byLaunchCommand(workspaceId, command.id));
+      const details = await Promise.allSettled(saved.map(command => this.detail(workspaceId, command.id, true)));
+      const choices = details.flatMap(result => {
+        if (result.status !== 'fulfilled' || !result.value.accepts) return [];
+        const detail = result.value;
+        const input = chatInput(detail.inputs);
+        return input && resolveRunInputs(detail.inputs, { [input.name]: message }).ok ? [detail] : [];
+      });
+      if (this.automatic.get(sessionId) !== preparation) throw new ChatPipelineError('Pipeline selection was cancelled.');
+      if (!choices.length) throw new ChatPipelineError('No saved pipeline can run with this message alone.');
+      const prompt = choicePrompt(preparation.id, choices.map(({ commandId, name }) => ({ commandId, name })), context);
+      const selection: AutomaticSelection = { ...preparation, message, prompt, choices, sawTurn: false, launching: false };
+      this.automatic.set(sessionId, selection);
+      return selection;
+    } catch (cause) {
+      this.cancelAutomatic(sessionId, preparation.id);
+      throw cause;
+    }
+  }
+
+  cancelAutomatic(sessionId: string, selectionId?: string): void {
+    if (selectionId && this.automatic.get(sessionId)?.id !== selectionId) return;
+    this.automatic.delete(sessionId);
+    if (!this.automaticStatus[sessionId]) return;
+    const { [sessionId]: _removed, ...rest } = this.automaticStatus;
+    this.automaticStatus = rest;
+  }
+
+  recheckAutomatic(allowed: (workspaceId: string, sessionId: string) => boolean): void {
+    for (const [sessionId, selection] of this.automatic) {
+      if (!allowed(selection.workspaceId, sessionId)) this.cancelAutomatic(sessionId, selection.id);
+    }
+  }
+
+  observeAutomaticStatus(sessionId: string, status: SessionSnapshot['session']['status']): void {
+    if (status === 'idle') return;
+    const selection = this.automatic.get(sessionId);
+    if (!selection) return;
+    if (status === 'closed' || status === 'failed' || status === 'stopping'
+      || !('prompt' in selection) || selection.launching) {
+      this.cancelAutomatic(sessionId, selection.id);
+    } else {
+      selection.sawTurn = true;
+    }
+  }
+
+  observeAutomatic(snapshot: SessionSnapshot, current: () => SessionSnapshot | undefined): void {
+    const sessionId = snapshot.session.id;
+    const selection = this.automatic.get(sessionId);
+    if (!selection) return;
+    if (!current()) {
+      this.cancelAutomatic(sessionId, selection.id);
+      return;
+    }
+    if (snapshot.session.status !== 'idle') {
+      this.observeAutomaticStatus(sessionId, snapshot.session.status);
+      return;
+    }
+    if (!('prompt' in selection) || selection.launching) return;
+    const decision = readPipelineChoice(snapshot.blocks, selection.id);
+    if (decision.kind === 'waiting' && !selection.sawTurn) return;
+    const choice = decision.kind === 'picked' && selection.choices.find(item => item.commandId === decision.commandId);
+    if (!choice || snapshot.session.workspaceId !== selection.workspaceId) {
+      this.failAutomatic(sessionId, selection.id, 'The agent did not select a saved pipeline.');
+      return;
+    }
+    // Keep the authorization cancellable while the saved pipeline is reloaded.
+    selection.launching = true;
+    void this.launchAutomatic(sessionId, selection, choice, current);
+  }
+
+  private failAutomatic(sessionId: string, selectionId: string, error: string): void {
+    if (this.automatic.get(sessionId)?.id !== selectionId) return;
+    this.automatic.delete(sessionId);
+    this.automaticStatus = { ...this.automaticStatus, [sessionId]: { pending: false, error } };
+  }
+
+  private async launchAutomatic(sessionId: string, selection: AutomaticSelection, choice: ChatPipelineDetail, current: () => SessionSnapshot | undefined): Promise<void> {
+    try {
+      const [fresh] = await Promise.all([
+        this.detail(selection.workspaceId, choice.commandId, true),
+        teammates.ensure(selection.workspaceId, true),
+      ]);
+      if (teammates.errors[selection.workspaceId]) throw new ChatPipelineError('Pipelines could not be loaded. Try again.');
+      if (fresh.teamId !== choice.teamId || fresh.pipelineId !== choice.pipelineId || teammates.byLaunchCommand(selection.workspaceId, fresh.commandId)) {
+        throw new ChatPipelineError('The selected pipeline changed. Ask the agent to choose again.');
+      }
+      const snapshot = current();
+      const decision = snapshot && readPipelineChoice(snapshot.blocks, selection.id);
+      if (this.automatic.get(sessionId) !== selection) return;
+      if (snapshot?.session.status !== 'idle' || snapshot.session.workspaceId !== selection.workspaceId
+        || decision?.kind !== 'picked' || decision.commandId !== choice.commandId) {
+        this.cancelAutomatic(sessionId, selection.id);
+        return;
+      }
+      await this.startRun(fresh, selection.workspaceId, sessionId, this.checkedInputs(fresh, selection.message, {}), false);
+      this.cancelAutomatic(sessionId, selection.id);
+    } catch (cause) {
+      this.failAutomatic(sessionId, selection.id, cause instanceof Error ? cause.message : 'Could not start the selected pipeline.');
+    }
   }
 
   /** Starts a run of the chat's pipeline for one message. */

@@ -263,6 +263,9 @@ fn the_golden_fixture_matches_the_rust_contract() {
     .expect("drop");
     let mut expected = fixture["dropEvents"][1].clone();
     expected["dropId"] = dropped.drop_id.clone().expect("drop id").into();
+    if cfg!(windows) {
+        expected["position"] = serde_json::json!([0, 0]);
+    }
     assert_eq!(serde_json::to_value(&dropped).expect("json"), expected);
     let leave = drop_event(&drops, false, &tauri::DragDropEvent::Leave).expect("leave");
     assert_eq!(
@@ -552,7 +555,7 @@ async fn picked_and_dropped_files_are_classified_without_touching_the_project() 
 
     // A drop is redeemed once, by id; the WebView never sends a path.
     let too_many: Vec<PathBuf> = (0..12).map(|_| outside.join("report.pdf")).collect();
-    let position = tauri::PhysicalPosition::new(0.0, 0.0);
+    let position = tauri::PhysicalPosition::new(125.0, 195.0);
     let event = drop_event(
         &drops,
         false,
@@ -562,6 +565,7 @@ async fn picked_and_dropped_files_are_classified_without_touching_the_project() 
         },
     )
     .expect("drop event");
+    assert_eq!(event.position, cfg!(windows).then_some([125, 195]));
     let serialized = serde_json::to_string(&event).expect("json");
     assert!(!serialized.contains("report"), "{serialized}");
     let drop_id = event.drop_id.expect("drop id");

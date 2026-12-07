@@ -6,6 +6,21 @@ Nano Desktop is currently a developer preview. Versions before 1.0 may change wi
 
 ## [Unreleased]
 
+## [0.3.21] - 2026-12-07
+
+### Added
+
+- Ask the chat agent to choose and start a saved pipeline for a message in a trusted local project.
+- Read source and text files in the right panel. On Linux, web links can also open in the in-app browser panel.
+
+### Fixed
+
+- Closing Settings returns to the screen you opened it from.
+- The pipeline editor has a resizable inspector and highlights the active step. Run cards show the plan before approval and keep the order of work clear.
+- Dictation stays with its original chat when you switch tabs while transcription is in progress.
+- On Windows, paste files copied in Explorer or drop files on the composer to insert their references.
+- Editing a Pi message resolves its persisted entry ID after the runtime refreshes the conversation.
+
 ## [0.3.20] - 2026-12-05
 
 ### Added
@@ -496,7 +511,8 @@ PiUI is now a desktop workbench for native agent harnesses and multi-agent pipel
 - Added cache-first session discovery, bounded transcript rendering, explicit project trust, personal chats, and typed local Pi RPC streaming.
 - Added safe rebuildable indexing, versioned host contracts, extension manifest validation, fake runtime scenarios, and platform/security foundations.
 
-[Unreleased]: https://github.com/CrazyAngelm/PiUI/compare/v0.3.20...HEAD
+[Unreleased]: https://github.com/CrazyAngelm/PiUI/compare/v0.3.21...HEAD
+[0.3.21]: https://github.com/CrazyAngelm/PiUI/compare/v0.3.20...v0.3.21
 [0.3.20]: https://github.com/CrazyAngelm/PiUI/compare/v0.3.19...v0.3.20
 [0.3.19]: https://github.com/CrazyAngelm/PiUI/compare/v0.3.18...v0.3.19
 [0.3.16]: https://github.com/CrazyAngelm/PiUI/compare/v0.3.15...v0.3.16

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { tick } from 'svelte';
+  import X from '@lucide/svelte/icons/x';
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import Bot from '@lucide/svelte/icons/bot';
   import FolderCog from '@lucide/svelte/icons/folder-cog';
@@ -22,7 +24,7 @@
   import { t, language, setLanguage, type Language } from '../../features/locale/language';
   import type { Preferences } from '../../host-api/types';
   import type { WorkspaceSummary } from '../../../../../contracts/workspace-v15';
-  import { Badge, Button, Kbd, Segmented, Switch } from '../../lib/ui';
+  import { Badge, Button, IconButton, Kbd, Segmented, Switch } from '../../lib/ui';
   import { interactiveAnswers } from '../interactive/interactiveAnswers.svelte';
   import { sessionLinks } from '../links/sessionLinks.svelte';
   import { remoteMode } from '../nano/remoteMode';
@@ -61,6 +63,12 @@
     { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
     { id: 'about', label: 'About', icon: Info },
   ];
+
+  async function closeSettings(): Promise<void> {
+    store.closeSettings();
+    await tick();
+    document.getElementById('main')?.focus();
+  }
 
   function update<K extends keyof Preferences>(key: K, value: Preferences[K]): void {
     void store.savePreferences({ ...store.preferences, [key]: value });
@@ -110,7 +118,10 @@
 
 <section class="settings" aria-labelledby="settings-title">
   <nav class="settings__nav" aria-label={$t('Settings sections')}>
-    <h1 id="settings-title">{$t('Settings')}</h1>
+    <div class="settings__title">
+      <h1 id="settings-title">{$t('Settings')}</h1>
+      <IconButton label={$t('Close settings')} variant="subtle" onclick={closeSettings}><X /></IconButton>
+    </div>
     {#each sections as item (item.id)}
       <button
         type="button"
@@ -335,9 +346,16 @@
     padding: var(--piui-space-6) var(--piui-space-2);
     border-right: 1px solid var(--piui-border-subtle);
   }
-  .settings__nav h1 {
-    margin: 0 0 var(--piui-space-3);
+  .settings__title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--piui-space-2);
     padding: 0 var(--piui-space-2);
+    margin-bottom: var(--piui-space-3);
+  }
+  .settings__nav h1 {
+    margin: 0;
     font-size: var(--piui-text-xl);
     font-weight: var(--piui-weight-semibold);
   }

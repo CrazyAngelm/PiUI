@@ -50,6 +50,8 @@ pub(crate) const MAX_FILES_PER_SESSION: usize = 200;
 const MAX_BLOCKS_PER_FILE: usize = 32;
 pub(crate) const MAX_IMAGE_PREVIEW_BYTES: u64 = 20 * 1024 * 1024;
 pub(crate) const MAX_MEDIA_PREVIEW_BYTES: u64 = 64 * 1024 * 1024;
+// Text shown in the workbench uses the same bound as a recorded step result.
+const MAX_TEXT_PREVIEW_BYTES: u64 = piui_orchestration::MAX_PINNED_TEXT_BYTES as u64;
 /// Largest inline file the host stores.
 const MAX_INLINE_FILE_BYTES: usize = 64 * 1024 * 1024;
 /// Inline bytes and files kept per session.
@@ -385,7 +387,8 @@ fn preview_limit(kind: ChatFileKind) -> Option<u64> {
     match kind {
         ChatFileKind::Image => Some(MAX_IMAGE_PREVIEW_BYTES),
         ChatFileKind::Audio | ChatFileKind::Video => Some(MAX_MEDIA_PREVIEW_BYTES),
-        ChatFileKind::Pdf | ChatFileKind::Text | ChatFileKind::File => None,
+        ChatFileKind::Text => Some(MAX_TEXT_PREVIEW_BYTES),
+        ChatFileKind::Pdf | ChatFileKind::File => None,
     }
 }
 
@@ -1523,7 +1526,19 @@ fn preview_bytes(
     let mut opened = open_entry(entry, scope)?;
     let inspected = inspect_opened(entry, &opened)?;
     let limit = preview_limit(inspected.sniffed.kind).ok_or(ChatFilesError::NotPreviewable)?;
-    if !is_previewable(inspected.sniffed.kind, inspected.size) {
+    let auth_file = |name: &str| {
+        name.trim_end_matches(['.', ' '])
+            .eq_ignore_ascii_case("auth.json")
+    };
+    if !is_previewable(inspected.sniffed.kind, inspected.size)
+        || (inspected.sniffed.kind == ChatFileKind::Text
+            && (auth_file(&entry.name)
+                || inspected
+                    .canonical
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(auth_file)))
+    {
         return Err(ChatFilesError::NotPreviewable);
     }
     opened
@@ -1543,6 +1558,12 @@ fn preview_bytes(
     let served = sniff_media(head, extension_of(&entry.name).as_deref());
     if served.kind != inspected.sniffed.kind {
         return Err(ChatFilesError::NotPreviewable);
+    }
+    if served.kind == ChatFileKind::Text {
+        if bytes.contains(&0) || std::str::from_utf8(&bytes).is_err() {
+            return Err(ChatFilesError::NotPreviewable);
+        }
+        return Ok(("text/plain", bytes));
     }
     Ok((served.mime, bytes))
 }

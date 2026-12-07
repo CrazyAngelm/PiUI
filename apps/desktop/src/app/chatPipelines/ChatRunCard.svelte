@@ -13,6 +13,7 @@
   import { RUN_LABEL, RUN_TONE, STEP_LABEL, runCounts, stepViews, type StepState } from '../runs/runPresentation';
   import { failureText } from '../runs/runGraph';
   import { answerTask, runMessage } from './chatPipeline';
+  import ChatRunApproval from './ChatRunApproval.svelte';
   import { chatPipelines, runFinished } from './chatPipelines.svelte';
 
   /** One pipeline run of a chat: the message it answered, its steps and the answer. */
@@ -124,6 +125,10 @@
         </li>
       {/each}
     </ol>
+
+    {#each views.filter((view) => view.state === 'awaitingApproval' || (view.state === 'running' && view.sessionId)) as view (view.stepId)}
+      <ChatRunApproval {run} {view} {workspaceId} {safeMode} />
+    {/each}
 
     {#if run.status === 'succeeded'}
       <div class="answer">

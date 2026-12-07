@@ -62,6 +62,19 @@ test.describe('chat files', () => {
     await expect(image).toBeVisible();
   });
 
+  test('sees source literally in Details and refuses a path outside the chat project', async ({ lab, page }) => {
+    await openChat(lab);
+    await page.getByRole('button', { name: 'Details', exact: true }).click();
+    const details = page.getByRole('complementary', { name: 'Chat details' });
+    const code = details.getByRole('region', { name: 'Code' });
+    await code.getByRole('button', { name: 'transport-notes.md' }).click();
+    await expect(code.locator('pre')).toContainText('<example>literal source</example>');
+    await expect(code.locator('example')).toHaveCount(0);
+    await code.getByRole('textbox', { name: 'Project-relative file path' }).fill('../auth.json');
+    await code.getByRole('button', { name: 'Preview source' }).press('Enter');
+    await expect(code.getByRole('alert')).toContainText('This file cannot be previewed as source text.');
+  });
+
   test('saves a copy and shows the folder from the keyboard', async ({ lab, page }) => {
     await openChat(lab);
     const sound = card(page, 'narration.wav');

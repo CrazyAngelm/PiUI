@@ -11,6 +11,42 @@ function home(page: Page): Locator {
 }
 
 test.describe('chat pipelines', () => {
+  test('the agent chooses and starts a saved pipeline from an ordinary chat', async ({ lab, page }) => {
+    await lab.open();
+    await home(page).getByRole('textbox', { name: 'Message' }).fill('Hello');
+    await home(page).getByRole('button', { name: 'Start chat' }).click();
+    await page.getByTitle('Who answers', { exact: true }).click();
+    await page.getByRole('radio', { name: 'Pipelines' }).click();
+    await lab.option(/^Agent chooses a pipeline/).click();
+    await expect(page.getByRole('button', { name: 'Agent chooses a pipeline' })).toBeVisible();
+    await page.getByRole('textbox', { name: 'Message' }).fill('Review the proposed checkout change');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+
+    const run = page.getByRole('article', { name: 'Pipeline run: Code review' });
+    await expect(run).toBeVisible();
+    await expect(run).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Agent chooses a pipeline' })).toHaveCount(0);
+  });
+
+  test('a pipeline choice only applies to the chat that opted in', async ({ lab, page }) => {
+    await lab.open();
+    await home(page).getByRole('textbox', { name: 'Message' }).fill('Hello');
+    await home(page).getByRole('button', { name: 'Start chat' }).click();
+    await page.getByTitle('Who answers', { exact: true }).click();
+    await page.getByRole('radio', { name: 'Pipelines' }).click();
+    await lab.option(/^Agent chooses a pipeline/).click();
+    await expect(page.getByRole('button', { name: 'Agent chooses a pipeline' })).toBeVisible();
+
+    await lab.chat(/Route host calls through one transport/).click();
+    await expect(page.getByRole('button', { name: 'Agent chooses a pipeline' })).toHaveCount(0);
+    await page.getByRole('textbox', { name: 'Message' }).fill('Review this other chat directly');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    const messages = page.getByRole('region', { name: 'Conversation messages' });
+    await expect(messages).toContainText('Review this other chat directly');
+    await expect(messages).not.toContainText('pipeline selection request');
+    await expect(page.getByRole('article', { name: 'Pipeline run: Code review' })).toHaveCount(0);
+  });
+
   test('the Direct picker lists available agents by name only', async ({ lab, page }) => {
     await lab.open('empty');
     const composer = home(page);
@@ -54,6 +90,38 @@ test.describe('chat pipelines', () => {
     const transcript = page.getByRole('region', { name: 'Conversation messages' });
     await expect(transcript.getByText('Handed on the result of Code review')).toBeVisible();
     await expect(page.getByText('The next message hands the pipeline result to Prime Agent.')).toHaveCount(0);
+  });
+
+  test('a saved pipeline shows its result and approval inside the originating chat', async ({ lab, page }) => {
+    test.slow();
+    await lab.open();
+    const editor = await lab.openPipelines();
+    await editor.getByRole('button', { name: /^Review loop/ }).click();
+    await editor.getByRole('group', { name: 'Developer', exact: true }).click();
+    const inspector = page.getByRole('complementary', { name: 'Node settings' });
+    await inspector.getByRole('tab', { name: 'Flow' }).click();
+    await inspector.getByRole('switch', { name: 'A person approves the result' }).click();
+    await inspector.getByRole('button', { name: 'Close' }).click();
+    await editor.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(editor.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+
+    await lab.chat(/Route host calls through one transport/).click();
+    const message = page.getByRole('textbox', { name: 'Message', exact: true });
+    await expect(message).toBeVisible();
+    await page.getByTitle('Who answers').click();
+    await page.getByRole('radio', { name: 'Pipelines' }).click();
+    await page.getByRole('combobox', { name: 'Who answers' }).fill('Review loop');
+    await lab.option(/^Review loop/).click();
+    await message.fill('Cover the cancellation path of the transport with a test.');
+    await message.press('Enter');
+
+    const card = page.getByRole('article', { name: 'Pipeline run: Review loop' });
+    const approval = card.getByRole('region', { name: 'Needs approval' });
+    await expect(approval.getByRole('heading', { name: 'Implementation' })).toBeVisible({ timeout: 30_000 });
+    await expect(approval).toContainText('Route listen through the transport');
+    await approval.getByRole('button', { name: 'Approve result' }).click();
+    await expect(approval).toHaveCount(0);
+    await expect(card).toContainText('Reviewer');
   });
 
   test('a template chosen in the composer is saved and run on send, without opening the editor', async ({ lab, page }) => {

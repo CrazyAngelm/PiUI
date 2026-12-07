@@ -41,8 +41,10 @@
     disabled?: boolean;
     onChange: (next: Executor) => void;
     onManage?: () => void;
+    automatic?: boolean;
+    onAutomatic?: () => void;
   }
-  let { workspaceId, value, harnesses, templates = false, disabled = false, onChange, onManage }: Props = $props();
+  let { workspaceId, value, harnesses, templates = false, disabled = false, onChange, onManage, automatic = false, onAutomatic }: Props = $props();
 
   type Row = PickerItem & { section: Section };
 
@@ -74,7 +76,7 @@
   $effect.pre(() => {
     if (open) {
       untrack(() => {
-        tab = requestedTab ?? (value.kind === 'direct' ? 'direct' : 'pipelines');
+        tab = requestedTab ?? (value.kind === 'direct' && !automatic ? 'direct' : 'pipelines');
         requestedTab = undefined;
       });
     }
@@ -108,6 +110,14 @@
     }
     // A remote browser chooses the agent only: no teammates, pipelines or templates, which live on the desktop.
     if (remoteMode) return list;
+    if (onAutomatic) {
+      list.push({
+        section: 'pipelines',
+        value: 'automatic:',
+        label: $t('Agent chooses a pipeline'),
+        description: $t('Choose and run one saved pipeline for this message.'),
+      });
+    }
     for (const teammate of team) {
       const detail = chatPipelines.detailFor(workspaceId, teammate.launchCommandId);
       const status = teammates.status(workspaceId, teammate.id);
@@ -180,7 +190,7 @@
   });
 
   const current = $derived(
-    value.kind === 'template'
+    automatic ? 'automatic:' : value.kind === 'template'
       ? value.id
       : value.kind === 'pipeline'
         ? selectedTeammate
@@ -193,7 +203,8 @@
 
   function select(next: string): void {
     const [kind, id = ''] = [next.slice(0, next.indexOf(':')), next.slice(next.indexOf(':') + 1)];
-    if (kind === 'direct') onChange({ kind: 'direct', harness: id as HarnessKind });
+    if (kind === 'automatic') onAutomatic?.();
+    else if (kind === 'direct') onChange({ kind: 'direct', harness: id as HarnessKind });
     else if (kind === 'pipeline') onChange({ kind: 'pipeline', commandId: id });
     else if (kind === 'teammate') {
       const teammate = team.find((item) => item.id === id);
@@ -230,8 +241,11 @@
   footer={showFooter ? footerContent : undefined}
 >
   {#snippet trigger(props)}
-    <button type="button" class="chip" class:chip--pipeline={value.kind !== 'direct'} {...props} {disabled} title={$t('Who answers')}>
-      {#if selectedTeammate}
+    <button type="button" class="chip" class:chip--pipeline={value.kind !== 'direct' || automatic} {...props} {disabled} title={$t('Who answers')}>
+      {#if automatic}
+        <Route size={14} />
+        <span>{$t('Agent chooses a pipeline')}</span>
+      {:else if selectedTeammate}
         <TeammateAvatar avatar={selectedTeammate.avatar} color={selectedTeammate.color} size={16} />
         <span>@{selectedTeammate.handle}</span>
       {:else if value.kind !== 'direct'}

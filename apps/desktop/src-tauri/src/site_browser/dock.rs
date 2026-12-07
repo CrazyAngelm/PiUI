@@ -76,7 +76,7 @@ fn arrange<R: Runtime>(window: &Window<R>, open: bool) -> tauri::Result<()> {
     result
 }
 
-pub(super) fn configure<R: Runtime>(chrome: &Webview<R>) -> tauri::Result<()> {
+pub(super) async fn configure<R: Runtime>(chrome: &Webview<R>) -> tauri::Result<()> {
     chrome.hide()?;
     let window = chrome.window();
     let resized = window.clone();
@@ -92,7 +92,7 @@ pub(super) fn configure<R: Runtime>(chrome: &Webview<R>) -> tauri::Result<()> {
     Ok(())
 }
 
-pub(super) fn set_open<R: Runtime>(
+pub(super) async fn set_open<R: Runtime>(
     window: &Window<R>,
     browser: &SiteBrowser,
     active: Option<u32>,

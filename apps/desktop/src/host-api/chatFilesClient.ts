@@ -35,8 +35,8 @@ export {
  */
 const KINDS: readonly ChatFileKind[] = ['image', 'audio', 'video', 'pdf', 'text', 'file'];
 const ORIGINS: readonly ChatFileOrigin[] = ['written', 'read', 'generated', 'returned'];
-/** Media types a preview may carry: what the host sniffs for an inline player. */
-const PREVIEW_TYPES = /^(?:image\/(?:png|jpeg|gif|webp)|audio\/(?:wav|mpeg|ogg|flac|mp4)|video\/(?:mp4|webm|quicktime))$/;
+/** Inline media plus source text that the viewer renders literally. */
+const PREVIEW_TYPES = /^(?:text\/plain|image\/(?:png|jpeg|gif|webp)|audio\/(?:wav|mpeg|ogg|flac|mp4)|video\/(?:mp4|webm|quicktime))$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -129,10 +129,22 @@ export async function previewChatFile(sessionId: string, fileId: string): Promis
 /** The preview as a `Blob`; the caller makes (and revokes) its `blob:` URL. */
 export async function chatFileBlob(sessionId: string, fileId: string): Promise<Blob> {
   const preview = await previewChatFile(sessionId, fileId);
-  const binary = atob(preview.data);
+  if (preview.mediaType === 'text/plain') throw workspaceError(undefined);
+  return new Blob([decodePreviewBytes(preview.data)], { type: preview.mediaType });
+}
+
+function decodePreviewBytes(data: string): Uint8Array<ArrayBuffer> {
+  const binary = atob(data);
   const bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-  return new Blob([bytes], { type: preview.mediaType });
+  return bytes;
+}
+
+/** Reads the host's validated source as literal UTF-8, never as a document or media URL. */
+export async function chatFileText(sessionId: string, fileId: string): Promise<string> {
+  const preview = await previewChatFile(sessionId, fileId);
+  if (preview.mediaType !== 'text/plain') throw workspaceError(undefined);
+  return new TextDecoder('utf-8', { fatal: true }).decode(decodePreviewBytes(preview.data));
 }
 
 /** Opens the native Save as dialog; false when the person cancelled it. */

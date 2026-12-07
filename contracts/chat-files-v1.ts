@@ -114,7 +114,7 @@ export interface ChatFilesPreviewResult {
   sessionId: string;
   fileId: string;
   mediaType: string;
-  /** Base64 bytes. */
+  /** Base64 bytes of verified media or UTF-8 source served as text/plain. */
   data: string;
 }
 

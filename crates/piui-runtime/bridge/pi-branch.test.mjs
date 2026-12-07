@@ -79,6 +79,27 @@ test("a branch cut before a message opens the source read-only, forks over RPC a
   });
 });
 
+test("a branch cut from a streamed user message finds its exact saved entry", async () => {
+  const events = [];
+  const live = await createPiAdapter({
+    harness: "pi", cwd: process.cwd(), sessionDir: process.cwd(), permissionMode: "native",
+    runtimeProgram: process.execPath, runtimeArgs: [fixture, ...TWO_TURNS],
+  }, (event) => events.push(event));
+  let beforeBlockId;
+  try {
+    await live.prompt({ text: "second question", mode: "prompt" });
+    await live.snapshot();
+    beforeBlockId = events.find((event) => event.type === "block" && event.block.kind === "user")?.block.id;
+    assert.ok(beforeBlockId);
+  } finally { await live.dispose(); }
+  await withBranch({ beforeBlockId }, {}, TWO_TURNS, async ({ open }) => {
+    const adapter = await open();
+    try {
+      assert.deepEqual((await adapter.snapshot()).blocks.map((block) => block.text), ["first question", "first answer"]);
+    } finally { await adapter.dispose(); }
+  });
+});
+
 test("a branch cut before the first message starts with nothing inherited", async () => {
   await withBranch({ beforeBlockId: piEntryId("t-user-1") }, {}, TWO_TURNS, async ({ open }) => {
     const adapter = await open();

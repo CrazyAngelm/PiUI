@@ -449,6 +449,10 @@ process.stdin.on("data", (chunk) => {
       { id: "entry-private", type: "message", message: { role: "user", content: "hello" } },
       ...(process.argv.includes("--history-answer") ? [{ id: "entry-answer-private", type: "message", message: { role: "assistant", timestamp: ANSWER_TIMESTAMP, stopReason: "stop", content: [{ type: "text", text: "answer" }] } }] : []),
     ] } });
+    else if (request.type === "prompt" && twoTurns && request.message === "second question") {
+      write({ id: request.id, type: "response", command: request.type, success: true });
+      write({ type: "message_start", message: twoTurnEntries[2].message });
+    }
     else if (request.type === "prompt" && request.message === "/skill-paths") {
       write({ id: request.id, type: "response", command: request.type, success: true, data: { disposition: "handled" } });
     }

@@ -3,6 +3,8 @@
   import Workflow from '@lucide/svelte/icons/workflow';
   import { t } from '../../features/locale/language';
   import type { SessionSnapshot } from '../../host-api/workspaceClient';
+  import type { ChatFileV1 } from '../../host-api/chatFilesClient';
+  import ChatCodePreview from '../chat/files/ChatCodePreview.svelte';
   import { Button, IconButton } from '../../lib/ui';
   import AgentModePicker from './AgentModePicker.svelte';
   import ChatOrigin from '../worktrees/ChatOrigin.svelte';
@@ -20,8 +22,9 @@
     onClose: () => void;
     /** Opens the review panel of this chat. */
     onReview?: () => void;
+    files?: readonly ChatFileV1[];
   }
-  let { snapshot, managed, onClose, onReview }: Props = $props();
+  let { snapshot, managed, onClose, onReview, files = [] }: Props = $props();
   const store = useWorkspace();
 
   const session = $derived(snapshot.session);
@@ -39,6 +42,9 @@
     <!-- Worktrees, handoff links and review belong to this computer's screen; a remote browser has none. -->
     {#if !remoteMode}<LinkedChats sessionId={session.id} harness={session.harness} notices={sessionNotices(snapshot)} />{/if}
     {#if !remoteMode}<ChatOrigin sessionId={session.id} {onReview} />{/if}
+    {#if !remoteMode && !store.safeMode}
+      {#key session.id}<ChatCodePreview sessionId={session.id} {files} />{/key}
+    {/if}
 
     {#if snapshot.modes}
       <dl>

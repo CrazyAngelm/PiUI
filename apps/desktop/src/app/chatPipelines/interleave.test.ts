@@ -23,6 +23,14 @@ describe('interleave', () => {
     expect(ids(rows)).toEqual(['a', 'b', 'c', 'run:late', 'run:later']);
   });
 
+  it('keeps an equal-time message first and does not bring undated runs above known messages', () => {
+    const rows = interleave(items, time, [
+      { id: 'unknown', at: '' },
+      { id: 'tie', at: items[0]!.at! },
+    ]);
+    expect(ids(rows)).toEqual(['a', 'b', 'run:tie', 'c', 'run:unknown']);
+  });
+
   it('shows runs in an empty chat', () => {
     expect(ids(interleave<(typeof items)[number]>([], time, [{ id: 'x', at: '2026-09-28T10:00:00.000Z' }]))).toEqual(['run:x']);
   });
