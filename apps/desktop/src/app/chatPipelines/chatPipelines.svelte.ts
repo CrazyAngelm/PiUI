@@ -109,6 +109,7 @@ export class ChatPipelinesStore {
   private liveStarting = false;
   private readonly pendingDetails = new Map<string, Promise<ChatPipelineDetail>>();
   private readonly pendingAnswers = new Map<string, Promise<string>>();
+  private readonly projectReads = coalesceReads((workspaceId: string) => this.readProject(workspaceId), (workspaceId) => workspaceId);
   /** One `get_run` in flight per run; invalidations that arrive meanwhile share one more read. */
   private readonly runReads = coalesceReads(
     (target: { workspaceId: string; runId: string }) => this.fetchRun(target.workspaceId, target.runId),
@@ -131,7 +132,11 @@ export class ChatPipelinesStore {
 
   /** Saved pipelines of a project with their chat readiness, plus its library. */
   async loadProject(workspaceId: string): Promise<void> {
-    if (!hostSupports('orchestration_catalog_v6') || !workspaceId || this.loadingProjects.has(workspaceId)) return;
+    if (!hostSupports('orchestration_catalog_v6') || !workspaceId) return;
+    await this.projectReads.request(workspaceId);
+  }
+
+  private async readProject(workspaceId: string): Promise<void> {
     this.loadingProjects.add(workspaceId);
     try {
       const [catalog] = await Promise.all([
