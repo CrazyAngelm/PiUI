@@ -583,8 +583,10 @@
     // The picker and the pipeline store are a chunk of their own; a failure shows in lazyPipelines.failed.
     loadPipelineCode();
     // Files dropped on the desktop window belong to the desktop; a remote browser takes text only.
-    const unregister = remoteMode ? () => undefined : composerDropTargets.register((dropId) => {
-      if (canAttach()) void attachments.redeem(workspaceId, dropId, imageState);
+    const unregister = remoteMode ? () => undefined : composerDropTargets.register({
+      accept: (dropId) => { if (canAttach()) void attachments.redeem(workspaceId, dropId, imageState); },
+      field: () => textarea,
+      active: canAttach,
     });
     return () => {
       unregister();

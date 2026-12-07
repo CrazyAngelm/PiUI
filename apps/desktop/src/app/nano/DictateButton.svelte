@@ -4,7 +4,7 @@
   import Square from '@lucide/svelte/icons/square';
   import X from '@lucide/svelte/icons/x';
   import { t } from '../../features/locale/language';
-  import { dictationHost, type DictationClient } from '../../host-api/dictationClient';
+  import { DictationOperationError, dictationHost, type DictationClient } from '../../host-api/dictationClient';
   import { nanoAccountHost, type NanoAccountClient } from '../../host-api/nanoAccountClient';
   import { Spinner, Tooltip, toasts } from '../../lib/ui';
   import { DICTATION_NOTICE_COPY, dictationClockWithLimit, dictationNearLimit } from './dictation';
@@ -18,6 +18,8 @@
     onText: (text: string, scope: string) => boolean | void;
     /** Sends the composer after a recording that was stopped with `stopAndSend()` has been turned into text. */
     onSend?: () => void;
+    /** Captures the originating chat's explicit send before the user can switch chats. */
+    prepareSend?: () => (words: string, origin: string) => boolean;
     /** True from the first press until the words are in the draft; the composer's own send button
      * (and Enter) then calls `stopAndSend()` instead of sending the draft without them. */
     active?: boolean;
@@ -35,6 +37,7 @@
   let {
     onText,
     onSend = undefined,
+    prepareSend = undefined,
     active = $bindable(false),
     scope,
     disabled = false,
@@ -47,16 +50,40 @@
 
   // Set by "stop and send"; cleared when the text arrives or the recording ends without text.
   let sendAfter = false;
+  let prepared: { scope: string; sourceKey: string; deliver: (text: string, origin: string) => boolean } | undefined;
   let alive = true;
+
+  function clearSend(): void {
+    sendAfter = false;
+    prepared = undefined;
+  }
+
+  function requestSend(): void {
+    sendAfter = Boolean(onSend);
+    if (prepareSend) prepared = { scope, sourceKey: source.key, deliver: prepareSend() };
+  }
+
+  const transport = untrack(() => dictationTransport(source, client, provider));
 
   const dictation = untrack(
     () =>
       new Dictation(
         // The clip goes to the source that is active when it is sent.
-        dictationTransport(source, client, provider),
+        { dictate: async (request) => {
+          if (prepared && prepared.sourceKey !== source.key) {
+            clearSend();
+            throw new DictationOperationError('unsupported');
+          }
+          return transport.dictate(request);
+        } },
         {
           maxBytes: () => source.maxBytes,
           onText: (text, origin) => {
+            if (prepared) {
+              const intent = prepared;
+              clearSend();
+              return intent.scope === origin && intent.sourceKey === source.key && intent.deliver(text, origin);
+            }
             if (!alive || scope !== origin || onText(text, origin) === false) return false;
             const send = sendAfter;
             sendAfter = false;
@@ -65,7 +92,7 @@
             });
           },
           errorCopy: dictationErrorCopy,
-          scope: () => scope,
+          scope: () => prepared?.scope ?? scope,
           pending,
         },
         environment,
@@ -85,17 +112,17 @@
   );
 
   $effect(() => {
-    if (dictation.phase === 'idle') untrack(() => void (sendAfter = false));
+    if (dictation.phase === 'idle') clearSend();
   });
 
   /** The composer's send action while dictating: one send, not a second button beside it.
    * While the clip is transcribed it only asks for the send that follows the words. */
   export function stopAndSend(): void {
     if (dictation.phase === 'recording') {
-      sendAfter = Boolean(onSend);
+      requestSend();
       dictation.stop();
     } else if (dictation.phase === 'sending') {
-      sendAfter = Boolean(onSend);
+      requestSend();
     }
   }
 
@@ -115,10 +142,10 @@
     dictation.clearNotice();
   });
 
-  // Nothing is left recording when the composer goes away; what was said stays as a pending recording.
+  // An explicit send may finish as its composer leaves. Any other capture stays pending.
   onDestroy(() => {
     alive = false;
-    dictation.cancel('teardown');
+    if (!prepared) dictation.cancel('teardown');
     active = false;
   });
 

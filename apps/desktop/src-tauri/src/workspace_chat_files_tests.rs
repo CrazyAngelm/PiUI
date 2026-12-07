@@ -515,7 +515,7 @@ fn bytes_decide_what_a_file_is() {
 }
 
 #[test]
-fn only_a_bounded_image_audio_or_video_is_previewed() {
+fn only_bounded_images_audio_video_and_text_are_previewed() {
     let image = MAX_IMAGE_PREVIEW_BYTES;
     let media = MAX_MEDIA_PREVIEW_BYTES;
     assert!(is_previewable(ChatFileKind::Image, image));
@@ -525,8 +525,45 @@ fn only_a_bounded_image_audio_or_video_is_previewed() {
     assert!(!is_previewable(ChatFileKind::Audio, media + 1));
     assert!(is_previewable(ChatFileKind::Video, media));
     assert!(!is_previewable(ChatFileKind::Video, media + 1));
-    for kind in [ChatFileKind::Pdf, ChatFileKind::Text, ChatFileKind::File] {
+    let text = piui_orchestration::MAX_PINNED_TEXT_BYTES as u64;
+    assert!(is_previewable(ChatFileKind::Text, text));
+    assert!(!is_previewable(ChatFileKind::Text, text + 1));
+    assert!(!is_previewable(ChatFileKind::Text, 0));
+    for kind in [ChatFileKind::Pdf, ChatFileKind::File] {
         assert!(!is_previewable(kind, 10), "{kind:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn text_preview_is_literal_and_excludes_authentication_files() {
+    let setup = setup("chat-files-text").await;
+    let source = write(&setup.workspace, "sample.txt", b"<literal>source</literal>");
+    let auth = write(&setup.workspace, "AuTh.json", br#"{"fixture":"protected"}"#);
+    assert!(report_as(
+        &setup,
+        "source",
+        &source,
+        ChatFileOrigin::Written
+    ));
+    let auth_reported = report_as(&setup, "auth", &auth, ChatFileOrigin::Written);
+    let entries = registry(&setup).entries(&setup.session);
+    let source = entries
+        .iter()
+        .find(|entry| entry.name == "sample.txt")
+        .expect("source entry");
+    assert_eq!(
+        preview_bytes(source, &scope_of(&setup)).expect("text preview"),
+        ("text/plain", b"<literal>source</literal>".to_vec())
+    );
+    if auth_reported {
+        let auth = entries
+            .iter()
+            .find(|entry| entry.name == "AuTh.json")
+            .expect("auth entry");
+        assert_eq!(
+            preview_bytes(auth, &scope_of(&setup)).err(),
+            Some(ChatFilesError::NotPreviewable)
+        );
     }
 }
 

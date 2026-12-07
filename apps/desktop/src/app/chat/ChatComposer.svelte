@@ -12,7 +12,7 @@
   import type { ComposerImage } from '../../host-api/composerInputsClient';
   import type { SessionSnapshot } from '../../host-api/workspaceClient';
   import { composerSupport, imageSupport } from '../../harness-adapters/composer';
-  import { Button, IconButton, Spinner, Textarea } from '../../lib/ui';
+  import { Button, IconButton, Spinner, Textarea, toasts } from '../../lib/ui';
   import ComposerTextarea from '../../lib/ui/ComposerTextarea.svelte';
   import { harnessMeta } from '../harnessMeta';
   import { errorMessage } from '../workspaceStore.svelte';
@@ -325,14 +325,14 @@
     }
   }
 
-  async function sendThroughPipeline(): Promise<void> {
+  async function sendThroughPipeline(messageText = text): Promise<void> {
     if (attachments.images.length) {
       error = 'Pipelines take text only';
       return;
     }
     const values = inputsBar?.collect();
     if (!values || busy) return;
-    const typed = text;
+    const typed = messageText;
     const message = expandMacros(typed, macros.list, skillSyntax);
     busy = true;
     error = '';
@@ -413,12 +413,14 @@
       fileMentions.dispose();
     };
   });
-  // Files dropped on the desktop window belong to the desktop and go to the selected chat's composer only,
-  // not to every pane. A remote browser takes text only.
-  $effect(() => {
-    if (remoteMode || !active) return;
-    return composerDropTargets.register((dropId) => void attachments.redeem(workspaceId, dropId, imageState));
-  });
+  // File drops and native clipboard files each belong to one composer.
+  if (!remoteMode) {
+    onMount(() => composerDropTargets.register({
+      accept: (dropId) => void attachments.redeem(workspaceId, dropId, imageState),
+      field: () => input,
+      active: () => active,
+    }));
+  }
 
   async function action(command: ComposerCommand): Promise<boolean> {
     if (busy) return false;
@@ -461,6 +463,28 @@
     const next = insertAtCaret(text, input?.selectionStart ?? caret, words);
     void place(next.text, next.caret);
     return true;
+  }
+
+  function prepareDictatedSend(): (words: string, origin: string) => boolean {
+    const target = sessionId;
+    const original = store.draftFor(target);
+    const imageIds = store.attachmentsFor(target).map((image) => image.id).join();
+    const position = input?.selectionStart ?? caret;
+    return (words, origin) => {
+      if (origin !== `chat:${target}` || sessionId !== target || store.draftFor(target) !== original
+        || store.attachmentsFor(target).map((image) => image.id).join() !== imageIds) return false;
+      const next = insertAtCaret(original, position, words);
+      if (root?.isConnected) {
+        void place(next.text, next.caret);
+        void send(next.text);
+      } else {
+        // Screen commands require their editor or a branch destination. Keep the recording available there.
+        if (pipelineId || chatCommand(next.text)) return false;
+        store.updateDraft(target, next.text);
+        void send(next.text);
+      }
+      return true;
+    };
   }
 
   /** `/btw`: a branch of this chat at its end, opened beside it; the question is the branch's first message. */
@@ -540,25 +564,33 @@
   /** The chat's user messages when the pending request was first sent. */
   let firstAttempt: { id: string; known: Set<string> } | undefined;
 
-  function loadIdentity(): Pending | undefined {
+  function loadIdentity(key = identityKey): Pending | undefined {
     try {
-      return (JSON.parse(localStorage.getItem(identityKey) ?? 'null') as Pending | null) ?? undefined;
+      return (JSON.parse(localStorage.getItem(key) ?? 'null') as Pending | null) ?? undefined;
     } catch {
       return undefined;
     }
   }
 
-  async function send(): Promise<void> {
-    if (busy || steerEchoes.isSubmitting(sessionId) || !composer || !(text.trim() || imageOnly)) return;
-    const onlyImages = imageOnly;
-    // `/btw` also takes a question after it; the other commands are the whole message.
-    const question = commands.some((command) => command.name === 'btw') ? btwQuestion(text) : undefined;
-    if (question !== undefined) {
-      await runCommand('btw', question);
-      return;
-    }
-    if (commands.some((command) => text.trim() === `/${command.name}`)) {
-      await runCommand(text.trim().slice(1));
+  function chatCommand(value: string): { name: string; question?: string } | undefined {
+    const question = commands.some((command) => command.name === 'btw') ? btwQuestion(value) : undefined;
+    if (question !== undefined) return { name: 'btw', question };
+    const exact = commands.find((command) => value.trim() === `/${command.name}`);
+    return exact ? { name: exact.name } : undefined;
+  }
+
+  async function send(messageText = text): Promise<void> {
+    const target = sessionId;
+    const requestKey = identityKey;
+    const current = store.snapshots[target] ?? snapshot;
+    const currentImages = store.attachmentsFor(target);
+    const onlyImages = !messageText.trim() && currentImages.length > 0 && !pipelineId;
+    if (store.safeMode || current.session.status === 'closed' || !current.capabilities.prompt.supported
+      || busy || steerEchoes.isSubmitting(target) || !composer || !(messageText.trim() || onlyImages)) return;
+    const turnRunning = current.session.status === 'running';
+    const command = chatCommand(messageText);
+    if (command) {
+      await runCommand(command.name, command.question);
       return;
     }
     if (automaticStatus?.pending) {
@@ -567,58 +599,56 @@
     }
     const choosing = automatic;
     if (!choosing && pipelineId) {
-      await sendThroughPipeline();
+      await sendThroughPipeline(messageText);
       return;
     }
-    if (choosing && (!canChooseAutomatically || onlyImages || attachments.images.length)) {
-      error = attachments.images.length ? 'Pipelines take text only' : 'Wait for the agent to choose a pipeline.';
+    if (choosing && (!canChooseAutomatically || currentImages.length)) {
+      error = currentImages.length ? 'Pipelines take text only' : 'Wait for the agent to choose a pipeline.';
       return;
     }
     if (choosing) automaticFor = undefined;
-    const displayText = onlyImages ? imageOnlyText : expandMacros(text, macros.list, skillSyntax);
-    const imageIds = attachments.ids;
-    const acknowledge = store.captureDraftAcknowledgement(sessionId, imageIds);
-    const effectiveMode = running ? 'follow-up' : 'prompt';
-    const sendingSessionId = sessionId;
-    const sendingWorkspaceId = workspaceId;
-    const sameChat = () => sessionId === sendingSessionId && workspaceId === sendingWorkspaceId;
+    const targetWorkspace = workspaceId;
+    const sameChat = () => root?.isConnected && sessionId === target && workspaceId === targetWorkspace;
+    const displayText = onlyImages ? imageOnlyText : expandMacros(messageText, macros.list, skillSyntax);
+    const imageIds = currentImages.map((image) => image.id);
+    const acknowledge = store.captureDraftAcknowledgement(target, imageIds);
+    const effectiveMode = turnRunning ? 'follow-up' : 'prompt';
     const id = crypto.randomUUID();
-    const known = userBlockIds(snapshot.blocks);
-    steerEchoes.beginSubmission(sessionId, { id, text: displayText, images: imageIds.length, known, submission: 'preparing', ...(running ? {} : { startsTurn: true }) });
+    const known = userBlockIds(current.blocks);
+    steerEchoes.beginSubmission(target, { id, text: displayText, images: imageIds.length, known, submission: 'preparing', ...(turnRunning ? {} : { startsTurn: true }) });
     busy = true;
     error = '';
     let accepted = false;
     let selectionId: string | undefined;
     try {
-      const handed = choosing ? { text: displayText, runIds: [] } : await chatPipelines.withResults(sendingSessionId, displayText);
+      const handed = choosing ? { text: displayText, runIds: [] } : await chatPipelines.withResults(target, displayText);
       const selection = choosing
-        ? await chatPipelines.prepareAutomatic(sendingWorkspaceId, sendingSessionId, displayText, handed.text)
+        ? await chatPipelines.prepareAutomatic(targetWorkspace, target, displayText, handed.text)
         : undefined;
       selectionId = selection?.id;
-      if (!sameChat()) return;
-      if (selection && (safeMode || !store.canUseAutomaticPipelines(sendingWorkspaceId)
-        || snapshot.session.status !== 'idle' || composer?.queue.items.length !== 0)) {
+      if (selection && !sameChat()) return;
+      if (selection && (safeMode || !store.canUseAutomaticPipelines(targetWorkspace)
+        || (store.snapshots[target] ?? snapshot).session.status !== 'idle' || composer?.queue.items.length !== 0)) {
         error = 'Wait for the agent to choose a pipeline.';
         return;
       }
       const message = selection?.prompt ?? handed.text;
       // Keep the same request id on a retry after a lost response.
-      let request = loadIdentity();
+      let request = loadIdentity(requestKey);
       if (!request || request.text !== message || (request.attachments ?? []).join() !== imageIds.join()) {
         request = { id, text: message, mode: effectiveMode, ...(imageIds.length ? { attachments: imageIds } : {}) };
         try {
-          localStorage.setItem(identityKey, JSON.stringify(request));
+          localStorage.setItem(requestKey, JSON.stringify(request));
         } catch {
-          error = 'Could not preserve the send request. Your message has not been sent.';
-          return;
+          throw new Error('Could not preserve the send request. Your message has not been sent.');
         }
       }
       const attempt = firstAttempt?.id === request.id ? firstAttempt : (firstAttempt = { id: request.id, known });
-      steerEchoes.submit(sendingSessionId, id, request.id, message, known, attempt.known);
-      steerEchoes.settle(sendingSessionId, snapshot.blocks, running);
+      steerEchoes.submit(target, id, request.id, message, known, attempt.known);
+      steerEchoes.settle(target, current.blocks, turnRunning);
       const next = await composerRequest({
         type: 'send',
-        sessionId: sendingSessionId,
+        sessionId: target,
         requestId: request.id,
         text: message,
         mode: request.mode,
@@ -626,30 +656,29 @@
       });
       if (sameChat()) accept(next);
       accepted = true;
-      void store.reconcileSession(sendingSessionId).then(() => {
-        const current = store.snapshots[sendingSessionId];
+      void store.reconcileSession(target).then(() => {
+        const current = store.snapshots[target];
         const activeTurn = current !== undefined && ['starting', 'running', 'stopping'].includes(current.session.status);
-        steerEchoes.accepted(sendingSessionId, id, current?.blocks ?? [], activeTurn);
+        steerEchoes.accepted(target, id, current?.blocks ?? [], activeTurn);
       });
       acknowledge();
-      void chatPipelines.consume(sendingSessionId, handed.runIds);
+      void chatPipelines.consume(target, handed.runIds);
       try {
-        if (sameChat() && loadIdentity()?.id === request.id) localStorage.removeItem(identityKey);
+        if (loadIdentity(requestKey)?.id === request.id) localStorage.removeItem(requestKey);
       } catch {
         // The durable request id already prevents duplicate delivery.
       }
     } catch (cause) {
-      if (selectionId) chatPipelines.cancelAutomatic(sendingSessionId, selectionId);
-      if (sameChat()) {
-        error = errorMessage(cause);
-        await read();
-      }
+      if (selectionId) chatPipelines.cancelAutomatic(target, selectionId);
+      error = errorMessage(cause);
+      if (sameChat()) await read();
+      else toasts.error($t(error));
     } finally {
       if (!accepted) {
-        if (selectionId) chatPipelines.cancelAutomatic(sendingSessionId, selectionId);
-        steerEchoes.remove(sendingSessionId, id);
+        if (selectionId) chatPipelines.cancelAutomatic(target, selectionId);
+        steerEchoes.remove(target, id);
       }
-      steerEchoes.finishSubmission(sendingSessionId, id);
+      steerEchoes.finishSubmission(target, id);
       busy = false;
     }
   }
@@ -931,7 +960,7 @@
       </div>
       <div class="composer__right">
         {#if !remoteMode}
-          <DictateButton bind:this={dictate} bind:active={dictationActive} onText={dictated} onSend={() => void send()} scope={`chat:${sessionId}`} disabled={busy || safeMode} />
+          <DictateButton bind:this={dictate} bind:active={dictationActive} onText={dictated} prepareSend={prepareDictatedSend} scope={`chat:${sessionId}`} disabled={busy || safeMode} />
         {/if}
         {#if showStop}
           <button

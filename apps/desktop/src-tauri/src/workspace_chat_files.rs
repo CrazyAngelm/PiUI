@@ -1526,7 +1526,19 @@ fn preview_bytes(
     let mut opened = open_entry(entry, scope)?;
     let inspected = inspect_opened(entry, &opened)?;
     let limit = preview_limit(inspected.sniffed.kind).ok_or(ChatFilesError::NotPreviewable)?;
-    if !is_previewable(inspected.sniffed.kind, inspected.size) {
+    let auth_file = |name: &str| {
+        name.trim_end_matches(['.', ' '])
+            .eq_ignore_ascii_case("auth.json")
+    };
+    if !is_previewable(inspected.sniffed.kind, inspected.size)
+        || (inspected.sniffed.kind == ChatFileKind::Text
+            && (auth_file(&entry.name)
+                || inspected
+                    .canonical
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(auth_file)))
+    {
         return Err(ChatFilesError::NotPreviewable);
     }
     opened
@@ -1548,10 +1560,7 @@ fn preview_bytes(
         return Err(ChatFilesError::NotPreviewable);
     }
     if served.kind == ChatFileKind::Text {
-        if entry.name.trim_end_matches(['.', ' ']).eq_ignore_ascii_case("auth.json")
-            || bytes.contains(&0)
-            || std::str::from_utf8(&bytes).is_err()
-        {
+        if bytes.contains(&0) || std::str::from_utf8(&bytes).is_err() {
             return Err(ChatFilesError::NotPreviewable);
         }
         return Ok(("text/plain", bytes));

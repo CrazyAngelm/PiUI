@@ -1164,6 +1164,7 @@ pub fn run() -> Result<(), tauri::Error> {
             nano::remote::nano_remote_kick_v1,
             nano::remote::nano_remote_forget_v1,
             workspace_api::composer_inputs::workspace_composer_inputs_v1,
+            workspace_api::composer_inputs::workspace_composer_paste_target_v1,
             workspace_api::chat_files::workspace_chat_files_v1,
             chat_link::chat_open_link_v1,
             site_browser::site_browser_open_v1,

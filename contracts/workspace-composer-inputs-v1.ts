@@ -151,12 +151,16 @@ export type ComposerInputsResult =
   | ComposerFilesResult
   | ComposerCatalogResult;
 
-/** An OS drag over or drop on the window. Paths never leave the host. */
+/** An OS drag over or drop on the window, or a native clipboard file paste. Paths never leave the host. */
 export interface ComposerDropEvent {
   protocol: 1;
-  type: 'enter' | 'leave' | 'drop';
-  /** Present on `drop`: redeem once with `{type:'drop'}` within a minute. */
+  type: 'enter' | 'leave' | 'drop' | 'paste';
+  /** Present on `drop` and `paste`: redeem once with `{type:'drop'}` within a minute. */
   dropId?: string;
-  /** Number of dropped paths (on `enter` and `drop`). */
+  /** Number of dropped paths (on `enter`, `drop` and `paste`). */
   count?: number;
+  /** Windows drop position in WebView client pixels. */
+  position?: readonly [number, number];
+  /** On Explorer paste, the opaque composer token that held focus during the native shortcut. */
+  target?: string;
 }

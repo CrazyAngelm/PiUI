@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { t } from '../../features/locale/language';
   import MarkdownContent from '../../components/MarkdownContent.svelte';
   import { orchestrationHost, type OrchestrationRunV6 } from '../../host-api/orchestrationClient';
@@ -30,7 +31,7 @@
 
   $effect(() => {
     const sessionId = view.sessionId;
-    if (sessionId) void store.reconcileSession(sessionId);
+    if (sessionId) untrack(() => void store.reconcileSession(sessionId));
   });
 
   $effect(() => {
