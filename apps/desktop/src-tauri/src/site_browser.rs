@@ -4,7 +4,7 @@
 pub(crate) mod form;
 
 use std::path::{Path, PathBuf};
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -14,7 +14,7 @@ use tauri::{
     AppHandle, Emitter, EventTarget, Manager, Runtime, State, Url, Webview, WebviewUrl, Window,
 };
 #[cfg(not(windows))]
-use tauri::{LogicalPosition, LogicalSize, Rect, window::WindowBuilder};
+use tauri::{LogicalPosition, LogicalSize, Rect};
 use tokio::sync::Mutex;
 
 use crate::chat_link::{self, ChatOpenLinkRequestV1};
@@ -23,15 +23,16 @@ use crate::state::HostState;
 
 #[cfg(windows)]
 mod dock;
+#[cfg(target_os = "linux")]
+#[path = "site_browser/dock_linux.rs"]
+mod dock;
 
-#[cfg(windows)]
 const WINDOW: &str = "main";
-#[cfg(not(windows))]
-const WINDOW: &str = "site-browser";
 const CHROME: &str = "site-browser-chrome";
 const TAB_PREFIX: &str = "site-browser-tab-";
 const ACTION: &str = "site_browser_action_v1";
 const HIDE: &str = "site_browser_hide_v1";
+#[cfg(any(windows, target_os = "linux"))]
 const CHROME_FILE: &str = "browser.html";
 const CHANGED: &str = "piui://site-browser-changed-v1";
 const POPUP_BLOCKED: &str = "piui://site-browser-popup-blocked-v1";
@@ -42,10 +43,11 @@ const SUPPORTED: bool = cfg!(any(windows, target_os = "linux"));
 
 pub struct SiteBrowser {
     profile: Option<PathBuf>,
+    #[cfg(any(windows, target_os = "linux"))]
     chrome_profile: Option<PathBuf>,
     next_id: AtomicU32,
     tabs: Mutex<Tabs>,
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     dock_open: AtomicBool,
 }
 
@@ -122,15 +124,18 @@ impl From<tauri::Error> for SiteBrowserError {
 
 impl SiteBrowser {
     pub(crate) fn new(profile_root: Option<PathBuf>, chrome_profile: Option<PathBuf>) -> Self {
+        #[cfg(not(any(windows, target_os = "linux")))]
+        let _ = chrome_profile;
         Self {
             // WebView2 passes this directory to its child processes.
             profile: profile_root.map(|root| {
                 piui_runtime::script_runner::process_directory(&root.join("browser-profile"))
             }),
+            #[cfg(any(windows, target_os = "linux"))]
             chrome_profile,
             next_id: AtomicU32::new(1),
             tabs: Mutex::new(Tabs::default()),
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             dock_open: AtomicBool::new(false),
         }
     }
@@ -180,7 +185,7 @@ pub(crate) fn allows_chrome_command(
     dev_url: Option<&Url>,
 ) -> bool {
     label == CHROME
-        && (command == ACTION || (cfg!(windows) && command == HIDE))
+        && (command == ACTION || (SUPPORTED && command == HIDE))
         && url.is_some_and(|url| chrome_origin(url, dev_url))
 }
 
@@ -288,22 +293,6 @@ fn move_history<R: Runtime>(view: &Webview<R>, forward: bool) -> tauri::Result<(
     })
 }
 
-#[cfg(target_os = "linux")]
-fn configure_layout<R: Runtime>(chrome: &Webview<R>) -> tauri::Result<()> {
-    chrome.with_webview(|platform| {
-        use gtk::prelude::*;
-        let toolbar = platform.inner();
-        toolbar.set_height_request(CHROME_HEIGHT as i32);
-        // Wry packs each WebView into Tauri's GtkBox with expand=true by default.
-        if let Some(parent) = toolbar
-            .parent()
-            .and_then(|parent| parent.downcast::<gtk::Box>().ok())
-        {
-            parent.set_child_packing(&toolbar, false, false, 0, gtk::PackType::Start);
-        }
-    })
-}
-
 #[cfg(not(windows))]
 fn browser_bounds<R: Runtime>(window: &Window<R>, toolbar: bool) -> tauri::Result<Rect> {
     let size = window
@@ -328,19 +317,27 @@ fn visibility<R: Runtime>(window: &Window<R>, active: Option<u32>) -> tauri::Res
     let mut result = Ok(());
     for view in window.webviews() {
         if view.label().starts_with(TAB_PREFIX) && Some(view.label()) != selected.as_deref() {
-            result = result.and(view.hide());
+            #[cfg(target_os = "linux")]
+            let hidden = dock::set_tab_visible(&view, false);
+            #[cfg(not(target_os = "linux"))]
+            let hidden = view.hide();
+            result = result.and(hidden);
         }
     }
     if let Some(view) = selected
         .as_deref()
         .and_then(|label| window.get_webview(label))
     {
-        result = result.and(view.show());
+        #[cfg(target_os = "linux")]
+        let shown = dock::set_tab_visible(&view, true);
+        #[cfg(not(target_os = "linux"))]
+        let shown = view.show();
+        result = result.and(shown);
     }
     result
 }
 
-fn create_site_view<R: Runtime>(
+async fn create_site_view<R: Runtime>(
     window: &Window<R>,
     profile: &Path,
     tab: u32,
@@ -392,12 +389,17 @@ fn create_site_view<R: Runtime>(
         });
     #[cfg(windows)]
     // Wry disables SmartScreen by default. Keep it enabled on arbitrary sites.
-    let builder = builder
-        .additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI")
-        .focused(false);
+    let builder = builder.additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI");
     let bounds = browser_bounds(window, false)?;
+    let builder = builder.focused(false);
+    #[cfg(target_os = "linux")]
+    let view = dock::add_child(window, builder, bounds, false).await?;
+    #[cfg(not(target_os = "linux"))]
     let view = window.add_child(builder, bounds.position, bounds.size)?;
-    watch_address(&view)?;
+    if let Err(error) = watch_address(&view) {
+        let _ = view.close();
+        return Err(error.into());
+    }
     Ok(())
 }
 
@@ -436,7 +438,7 @@ pub async fn site_browser_open_link_v1<R: Runtime>(
     Ok(true)
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 async fn open_browser<R: Runtime>(
     app: &AppHandle<R>,
     browser: &SiteBrowser,
@@ -450,21 +452,24 @@ async fn open_browser<R: Runtime>(
     window.unminimize()?;
     window.set_focus()?;
     if window.get_webview(CHROME).is_none() {
-        let chrome = add_toolbar(&window, browser)?;
-        if let Err(error) = dock::configure(&chrome) {
+        let chrome = add_toolbar(&window, browser).await?;
+        #[cfg(windows)]
+        if let Err(error) = dock::configure(&chrome).await {
             let _ = chrome.close();
             return Err(error.into());
         }
+        #[cfg(target_os = "linux")]
+        let _ = chrome;
         *tabs = Tabs::default();
     }
     let was_open = browser.dock_open.load(Ordering::Acquire);
     // Reserve the right half before adding a visible child WebView.
-    dock::set_open(&window, browser, tabs.active, true)?;
+    dock::set_open(&window, browser, tabs.active, true).await?;
     let tab = if let Some(target) = link {
-        match open_link_tab(browser, &mut tabs, &window, target) {
+        match open_link_tab(browser, &mut tabs, &window, target).await {
             Ok(tab) => Some(tab),
             Err(error) => {
-                let _ = dock::set_open(&window, browser, tabs.active, was_open);
+                let _ = dock::set_open(&window, browser, tabs.active, was_open).await;
                 return Err(error);
             }
         }
@@ -478,47 +483,14 @@ async fn open_browser<R: Runtime>(
     Ok(tab)
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 async fn open_browser<R: Runtime>(
-    app: &AppHandle<R>,
-    browser: &SiteBrowser,
-    language: &str,
-    link: Option<LinkTarget>,
+    _app: &AppHandle<R>,
+    _browser: &SiteBrowser,
+    _language: &str,
+    _link: Option<LinkTarget>,
 ) -> Result<Option<u32>, SiteBrowserError> {
-    let mut tabs = browser.tabs.lock().await;
-    let existing = app
-        .get_window(WINDOW)
-        .filter(|window| window.get_webview(CHROME).is_some());
-    if let Some(window) = existing {
-        window.unminimize()?;
-        window.set_focus()?;
-        if let Some(url) = link {
-            let tab = open_link_tab(browser, &mut tabs, &window, url)?;
-            signal(app, CHANGED);
-            return Ok(Some(tab));
-        }
-        return Ok(None);
-    }
-
-    let window = create_browser_window(app, browser, language)?;
-    let mut initial = Tabs::default();
-    let result = match link {
-        Some(url) => open_link_tab(browser, &mut initial, &window, url).map(Some),
-        None => {
-            browser.new_tab(&mut initial);
-            Ok(None)
-        }
-    };
-    let tab = match result.and_then(|tab| window.show().map(|()| tab).map_err(Into::into)) {
-        Ok(tab) => tab,
-        Err(error) => {
-            let _ = window.destroy();
-            return Err(error);
-        }
-    };
-    *tabs = initial;
-    signal(app, CHANGED);
-    Ok(tab)
+    Err(SiteBrowserError::Unavailable)
 }
 
 struct LinkTarget {
@@ -537,7 +509,8 @@ impl From<Url> for LinkTarget {
     }
 }
 
-fn open_link_tab<R: Runtime>(
+#[cfg(any(windows, target_os = "linux"))]
+async fn open_link_tab<R: Runtime>(
     browser: &SiteBrowser,
     tabs: &mut Tabs,
     window: &Window<R>,
@@ -551,6 +524,7 @@ fn open_link_tab<R: Runtime>(
     #[cfg(windows)]
     let form_document = target.document.as_ref().map(std::sync::Arc::downgrade);
     if let Err(error) = create_site_view(window, profile, id, target)
+        .await
         .and_then(|()| visibility(window, Some(id)).map_err(Into::into))
     {
         if let Some(view) = window.get_webview(&tab_label(id)) {
@@ -567,37 +541,11 @@ fn open_link_tab<R: Runtime>(
     Ok(id)
 }
 
-#[cfg(not(windows))]
-fn create_browser_window<R: Runtime>(
-    app: &AppHandle<R>,
+#[cfg(any(windows, target_os = "linux"))]
+async fn add_toolbar<R: Runtime>(
+    window: &Window<R>,
     browser: &SiteBrowser,
-    language: &str,
-) -> Result<Window<R>, SiteBrowserError> {
-    let title = if language == "ru" {
-        "Нано · Браузер"
-    } else {
-        "Nano · Browser"
-    };
-    let window = WindowBuilder::new(app, WINDOW)
-        .title(title)
-        .inner_size(1080.0, 740.0)
-        .min_inner_size(460.0, 320.0)
-        .visible(false)
-        .build()?;
-    let result = add_toolbar(&window, browser).and_then(|chrome| {
-        #[cfg(target_os = "linux")]
-        configure_layout(&chrome)?;
-        let _ = chrome;
-        Ok(())
-    });
-    if let Err(error) = result {
-        let _ = window.destroy();
-        return Err(error.into());
-    }
-    Ok(window)
-}
-
-fn add_toolbar<R: Runtime>(window: &Window<R>, browser: &SiteBrowser) -> tauri::Result<Webview<R>> {
+) -> tauri::Result<Webview<R>> {
     let dev_url = window.app_handle().config().build.dev_url.clone();
     let chrome = WebviewBuilder::new(CHROME, WebviewUrl::App(CHROME_FILE.into()))
         .devtools(false)
@@ -607,9 +555,11 @@ fn add_toolbar<R: Runtime>(window: &Window<R>, browser: &SiteBrowser) -> tauri::
         Some(directory) => chrome.data_directory(directory.clone()),
         None => chrome,
     };
-    #[cfg(windows)]
-    let chrome = chrome.focused(false);
     let bounds = browser_bounds(window, true)?;
+    let chrome = chrome.focused(false);
+    #[cfg(target_os = "linux")]
+    return dock::add_child(window, chrome, bounds, true).await;
+    #[cfg(windows)]
     window.add_child(chrome, bounds.position, bounds.size)
 }
 
@@ -629,13 +579,13 @@ pub async fn site_browser_hide_v1<R: Runtime>(
     {
         return Err(SiteBrowserError::Unavailable);
     }
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     {
         let tabs = browser.tabs.lock().await;
-        dock::set_open(&chrome.window(), &browser, tabs.active, false)?;
+        dock::set_open(&chrome.window(), &browser, tabs.active, false).await?;
         Ok(())
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         let _ = browser;
         Err(SiteBrowserError::Unavailable)
@@ -658,7 +608,7 @@ pub async fn site_browser_action_v1<R: Runtime>(
     }
     let window = chrome.window();
     let mut tabs = browser.tabs.lock().await;
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     if !matches!(&request, SiteBrowserAction::Read) && !browser.dock_open.load(Ordering::Acquire) {
         return Err(SiteBrowserError::Unavailable);
     }
@@ -717,15 +667,19 @@ pub async fn site_browser_action_v1<R: Runtime>(
             let url = address(&input, dev_url)?;
             match get_view(tab) {
                 Ok(view) => view.navigate(url)?,
-                Err(_) => create_site_view(
-                    &window,
-                    browser
-                        .profile
-                        .as_deref()
-                        .ok_or(SiteBrowserError::Unavailable)?,
-                    tab,
-                    url.into(),
-                )?,
+                Err(_) => {
+                    create_site_view(
+                        &window,
+                        browser
+                            .profile
+                            .as_deref()
+                            .ok_or(SiteBrowserError::Unavailable)?,
+                        tab,
+                        url.into(),
+                    )
+                    .await?;
+                    visibility(&window, Some(tab))?;
+                }
             }
         }
         SiteBrowserAction::Back { tab } => move_history(&get_view(tab)?, false)?,
@@ -883,12 +837,12 @@ mod tests {
     }
 
     #[test]
-    fn only_the_local_windows_toolbar_can_hide_the_dock() {
+    fn only_the_local_toolbar_can_hide_the_dock() {
         let local = Url::parse("http://tauri.localhost/browser.html").expect("toolbar");
         let remote = Url::parse("https://example.org/browser.html").expect("site");
         assert_eq!(
             allows_chrome_command(CHROME, Some(&local), HIDE, None),
-            cfg!(windows)
+            SUPPORTED
         );
         for (label, url) in [
             ("main", &local),

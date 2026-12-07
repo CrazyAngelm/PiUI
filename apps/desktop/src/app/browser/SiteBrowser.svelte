@@ -21,7 +21,7 @@
   let editing = $state(false);
   let notice = $state('');
   let revision = 0;
-  const docked = desktopAvailable && typeof navigator !== 'undefined' && /^Win/.test(navigator.platform);
+  const docked = desktopAvailable && typeof navigator !== 'undefined' && /^(Win|Linux)/.test(navigator.platform);
 
   $effect(() => {
     if (!editing) address = active?.url ?? '';
