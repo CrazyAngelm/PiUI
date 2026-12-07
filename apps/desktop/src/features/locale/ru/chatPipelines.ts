@@ -8,6 +8,7 @@ export const chatPipelinesRu: Readonly<Record<string, string>> = {
   'No saved pipeline can run with this message alone.': 'Сохранённые конвейеры требуют дополнительных данных.',
   'Wait for the agent to choose a pipeline.': 'Дождитесь, пока агент выберет конвейер.',
   'The agent is choosing a pipeline…': 'Агент выбирает конвейер…',
+  'Pipeline selection was cancelled.': 'Выбор конвейера отменён.',
   'The agent did not select a saved pipeline.': 'Агент не выбрал подходящий сохранённый конвейер.',
   'The selected pipeline changed. Ask the agent to choose again.': 'Выбранный конвейер изменился. Попросите агента выбрать ещё раз.',
   'Could not start the selected pipeline.': 'Не удалось запустить выбранный конвейер.',

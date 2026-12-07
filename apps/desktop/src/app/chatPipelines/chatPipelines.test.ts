@@ -154,7 +154,7 @@ describe('ChatPipelinesStore', () => {
     expect(started).toHaveLength(0);
     expect(store.automaticStatus.chat?.error).toBe('The agent did not select a saved pipeline.');
   });
-  it.each(['cancelled', 'untrusted', 'another turn'] as const)('does not launch after selection is %s during validation', async (state) => {
+  it.each(['cancelled', 'untrusted', 'another turn', 'a batched turn'] as const)('does not launch after selection is %s during validation', async (state) => {
     const { store, started } = setup();
     vi.spyOn(store, 'loadCommands').mockResolvedValue([{ id: 'cmd', name: 'Review loop', revision: 1 }]);
     const selection = await store.prepareAutomatic(WORKSPACE, 'chat', 'Fix it', 'Fix it');
@@ -173,9 +173,35 @@ describe('ChatPipelinesStore', () => {
 
     if (state === 'cancelled') store.cancelAutomatic('chat');
     else if (state === 'untrusted') current = undefined;
-    else current = { ...idle, session: { ...idle.session, status: 'running' } };
+    else if (state === 'another turn') current = { ...idle, session: { ...idle.session, status: 'running' } };
+    else store.observeAutomaticStatus('chat', 'running');
     reload.resolve(detail);
     await vi.waitFor(() => expect(store.automaticStatus.chat?.pending).toBeUndefined());
+    expect(started).toHaveLength(0);
+  });
+
+  it('keeps authorization cancelled while the saved catalog is loading', async () => {
+    const { store } = setup();
+    const load = Promise.withResolvers<Awaited<ReturnType<typeof store.loadCommands>>>();
+    vi.spyOn(store, 'loadCommands').mockReturnValueOnce(load.promise);
+    const selection = store.prepareAutomatic(WORKSPACE, 'chat', 'Fix it', 'Fix it');
+    const rejected = expect(selection).rejects.toThrow('Pipeline selection was cancelled.');
+    store.cancelAutomatic('chat');
+    load.resolve([{ id: 'cmd', name: 'Review loop', revision: 1 }]);
+    await rejected;
+    expect(store.automaticStatus.chat).toBeUndefined();
+  });
+
+  it('finishes an idle selection with no answer after reconciling the chat', async () => {
+    const { store, started } = setup();
+    vi.spyOn(store, 'loadCommands').mockResolvedValue([{ id: 'cmd', name: 'Review loop', revision: 1 }]);
+    const selection = await store.prepareAutomatic(WORKSPACE, 'chat', 'Fix it', 'Fix it');
+    const snapshot = {
+      session: { id: 'chat', workspaceId: WORKSPACE, status: 'idle' },
+      blocks: [{ id: 'u', kind: 'user', text: selection.prompt, status: 'complete' }],
+    } as SessionSnapshot;
+    store.observeAutomatic(snapshot, () => snapshot);
+    expect(store.automaticStatus.chat?.error).toBe('The agent did not select a saved pipeline.');
     expect(started).toHaveLength(0);
   });
 

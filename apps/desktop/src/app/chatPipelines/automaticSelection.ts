@@ -32,8 +32,7 @@ export function readPipelineChoice(blocks: readonly DesktopTimelineBlock[], id: 
   if (tail.some(block => block.kind === 'user' || block.kind === 'error'
     || block.status === 'failed' || block.status === 'interrupted')) return { kind: 'invalid' };
   const answer = tail.filter(block => block.kind === 'assistant').at(-1);
-  if (!answer || answer.status === 'streaming') return { kind: 'waiting' };
-  if (answer.status !== 'complete') return { kind: 'invalid' };
+  if (!answer || tail.some(block => block.status === 'streaming')) return { kind: 'invalid' };
   const prefix = `PIPELINE-CHOICE ${id} `;
   const values = (answer.text ?? '').split(/\r?\n/u).filter(line => line.startsWith(prefix));
   if (values.length !== 1) return { kind: 'invalid' };

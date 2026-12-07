@@ -644,6 +644,7 @@ export class WorkspaceStore {
     this.snapshots = { ...this.snapshots, [next.session.id]: next };
     if (this.pendingAcceptedSessionId === next.session.id) this.pendingAcceptedSessionId = '';
     this.catalog = mergeCatalogSession(this.catalog, next.session);
+    chatPipelines.observeAutomaticStatus(next.session.id, next.session.status);
     const queued = allowClosedReopen ? [] : (this.pendingEvents.get(next.session.id) ?? []);
     this.pendingEvents.delete(next.session.id);
     if (queued.length > 0) {
@@ -718,8 +719,7 @@ export class WorkspaceStore {
           chatPipelines.cancelAutomatic(incoming.sessionId);
           this.reportSessionError(incoming.sessionId, incoming.event.message);
         }
-        const status = result.snapshot.session.status;
-        if (status === 'stopping' || status === 'closed' || status === 'failed') chatPipelines.cancelAutomatic(incoming.sessionId);
+        chatPipelines.observeAutomaticStatus(incoming.sessionId, result.snapshot.session.status);
         updatedSessions.add(incoming.sessionId);
         changed = true;
       } else if (result.type === 'gap') {
