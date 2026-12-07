@@ -82,12 +82,14 @@
     }
   });
 
-  // Pipelines load when the picker first opens (and again for another project). The load runs untracked:
-  // its loading flag is reactive, so after a failed request the effect would otherwise ask again forever.
-  // A failure shows `commandErrors` and is retried when the picker reopens.
+  // A different screen may have saved a pipeline since this catalog was read.
+  // Refresh when browsing pipelines or searching across the tabs.
+  const browsingPipelines = $derived(open && (tab === 'pipelines' || search.trim() !== ''));
   $effect(() => {
     const id = workspaceId;
-    if ((open || value.kind === 'pipeline') && id && chatPipelines.commands[id] === undefined) untrack(() => void chatPipelines.loadProject(id));
+    if (!id) return;
+    const needsInitialRead = (open || value.kind === 'pipeline') && untrack(() => chatPipelines.commands[id] === undefined);
+    if (browsingPipelines || needsInitialRead) untrack(() => void chatPipelines.loadProject(id));
   });
   // Teammates (ADR-041) are listed with the pipelines; they resolve to a saved launch command.
   $effect(() => {

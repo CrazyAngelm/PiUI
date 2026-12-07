@@ -95,6 +95,9 @@ test.describe('chat pipelines', () => {
   test('a saved pipeline shows its result and approval inside the originating chat', async ({ lab, page }) => {
     test.slow();
     await lab.open();
+    // Home has already read the project's saved pipelines before this one is created.
+    const starters = home(page).getByRole('group', { name: 'Start with a pipeline' });
+    await expect(starters.getByRole('button', { name: 'Code review', exact: true })).toBeVisible();
     const editor = await lab.openPipelines();
     await editor.getByRole('button', { name: /^Review loop/ }).click();
     await editor.getByRole('group', { name: 'Developer', exact: true }).click();
@@ -103,7 +106,7 @@ test.describe('chat pipelines', () => {
     await inspector.getByRole('switch', { name: 'A person approves the result' }).click();
     await inspector.getByRole('button', { name: 'Close' }).click();
     await editor.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(editor.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+    await expect(lab.toast('Pipeline saved')).toBeVisible();
 
     await lab.chat(/Route host calls through one transport/).click();
     const message = page.getByRole('textbox', { name: 'Message', exact: true });
@@ -111,7 +114,9 @@ test.describe('chat pipelines', () => {
     await page.getByTitle('Who answers').click();
     await page.getByRole('radio', { name: 'Pipelines' }).click();
     await page.getByRole('combobox', { name: 'Who answers' }).fill('Review loop');
-    await lab.option(/^Review loop/).click();
+    const saved = lab.option(/^Review loop/);
+    await expect(saved).toBeVisible();
+    await saved.click();
     await message.fill('Cover the cancellation path of the transport with a test.');
     await message.press('Enter');
 
