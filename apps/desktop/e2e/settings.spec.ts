@@ -98,6 +98,22 @@ test.describe('Settings → Harnesses → Connect', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
+  test('explains when to connect Pi and which provider to choose', async ({ lab, page }) => {
+    await lab.open();
+    const { row } = await openHarnesses(lab, page);
+    await row('Pi').getByRole('button', { name: 'Connect' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Connect Pi' });
+    await expect(dialog.getByText('Chats through Nano use your Nano account.', { exact: false })).toBeVisible();
+    const provider = dialog.getByText('choose the service where you already have access to the model you want', { exact: false });
+    await expect(provider).toBeVisible();
+    await expect(dialog.locator('code', { hasText: /^\/login$/ })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Open terminal' }).press('Enter');
+    await expect(dialog.getByText('Finish signing in in the terminal, then check again.')).toBeVisible();
+    await expect(provider).toBeVisible();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    await expect(dialog).toHaveCount(0);
+  });
+
   test('shows the Codex command and opens a terminal through the host', async ({ lab, page }) => {
     await lab.open();
     const { row } = await openHarnesses(lab, page);

@@ -82,6 +82,10 @@ export const harnessesRu: Readonly<Record<string, string>> = {
   // Settings → Harnesses → Connect (ADR-054). "Connect" also wins over the older graph-editor entry.
   'Connect': 'Подключить',
   'Connect {0}': 'Подключить {0}',
+  'Pi lets you run chats with your own model provider. Chats through Nano use your Nano account.':
+    'Pi позволяет запускать чаты через своего провайдера моделей. Для чатов через Нано достаточно аккаунта Нано.',
+  'After /login, choose the service where you already have access to the model you want. Finish signing in there, then select Check again.':
+    'После /login выберите сервис, в котором у вас уже есть доступ к нужной модели. Завершите вход и нажмите «Проверить снова».',
   'Open terminal': 'Открыть терминал',
   'Copy command': 'Скопировать команду',
   'Then type {0} there.': 'Затем введите там {0}.',

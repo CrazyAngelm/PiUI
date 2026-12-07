@@ -121,6 +121,9 @@
       {#if !safeMode}<NanoProviderSettings onChange={onModelSourcesChange} />{/if}
     {:else if guide.kind === 'terminal'}
       {@const info = guide.info}
+      {#if info.harness === 'pi'}
+        <p class="detail">{$t('Pi lets you run chats with your own model provider. Chats through Nano use your Nano account.')}</p>
+      {/if}
       <div class="command">
         <code bind:this={commandElement}>{info.command}</code>
         <Button size="sm" variant="ghost" onclick={() => void copy(info.command)}>
@@ -132,6 +135,9 @@
         <p class="detail">
           {#each copyParts($t('Then type {0} there.')) as part, index (index)}{#if part.code === 0}<code>{info.then}</code>{:else}{part.text}{/if}{/each}
         </p>
+      {/if}
+      {#if info.harness === 'pi'}
+        <p class="detail">{$t('After /login, choose the service where you already have access to the model you want. Finish signing in there, then select Check again.')}</p>
       {/if}
       {#if info.terminal && !safeMode}
         <div class="actions">
@@ -145,7 +151,7 @@
         <p class="problem" role="alert">{$t(connect.error)}</p>
       {:else if connect.opened === info.harness}
         <p class="detail" role="status">{$t('Finish signing in in the terminal, then check again.')}</p>
-      {:else}
+      {:else if info.harness !== 'pi'}
         <p class="detail">{$t('Sign in with {0}’s own tools in a terminal, then check again.', [name])}</p>
       {/if}
     {:else if guide.kind === 'acp'}

@@ -16,6 +16,7 @@ Nano Desktop is currently a developer preview. Versions before 1.0 may change wi
 ### Fixed
 
 - Closing Settings returns to the screen you opened it from.
+- The Pi connection dialog explains when to connect and how to choose a model provider.
 - The pipeline editor has a resizable inspector and highlights the active step. Run cards show the plan before approval and keep the order of work clear.
 - Dictation stays with its original chat when you switch tabs while transcription is in progress.
 - On Windows, paste files copied in Explorer or drop files on the composer to insert their references.
