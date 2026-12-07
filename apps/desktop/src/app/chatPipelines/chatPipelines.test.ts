@@ -22,6 +22,12 @@ const pipeline = (inputs: PipelineDefinition['inputs']): PipelineDefinition => (
   ],
 });
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((accept) => { resolve = accept; });
+  return { promise, resolve };
+}
+
 function setup(inputs: PipelineDefinition['inputs'] = [{ name: 'task', label: 'Task', kind: 'long-text', required: true }]) {
   const started: StartRunRequestV7[] = [];
   const runs = new Map<string, OrchestrationRunV6>();
@@ -167,7 +173,7 @@ describe('ChatPipelinesStore', () => {
     } as SessionSnapshot;
     let current: SessionSnapshot | undefined = idle;
     const detail = await store.detail(WORKSPACE, 'cmd');
-    const reload = Promise.withResolvers<typeof detail>();
+    const reload = deferred<typeof detail>();
     vi.spyOn(store, 'detail').mockReturnValueOnce(reload.promise);
     store.observeAutomatic(idle, () => current);
 
@@ -182,7 +188,7 @@ describe('ChatPipelinesStore', () => {
 
   it('keeps authorization cancelled while the saved catalog is loading', async () => {
     const { store } = setup();
-    const load = Promise.withResolvers<Awaited<ReturnType<typeof store.loadCommands>>>();
+    const load = deferred<Awaited<ReturnType<typeof store.loadCommands>>>();
     vi.spyOn(store, 'loadCommands').mockReturnValueOnce(load.promise);
     const selection = store.prepareAutomatic(WORKSPACE, 'chat', 'Fix it', 'Fix it');
     const rejected = expect(selection).rejects.toThrow('Pipeline selection was cancelled.');
