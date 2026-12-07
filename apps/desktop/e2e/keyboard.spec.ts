@@ -73,6 +73,18 @@ test.describe('keyboard-only operation', () => {
     await expect(search).toBeFocused();
   });
 
+  test('closing Settings returns to the previous screen after changing sections', async ({ lab, page }) => {
+    await lab.open();
+    await lab.nav('Inbox').click();
+    const heading = page.getByRole('heading', { level: 1, name: 'Inbox' });
+    await expect(heading).toBeVisible();
+    const sections = await lab.openSettings();
+    await sections.getByRole('button', { name: 'Shortcuts', exact: true }).click();
+    await page.getByRole('button', { name: 'Close settings' }).press('Enter');
+    await expect(heading).toBeVisible();
+    await expect(lab.main).toBeFocused();
+  });
+
   test('typing automations in the palette finds the command and Enter opens the section', async ({ lab, page }) => {
     await lab.open();
     await page.keyboard.press('Control+k');

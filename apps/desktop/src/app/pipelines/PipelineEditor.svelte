@@ -28,6 +28,8 @@
   import FlowCanvas from './canvas/FlowCanvas.svelte';
   import type { FlowApi } from './canvas/FlowBridge.svelte';
   import NodeInspector from './NodeInspector.svelte';
+  import PaneSplitter from '../shell/panes/PaneSplitter.svelte';
+  import { MAX_RATIO, MIN_RATIO } from '../shell/panes/paneLayout';
   import StartInspector from './StartInspector.svelte';
   import { profileForHarness } from '../../harness-adapters/normalize';
   import { harnessConfiguration } from '../../harness-adapters';
@@ -117,6 +119,11 @@
   });
   const selected = $derived(editor.selected);
   const dirty = $derived(editor.dirty);
+  let graphWidth = $state(0);
+  let resizedRatio = $state<number | undefined>();
+  const clampRatio = (ratio: number): number => Math.min(MAX_RATIO, Math.max(MIN_RATIO, ratio));
+  const inspectorSplit = $derived(resizedRatio ?? (graphWidth ? clampRatio(1 - 380 / graphWidth) : 0.5));
+
   const problemCount = $derived(editor.issues.length + editor.preflight.length);
   const availableHarnesses = $derived(workspace.catalog.harnesses
     .filter((item) => item.status === 'available' && (!remoteMode || remoteHarnessSupported(item.kind))));
@@ -462,6 +469,7 @@
   {/if}
 
   <div class="workspace">
+    <div class="editor__graph" bind:clientWidth={graphWidth} style:--inspector-width={`${(1 - inspectorSplit) * 100}%`}>
     <div class="editor__canvas" bind:this={canvasElement}>
       <FlowCanvas {editor} onready={(next) => (api = next)} onAddRequest={(point) => void addAt('agent', point)} />
 
@@ -560,15 +568,20 @@
       {/if}
     </div>
 
-    {#if selected}
-      {#key selected.id}
-        <NodeInspector {editor} node={selected} onClose={() => (editor.selectedId = '')} onFocusNode={focusNode} />
-      {/key}
-    {:else if editor.selectedBlock === 'start'}
-      <StartInspector {editor} onClose={() => (editor.selectedId = '')} />
-    {:else if editor.selectedBlock === 'output'}
-      <OutputInspector {editor} onClose={() => (editor.selectedId = '')} />
+    {#if selected || editor.selectedBlock === 'start' || editor.selectedBlock === 'output'}
+      <PaneSplitter direction="row" ratio={inspectorSplit} label={$t('Resize step details')}
+        onResize={(ratio) => (resizedRatio = clampRatio(ratio))} onReset={() => (resizedRatio = undefined)} />
+      {#if selected}
+        {#key selected.id}
+          <NodeInspector {editor} node={selected} onClose={() => (editor.selectedId = '')} onFocusNode={focusNode} />
+        {/key}
+      {:else if editor.selectedBlock === 'start'}
+        <StartInspector {editor} onClose={() => (editor.selectedId = '')} />
+      {:else}
+        <OutputInspector {editor} onClose={() => (editor.selectedId = '')} />
+      {/if}
     {/if}
+    </div>
     {#if assistantOpen && assistantModule}
       {#await assistantModule then module}
         <div class="assistant-slot">
@@ -635,8 +648,9 @@
     .step-open { margin-left:auto; font-size:var(--piui-text-xl); color:var(--piui-text-muted); }
     .editor--remote .spacer { flex: 1; }
     .editor--remote .add { top: 12px; }
-    .editor--remote .workspace { position: relative; }
-    .editor--remote .workspace > :global(aside) { position: absolute; right: 0; inset-block: 0; width: min(100%, 360px); max-width: 100%; z-index: 8; }
+    .editor--remote .editor__graph { position: relative; }
+    .editor--remote .editor__graph > :global(.splitter) { display: none; }
+    .editor--remote .editor__graph > :global(aside) { position: absolute; right: 0; inset-block: 0; width: min(100%, 360px); max-width: 100%; z-index: 8; }
     .editor--remote .templates { grid-template-columns: minmax(0, 1fr); }
     .editor--remote .start { width: calc(100% - 24px); padding: var(--piui-space-4); }
   }
@@ -721,6 +735,15 @@
     display: flex;
     flex: 1;
     min-height: 0;
+  }
+  .editor__graph {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+  }
+  .editor__graph > :global(aside) {
+    flex: 0 0 calc(var(--inspector-width) - 1px);
+    min-width: 0;
   }
   .editor__canvas {
     position: relative;

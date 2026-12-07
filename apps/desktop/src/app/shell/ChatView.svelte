@@ -626,7 +626,7 @@
         {/key}
       {/await}
     {:else if detailsOpen && snapshot}
-      <ChatDetails {snapshot} managed={isSidekick || Boolean(snapshot.session.runId)} onClose={toggleDetails} onReview={toggleReview} />
+      <ChatDetails {snapshot} managed={isSidekick || Boolean(snapshot.session.runId)} onClose={toggleDetails} onReview={toggleReview} files={chatFiles?.files} />
     {/if}
   </div>
 {:else}

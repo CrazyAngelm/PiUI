@@ -187,6 +187,7 @@ export class WorkspaceStore {
   catalogError = $state<string>();
   snapshots = $state.raw<Record<string, SessionSnapshot>>({});
   route = $state<Route>({ name: 'home' });
+  private settingsReturnRoute: Exclude<Route, { name: 'settings' }> = { name: 'home' };
   /**
    * The project chosen outside a chat (home, pipelines, a board, a newly added
    * project). While a chat is open its own project is the selected one, so the
@@ -410,10 +411,16 @@ export class WorkspaceStore {
 
   navigate(route: Route): void {
     this.guard(() => {
-      this.route = allowedRoute(route);
+      const next = allowedRoute(route);
+      if (next.name === 'settings' && this.route.name !== 'settings') this.settingsReturnRoute = this.route;
+      this.route = next;
       this.sessionError = undefined;
       writeJson(ROUTE_KEY, this.route);
     });
+  }
+
+  closeSettings(): void {
+    if (this.route.name === 'settings') this.navigate(this.settingsReturnRoute);
   }
 
   /** Open a pipeline run in its own project, e.g. from a run's chat. */

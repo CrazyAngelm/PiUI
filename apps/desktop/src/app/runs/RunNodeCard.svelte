@@ -52,6 +52,7 @@
   class="card card--{tone}"
   class:card--selected={selected}
   class:card--live={view.state === 'running'}
+  class:card--approval={view.state === 'awaitingApproval'}
   class:card--quiet={view.state === 'onCall' || view.state === 'skipped'}
   data-state={view.state}
 >
@@ -159,6 +160,11 @@
       0 0 0 3px color-mix(in srgb, var(--piui-accent) 22%, transparent),
       var(--piui-shadow-2);
     opacity: 1;
+  }
+  .card--live,
+  .card--approval {
+    border-color: var(--tone);
+    background: color-mix(in srgb, var(--tone) 12%, var(--piui-surface-1));
   }
   .card--live {
     animation: live-glow 1.8s var(--piui-ease-out) infinite;

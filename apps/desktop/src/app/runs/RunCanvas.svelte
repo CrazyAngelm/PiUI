@@ -1,5 +1,6 @@
 <script lang="ts">
   import '@xyflow/svelte/dist/style.css';
+  import { tick } from 'svelte';
   import { Background, BackgroundVariant, MarkerType, Panel, SvelteFlow } from '@xyflow/svelte';
   import Minus from '@lucide/svelte/icons/minus';
   import Plus from '@lucide/svelte/icons/plus';
@@ -7,13 +8,13 @@
   import { t } from '../../features/locale/language';
   import type { ConnectionKind } from '../../features/orchestration/agentGraph';
   import type { OrchestrationRunV6 } from '../../host-api/orchestrationClient';
-  import { IconButton } from '../../lib/ui';
+  import { Button, IconButton } from '../../lib/ui';
   import PiuiEdge, { type PiuiFlowEdge } from '../pipelines/canvas/PiuiEdge.svelte';
   import FlowBridge, { type FlowApi } from '../pipelines/canvas/FlowBridge.svelte';
   import { connectionLabel } from '../pipelines/canvas/connectionLabel';
   import RunNodeCard, { type RunFlowNode } from './RunNodeCard.svelte';
   import { buildRunGraph } from './runGraph';
-  import type { StepView } from './runPresentation';
+  import { STEP_LABEL, type StepView } from './runPresentation';
 
   interface Props {
     run: OrchestrationRunV6;
@@ -34,6 +35,14 @@
     observe: 'var(--piui-text-muted)',
     spawn: 'var(--piui-warning)',
   };
+
+  const activeSteps = $derived(views.filter((view) => view.state === 'running' || view.state === 'awaitingApproval'));
+  let focusStep = $state<string | undefined>();
+  async function centerStep(id: string): Promise<void> {
+    focusStep = undefined;
+    await tick();
+    focusStep = id;
+  }
 
   let container = $state<HTMLDivElement | null>(null);
   let api = $state.raw<FlowApi | undefined>();
@@ -132,7 +141,16 @@
     onnodeclick={({ node }) => onSelect(node.id)}
     onpaneclick={() => onSelect('')}
   >
-    <FlowBridge {container} onready={(next) => (api = next)} />
+    <FlowBridge {container} firstVisibleStep={focusStep} onready={(next) => (api = next)} />
+    {#if activeSteps.length}
+      <Panel position="top-left">
+        <div class="floating active-steps" role="toolbar" aria-label={$t('Active steps')}>
+          {#each activeSteps as view (view.stepId)}
+            <Button size="sm" variant="ghost" onclick={() => void centerStep(view.stepId)}>{$t(STEP_LABEL[view.state])} · {view.name}</Button>
+          {/each}
+        </div>
+      </Panel>
+    {/if}
     <Background variant={BackgroundVariant.Dots} gap={18} size={1.2} />
     <Panel position="bottom-left">
       <div class="floating" role="toolbar" aria-label={$t('Canvas controls')}>
@@ -196,6 +214,9 @@
     .canvas :global(.svelte-flow__edge.animated .piui-edge) {
       animation: none;
     }
+  }
+  .active-steps {
+    flex-wrap: wrap;
   }
   .floating {
     display: flex;

@@ -11,7 +11,7 @@ import type { LabSessions } from './sessionRuntime';
 
 /**
  * Chat files v1 (`workspace_chat_files_v1`, ADR-074) for the UI Lab. It mirrors
- * the host rules (safe mode, ids the host handed out, previews only for media,
+ * the host rules (safe mode, ids the host handed out, typed previews,
  * Open refused for programs, mentions that are plain relative names) with fixed
  * synthetic bytes: no file is read, no dialog opens and nothing is started.
  * Every call is recorded on `window.__piuiLabChatFiles` for the e2e specs,
@@ -82,7 +82,7 @@ function demoFiles(state: LabState, sessionId: string): LabFile[] {
   return [
     make('transport-diagram.png', { kind: 'image', mediaType: 'image/png', size: 156, origin: 'generated', openable: true, previewable: true }, LAB_SCREENSHOT_PNG),
     make('narration.wav', { kind: 'audio', mediaType: 'audio/wav', size: 844, origin: 'generated', openable: true, previewable: true }, silentWav()),
-    make('transport-notes.md', { kind: 'text', mediaType: 'text/markdown', size: 2048, origin: 'written', openable: true, previewable: false }),
+    make('transport-notes.md', { kind: 'text', mediaType: 'text/markdown', size: 2048, origin: 'written', openable: true, previewable: true }, btoa('# Transport\n<example>literal source</example>')),
     make('install-helper.exe', { kind: 'file', mediaType: 'application/octet-stream', size: 4096, origin: 'written', openable: false, previewable: false }),
   ];
 }
@@ -164,7 +164,7 @@ function chatFiles(runtime: LabSessions, command: ChatFilesCommand): ChatFilesRe
   switch (command.type) {
     case 'preview':
       if (!found.file.previewable || found.data === undefined || found.file.mediaType === undefined) throw workspaceFailure('CHAT_FILE_NOT_PREVIEWABLE');
-      return { type: 'preview', protocol: 1, sessionId, fileId, mediaType: found.file.mediaType, data: found.data };
+      return { type: 'preview', protocol: 1, sessionId, fileId, mediaType: found.file.kind === 'text' ? 'text/plain' : found.file.mediaType, data: found.data };
     case 'save':
       // The lab's "dialog" always accepts.
       return { type: 'saved', protocol: 1, sessionId, fileId, saved: true };

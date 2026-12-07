@@ -36,6 +36,12 @@ test.describe('pipelines', () => {
     await canvas.getByRole('group', { name: 'Reviewer', exact: true }).click();
     const inspector = page.getByRole('complementary', { name: 'Node settings' });
     await expect(inspector.getByRole('textbox', { name: 'Name' })).toHaveValue('Reviewer');
+    const splitter = editor.getByRole('separator', { name: 'Resize step details' });
+    const initial = await inspector.evaluate((node) => node.clientWidth);
+    await splitter.press('ArrowLeft');
+    await expect.poll(() => inspector.evaluate((node) => node.clientWidth)).toBeGreaterThan(initial);
+    await splitter.press('Home');
+    await expect.poll(() => inspector.evaluate((node) => node.clientWidth)).toBe(initial);
     await inspector.getByRole('tab', { name: 'Flow' }).click();
     const rounds = inspector.getByRole('spinbutton', { name: 'Maximum rounds' });
     await expect(rounds).toHaveValue('3');
@@ -65,6 +71,8 @@ test.describe('pipelines', () => {
     await expect(developer).toContainText('Done', { timeout: 30_000 });
     await expect(reviewer).toContainText('Needs approval', { timeout: 30_000 });
 
+    // The active-step toolbar brings the waiting node into view from any pan position.
+    await run.getByRole('button', { name: 'Needs approval · Reviewer' }).click();
     // The step panel: result, native conversation and inputs.
     await reviewer.click();
     const panel = page.getByRole('complementary', { name: /Reviewer/ });

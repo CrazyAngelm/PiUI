@@ -359,7 +359,7 @@ export class ChatPipelinesStore {
   }
 
   /** A step's whole result text: its recorded output, else the agent's final native answer. */
-  private async stepText(step: PipelineStep, task: TaskRecord): Promise<string | undefined> {
+  async stepText(step: PipelineStep, task: TaskRecord, allowLastAnswer: boolean = true): Promise<string | undefined> {
     if (task.output?.text) return task.output.text;
     const sessionId = task.resultReference?.sessionId ?? task.execution?.id;
     if (sessionId && step.executor?.type !== 'script' && step.executor?.type !== 'plugin' && step.executor?.type !== 'pipeline') {
@@ -367,7 +367,7 @@ export class ChatPipelinesStore {
         const blocks = await this.readHistory(sessionId);
         const answers = blocks.filter((block) => block.kind === 'assistant' && block.text);
         const exact = task.resultReference?.blockId ? answers.find((block) => block.id === task.resultReference?.blockId) : undefined;
-        const text = (exact ?? answers.at(-1))?.text;
+        const text = (exact ?? (allowLastAnswer ? answers.at(-1) : undefined))?.text;
         if (text) return text;
       } catch {
         // Fall back to the recorded result fields.
