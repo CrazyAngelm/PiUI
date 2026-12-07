@@ -92,6 +92,38 @@ test.describe('chat pipelines', () => {
     await expect(page.getByText('The next message hands the pipeline result to Prime Agent.')).toHaveCount(0);
   });
 
+  test('a saved pipeline shows its result and approval inside the originating chat', async ({ lab, page }) => {
+    test.slow();
+    await lab.open();
+    const editor = await lab.openPipelines();
+    await editor.getByRole('button', { name: /^Review loop/ }).click();
+    await editor.getByRole('group', { name: 'Developer', exact: true }).click();
+    const inspector = page.getByRole('complementary', { name: 'Node settings' });
+    await inspector.getByRole('tab', { name: 'Flow' }).click();
+    await inspector.getByRole('switch', { name: 'A person approves the result' }).click();
+    await inspector.getByRole('button', { name: 'Close' }).click();
+    await editor.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(editor.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+
+    await lab.chat(/Route host calls through one transport/).click();
+    const message = page.getByRole('textbox', { name: 'Message', exact: true });
+    await expect(message).toBeVisible();
+    await page.getByTitle('Who answers').click();
+    await page.getByRole('radio', { name: 'Pipelines' }).click();
+    await page.getByRole('combobox', { name: 'Who answers' }).fill('Review loop');
+    await lab.option(/^Review loop/).click();
+    await message.fill('Cover the cancellation path of the transport with a test.');
+    await message.press('Enter');
+
+    const card = page.getByRole('article', { name: 'Pipeline run: Review loop' });
+    const approval = card.getByRole('region', { name: 'Needs approval' });
+    await expect(approval.getByRole('heading', { name: 'Implementation' })).toBeVisible({ timeout: 30_000 });
+    await expect(approval).toContainText('Route listen through the transport');
+    await approval.getByRole('button', { name: 'Approve result' }).click();
+    await expect(approval).toHaveCount(0);
+    await expect(card).toContainText('Reviewer');
+  });
+
   test('a template chosen in the composer is saved and run on send, without opening the editor', async ({ lab, page }) => {
     test.slow(); // The lab run uses real timers.
     await lab.open();
