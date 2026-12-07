@@ -1,3 +1,4 @@
+import { labUuid } from './labRandom';
 import { liveLabel } from './catalogFake';
 import { BUILDER_MARKER, builderAnswer } from './labBuilder';
 import type {
@@ -269,6 +270,17 @@ export function withImageMarkers(text: string, images: number): string {
 }
 
 export function chatTurn(context: TurnContext, prompt: string, images = 0): TurnStep[] {
+  const choice = /^\[Nano Desktop pipeline selection request ([a-f0-9-]+)\]/u.exec(prompt);
+  if (choice) {
+    const ids = idsFor(context, 'route');
+    return [
+      { kind: 'status', status: 'running' },
+      { kind: 'block', block: { ...textBlock(context, 'user', ids.next()), text: prompt } },
+      { kind: 'block', block: { ...textBlock(context, 'assistant', ids.next()), status: 'complete',
+        text: `Code review fits.\nPIPELINE-CHOICE ${choice[1]} "${labUuid('demo:system:code-review')}"` } },
+      { kind: 'end', outcome: 'succeeded' },
+    ];
+  }
   if (prompt.trimStart().startsWith(BUILDER_MARKER)) return builderTurn(context, prompt);
   if (context.harness === 'pi' && isExtensionDemo(prompt)) return extensionDemoTurn(context, prompt);
   const random = createRandom(`${context.sessionId}:turn:${context.turn}`);

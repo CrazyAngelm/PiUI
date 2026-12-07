@@ -18,6 +18,7 @@ import { harnessRegistryHost } from '../host-api/harnessRegistry';
 import { fusionHost } from '../host-api/fusionClient';
 import { fusionMembership } from './fusion/fusionMembership.svelte';
 import { marks } from './marks/marks.svelte';
+import { chatPipelines } from './chatPipelines/chatPipelines.svelte';
 /** Fusion's own words for its refusals load with the first one. */
 const fusionErrorText = async (error: unknown) => (await import('./fusion/fusionCopy')).fusionErrorText(error);
 import {
@@ -588,6 +589,7 @@ export class WorkspaceStore {
       next.sessions = next.sessions.filter((session) => !this.deleted.has(session.id));
       rememberHarnessNames(next.harnesses);
       this.catalog = next;
+      chatPipelines.recheckAutomatic((workspaceId, sessionId) => this.automaticAllowed(workspaceId, sessionId));
       // Chats whose lead is gone (deleted from another window or a restart) lose their cached Fusion role.
       fusionMembership.prune(new Set(next.sessions.map((session) => session.id)));
       // The project chosen for Home, not the open chat's, which only shadows it while the chat is open.
@@ -610,6 +612,23 @@ export class WorkspaceStore {
     }
   }
 
+  canUseAutomaticPipelines(workspaceId: string): boolean {
+    return !this.catalog.safeMode && this.catalog.workspaces.some(workspace =>
+      workspace.id === workspaceId && workspace.trust === 'trusted' && !workspace.missing);
+  }
+
+  private automaticAllowed(workspaceId: string, sessionId: string): boolean {
+    return this.canUseAutomaticPipelines(workspaceId) && this.catalog.sessions.some(session =>
+      session.id === sessionId && session.workspaceId === workspaceId
+      && session.status !== 'closed' && session.status !== 'failed' && session.status !== 'stopping');
+  }
+
+  private observeAutomatic(snapshot: SessionSnapshot): void {
+    const { id, workspaceId } = snapshot.session;
+    chatPipelines.observeAutomatic(snapshot, () =>
+      this.automaticAllowed(workspaceId, id) ? this.snapshots[id] : undefined);
+  }
+
   private storeSnapshot(next: SessionSnapshot, allowClosedReopen = false): void {
     if (this.deleted.has(next.session.id)) return;
     const current = this.snapshots[next.session.id];
@@ -623,6 +642,7 @@ export class WorkspaceStore {
     if (queued.length > 0) {
       this.applyEvents([...queued].sort((left, right) => left.revision - right.revision));
     }
+    this.observeAutomatic(this.snapshots[next.session.id] ?? next);
   }
 
   async reconcileSession(sessionId: string, allowClosedReopen = false): Promise<void> {
@@ -675,6 +695,7 @@ export class WorkspaceStore {
     let snapshots = this.snapshots;
     let catalog = this.catalog;
     let changed = false;
+    const updatedSessions = new Set<string>();
     for (const incoming of events) {
       if (this.deleted.has(incoming.sessionId)) continue;
       const current = snapshots[incoming.sessionId];
@@ -686,7 +707,13 @@ export class WorkspaceStore {
       if (result.type === 'applied') {
         snapshots = { ...snapshots, [incoming.sessionId]: result.snapshot };
         if (incoming.event.type === 'session') catalog = mergeCatalogSession(catalog, result.snapshot.session);
-        if (incoming.event.type === 'error') this.reportSessionError(incoming.sessionId, incoming.event.message);
+        if (incoming.event.type === 'error') {
+          chatPipelines.cancelAutomatic(incoming.sessionId);
+          this.reportSessionError(incoming.sessionId, incoming.event.message);
+        }
+        const status = result.snapshot.session.status;
+        if (status === 'stopping' || status === 'closed' || status === 'failed') chatPipelines.cancelAutomatic(incoming.sessionId);
+        updatedSessions.add(incoming.sessionId);
         changed = true;
       } else if (result.type === 'gap') {
         this.queuePending(incoming);
@@ -695,6 +722,10 @@ export class WorkspaceStore {
     if (changed) {
       this.snapshots = snapshots;
       this.catalog = catalog;
+      for (const id of updatedSessions) {
+        const snapshot = snapshots[id];
+        if (snapshot) this.observeAutomatic(snapshot);
+      }
     }
   }
 
@@ -950,6 +981,7 @@ export class WorkspaceStore {
 
   async interrupt(sessionId = this.selectedSessionId): Promise<boolean> {
     if (!sessionId || this.interruptBusy) return false;
+    chatPipelines.cancelAutomatic(sessionId);
     this.interruptBusy = true;
     try {
       // A Fusion pair stops through the broker (ADR-043, decision D9). The
@@ -1024,6 +1056,7 @@ export class WorkspaceStore {
     if (this.sessionActionBusy) return;
     const closing = this.catalog.sessions.find((session) => session.id === sessionId);
     if (!closing) return;
+    chatPipelines.cancelAutomatic(sessionId);
     this.sessionActionBusy = true;
     // The host routes the close of the sidekick in use through the broker (its open round
     // stops and its report is withdrawn); there is no second path from here. A refusal is
@@ -1057,6 +1090,7 @@ export class WorkspaceStore {
 
   async deleteChat(sessionId: string): Promise<void> {
     refuseRemote();
+    chatPipelines.cancelAutomatic(sessionId);
     await deleteWorkspaceSession(sessionId);
     this.deleted.add(sessionId);
     marks.forgetSession(sessionId);

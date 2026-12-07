@@ -980,6 +980,8 @@ number. Key handling, rotation and compromise response: `docs/RELEASING.md`.
 
 ## ADR-040 — Chat pipelines: a chat's message can start a saved pipeline
 
+An ordinary trusted desktop chat offers **Agent chooses a pipeline** for one message. Its current native agent chooses among this project's saved pipelines that accept the message without additional required inputs. The desktop launches one valid selection through the ordinary chat-run action and attaches that run to the same chat. Other messages carry no such authorization. An invalid choice, failed or interrupted turn, or a command removed from the catalog cannot launch a run.
+
 **Status:** Accepted 2026-09-28 (decisions delegated by the owner).
 
 **Context:** runs started only from the editor, an automation or `/run`, and a

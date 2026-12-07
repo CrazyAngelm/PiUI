@@ -266,6 +266,11 @@
   const showStop = $derived((running || stopping) && !dictating && !text.trim() && !imageOnly);
   const executor = $derived<Executor>(pipelineId ? { kind: 'pipeline', commandId: pipelineId } : { kind: 'direct', harness });
   const pendingResults = $derived(chatPipelines.pendingResults(sessionId).filter((run) => run.status === 'succeeded').length);
+  let automaticFor = $state<{ sessionId: string; workspaceId: string }>();
+  const automatic = $derived(automaticFor?.sessionId === sessionId && automaticFor.workspaceId === workspaceId);
+  const automaticStatus = $derived(chatPipelines.automaticStatus[sessionId]);
+  const canChooseAutomatically = $derived(!remoteMode && !safeMode && store.canUseAutomaticPipelines(workspaceId)
+    && snapshot.session.status === 'idle' && composer?.queue.items.length === 0 && !automaticStatus?.pending);
   let pipelineDetail = $state.raw<ChatPipelineDetail | undefined>();
   let pipelineLoading = $state(false);
   let pipelineError = $state('');
@@ -297,10 +302,26 @@
   async function chooseExecutor(next: Executor): Promise<void> {
     // Templates are offered to new chats only.
     if (next.kind === 'template') return;
+    automaticFor = undefined;
+    chatPipelines.cancelAutomatic(sessionId);
     try {
       await chatPipelines.setChatPipeline(sessionId, workspaceId, next.kind === 'pipeline' ? next.commandId : undefined);
     } catch (cause) {
       error = errorMessage(cause);
+    }
+  }
+
+  async function chooseAutomatic(): Promise<void> {
+    if (!canChooseAutomatically) return;
+    const scope = { sessionId, workspaceId };
+    busy = true;
+    try {
+      await chatPipelines.setChatPipeline(scope.sessionId, scope.workspaceId, undefined);
+      if (sessionId === scope.sessionId && workspaceId === scope.workspaceId && canChooseAutomatically) automaticFor = scope;
+    } catch (cause) {
+      error = errorMessage(cause);
+    } finally {
+      busy = false;
     }
   }
 
@@ -540,23 +561,47 @@
       await runCommand(text.trim().slice(1));
       return;
     }
-    if (pipelineId) {
+    if (automaticStatus?.pending) {
+      error = 'Wait for the agent to choose a pipeline.';
+      return;
+    }
+    const choosing = automatic;
+    if (!choosing && pipelineId) {
       await sendThroughPipeline();
       return;
     }
+    if (choosing && (!canChooseAutomatically || onlyImages || attachments.images.length)) {
+      error = attachments.images.length ? 'Pipelines take text only' : 'Wait for the agent to choose a pipeline.';
+      return;
+    }
+    if (choosing) automaticFor = undefined;
     const displayText = onlyImages ? imageOnlyText : expandMacros(text, macros.list, skillSyntax);
     const imageIds = attachments.ids;
     const acknowledge = store.captureDraftAcknowledgement(sessionId, imageIds);
     const effectiveMode = running ? 'follow-up' : 'prompt';
+    const sendingSessionId = sessionId;
+    const sendingWorkspaceId = workspaceId;
+    const sameChat = () => sessionId === sendingSessionId && workspaceId === sendingWorkspaceId;
     const id = crypto.randomUUID();
     const known = userBlockIds(snapshot.blocks);
     steerEchoes.beginSubmission(sessionId, { id, text: displayText, images: imageIds.length, known, submission: 'preparing', ...(running ? {} : { startsTurn: true }) });
     busy = true;
     error = '';
     let accepted = false;
+    let selectionId: string | undefined;
     try {
-      const handed = await chatPipelines.withResults(sessionId, displayText);
-      const message = handed.text;
+      const handed = choosing ? { text: displayText, runIds: [] } : await chatPipelines.withResults(sendingSessionId, displayText);
+      const selection = choosing
+        ? await chatPipelines.prepareAutomatic(sendingWorkspaceId, sendingSessionId, displayText, handed.text)
+        : undefined;
+      selectionId = selection?.id;
+      if (!sameChat()) return;
+      if (selection && (safeMode || !store.canUseAutomaticPipelines(sendingWorkspaceId)
+        || snapshot.session.status !== 'idle' || composer?.queue.items.length !== 0)) {
+        error = 'Wait for the agent to choose a pipeline.';
+        return;
+      }
+      const message = selection?.prompt ?? handed.text;
       // Keep the same request id on a retry after a lost response.
       let request = loadIdentity();
       if (!request || request.text !== message || (request.attachments ?? []).join() !== imageIds.join()) {
@@ -569,36 +614,42 @@
         }
       }
       const attempt = firstAttempt?.id === request.id ? firstAttempt : (firstAttempt = { id: request.id, known });
-      steerEchoes.submit(sessionId, id, request.id, message, known, attempt.known);
-      steerEchoes.settle(sessionId, snapshot.blocks, running);
+      steerEchoes.submit(sendingSessionId, id, request.id, message, known, attempt.known);
+      steerEchoes.settle(sendingSessionId, snapshot.blocks, running);
       const next = await composerRequest({
         type: 'send',
-        sessionId,
+        sessionId: sendingSessionId,
         requestId: request.id,
         text: message,
         mode: request.mode,
         ...(request.attachments?.length ? { attachments: request.attachments } : {}),
       });
-      accept(next);
+      if (sameChat()) accept(next);
       accepted = true;
-      void store.reconcileSession(sessionId).then(() => {
-        const current = store.snapshots[sessionId];
+      void store.reconcileSession(sendingSessionId).then(() => {
+        const current = store.snapshots[sendingSessionId];
         const activeTurn = current !== undefined && ['starting', 'running', 'stopping'].includes(current.session.status);
-        steerEchoes.accepted(sessionId, id, current?.blocks ?? [], activeTurn);
+        steerEchoes.accepted(sendingSessionId, id, current?.blocks ?? [], activeTurn);
       });
       acknowledge();
-      void chatPipelines.consume(sessionId, handed.runIds);
+      void chatPipelines.consume(sendingSessionId, handed.runIds);
       try {
-        if (loadIdentity()?.id === request.id) localStorage.removeItem(identityKey);
+        if (sameChat() && loadIdentity()?.id === request.id) localStorage.removeItem(identityKey);
       } catch {
         // The durable request id already prevents duplicate delivery.
       }
     } catch (cause) {
-      error = errorMessage(cause);
-      await read();
+      if (selectionId) chatPipelines.cancelAutomatic(sendingSessionId, selectionId);
+      if (sameChat()) {
+        error = errorMessage(cause);
+        await read();
+      }
     } finally {
-      if (!accepted) steerEchoes.remove(sessionId, id);
-      steerEchoes.finishSubmission(sessionId, id);
+      if (!accepted) {
+        if (selectionId) chatPipelines.cancelAutomatic(sendingSessionId, selectionId);
+        steerEchoes.remove(sendingSessionId, id);
+      }
+      steerEchoes.finishSubmission(sendingSessionId, id);
       busy = false;
     }
   }
@@ -809,6 +860,10 @@
     <AttachmentNotices notices={attachments.notices} onDismiss={() => attachments.dismissNotices()} />
     {#if pipelineId}
       <PipelineInputsBar bind:this={inputsBar} detail={pipelineDetail} loading={pipelineLoading} error={pipelineError} disabled={busy} existingChat={true} />
+    {:else if automaticStatus?.pending}
+      <p class="handoff" role="status">{$t('The agent is choosing a pipeline…')}</p>
+    {:else if automaticStatus?.error}
+      <p class="composer__warning" role="alert">{$t(automaticStatus.error)}</p>
     {:else if pendingResults}
       <p class="handoff">{$t('The next message hands the pipeline result to {0}.', [harnessMeta(harness).label])}</p>
     {/if}
@@ -853,12 +908,14 @@
         <!-- Attachments, dictation and pipelines need this computer's files, microphone and library: not offered to a remote browser.
              While dictating, only Cancel, Stop and Send are left in the bar. -->
         {#if !remoteMode && !dictating}
-          <AttachButton images={imageState} busy={attachments.busy} disabled={busy || Boolean(pipelineId)} onPick={() => void attachments.pick(workspaceId, imageState)} />
+          <AttachButton images={imageState} busy={attachments.busy} disabled={busy || Boolean(pipelineId) || automatic} onPick={() => void attachments.pick(workspaceId, imageState)} />
           <ExecutorPicker
             {workspaceId}
             value={executor}
             harnesses={[{ kind: harness, name: harnessMeta(harness).label, available: true }]}
             disabled={busy || safeMode}
+            {automatic}
+            onAutomatic={canChooseAutomatically ? () => void chooseAutomatic() : undefined}
             onChange={(next) => void chooseExecutor(next)}
           />
         {/if}

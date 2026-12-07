@@ -11,6 +11,42 @@ function home(page: Page): Locator {
 }
 
 test.describe('chat pipelines', () => {
+  test('the agent chooses and starts a saved pipeline from an ordinary chat', async ({ lab, page }) => {
+    await lab.open();
+    await home(page).getByRole('textbox', { name: 'Message' }).fill('Hello');
+    await home(page).getByRole('button', { name: 'Start chat' }).click();
+    await page.getByTitle('Who answers', { exact: true }).click();
+    await page.getByRole('radio', { name: 'Pipelines' }).click();
+    await lab.option(/^Agent chooses a pipeline/).click();
+    await expect(page.getByRole('button', { name: 'Agent chooses a pipeline' })).toBeVisible();
+    await page.getByRole('textbox', { name: 'Message' }).fill('Review the proposed checkout change');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+
+    const run = page.getByRole('article', { name: 'Pipeline run: Code review' });
+    await expect(run).toBeVisible();
+    await expect(run).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Agent chooses a pipeline' })).toHaveCount(0);
+  });
+
+  test('a pipeline choice only applies to the chat that opted in', async ({ lab, page }) => {
+    await lab.open();
+    await home(page).getByRole('textbox', { name: 'Message' }).fill('Hello');
+    await home(page).getByRole('button', { name: 'Start chat' }).click();
+    await page.getByTitle('Who answers', { exact: true }).click();
+    await page.getByRole('radio', { name: 'Pipelines' }).click();
+    await lab.option(/^Agent chooses a pipeline/).click();
+    await expect(page.getByRole('button', { name: 'Agent chooses a pipeline' })).toBeVisible();
+
+    await lab.chat(/Route host calls through one transport/).click();
+    await expect(page.getByRole('button', { name: 'Agent chooses a pipeline' })).toHaveCount(0);
+    await page.getByRole('textbox', { name: 'Message' }).fill('Review this other chat directly');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    const messages = page.getByRole('region', { name: 'Conversation messages' });
+    await expect(messages).toContainText('Review this other chat directly');
+    await expect(messages).not.toContainText('pipeline selection request');
+    await expect(page.getByRole('article', { name: 'Pipeline run: Code review' })).toHaveCount(0);
+  });
+
   test('the Direct picker lists available agents by name only', async ({ lab, page }) => {
     await lab.open('empty');
     const composer = home(page);
