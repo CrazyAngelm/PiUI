@@ -32,7 +32,6 @@
   import { NANO_SOURCE_HARNESSES } from '../nano/nanoView';
   import { ComposerAttachments } from '../chat/composer/composerAttachments.svelte';
   import { FileMentions } from '../chat/composer/composerLookups.svelte';
-  import { composerDropTargets } from '../chat/composer/dropTargets.svelte';
   import { activeMention, fileMention, macroKeysOpen, type ActiveMention, rankFiles, rankNamed, replaceMention } from '../chat/composer/mentions';
   import type { ComposerMenuItem } from '../chat/composer/menuItems';
   import { chatTitle } from '../chat/chatTitle';
@@ -51,12 +50,12 @@
   import { modelSelectionKey, resolveModelSelection } from '../../host-api/modelSelection';
   import { CHOICE_KEY, LAST_CHOICE_KEY, choiceFor, executorOf, readChoices, reconcileSelection, rememberedPipelineUsable, restoredSelection, startingExecutor, withChoice, withExecutorIn, type NewChatChoices, type NewChatSelection, type PipelineCandidate, type RememberedExecutor } from './newChatChoice';
   import { teammates } from '../team/teammatesStore.svelte';
-  import FusionModeBar from '../fusion/FusionModeBar.svelte';
   import type { FusionPairV1 } from '../../host-api/fusionClient';
   import type { NanoWebDialogOfferV1, NanoWebDialogV1 } from '../../../../../contracts/nano-web-dialog-v1';
   import { WEB_DIALOG_SELECTION, firstWebDialogRequest, webDialogApplies, webDialogOffered, type WebDialogSource } from './webDialogStart';
   // Only a signed-in Nano chat shows the Web dialog row, so it stays out of the first paint.
   const loadWebDialogRow = () => import('./WebDialogRow.svelte');
+  const loadFusionModeBar = () => import('../fusion/FusionModeBar.svelte');
 
   const CATALOG_RETRY_DELAY_MS = 1500;
 
@@ -579,17 +578,28 @@
     if (mention?.trigger === '@' && trusted) fileMentions.update(workspaceId, mention.query);
   });
 
+  let desktopDrops = $state.raw<typeof import('../chat/composer/dropTargets.svelte').composerDropTargets>();
+
   onMount(() => {
     // The picker and the pipeline store are a chunk of their own; a failure shows in lazyPipelines.failed.
     loadPipelineCode();
     // Files dropped on the desktop window belong to the desktop; a remote browser takes text only.
-    const unregister = remoteMode ? () => undefined : composerDropTargets.register({
-      accept: (dropId) => { if (canAttach()) void attachments.redeem(workspaceId, dropId, imageState); },
-      field: () => textarea,
-      active: canAttach,
-    });
+    let disposed = false;
+    let unregister: (() => void) | undefined;
+    if (!remoteMode) {
+      void import('../chat/composer/dropTargets.svelte').then(({ composerDropTargets }) => {
+        if (disposed) return;
+        unregister = composerDropTargets.register({
+          accept: (dropId) => { if (canAttach()) void attachments.redeem(workspaceId, dropId, imageState); },
+          field: () => textarea,
+          active: canAttach,
+        });
+        desktopDrops = composerDropTargets;
+      }, () => undefined);
+    }
     return () => {
-      unregister();
+      disposed = true;
+      unregister?.();
       fileMentions.dispose();
     };
   });
@@ -1337,22 +1347,24 @@
 
 <div data-nano-composer="root" class="new-composer" class:phone-composer={remotePhone?.current}>
 {#if !remoteMode}
-  <FusionModeBar
-    {workspaceId}
-    {trusted}
-    harnesses={fusionHarnesses}
-    disabled={busy || store.safeMode}
-    bind:active={fusionMode}
-    bind:pair={fusionPair}
-    bind:ready={fusionReady}
-  />
+  {#await loadFusionModeBar() then { default: FusionModeBar }}
+    <FusionModeBar
+      {workspaceId}
+      {trusted}
+      harnesses={fusionHarnesses}
+      disabled={busy || store.safeMode}
+      bind:active={fusionMode}
+      bind:pair={fusionPair}
+      bind:ready={fusionReady}
+    />
+  {/await}
 {/if}
 <!-- svelte-ignore a11y_no_static_element_interactions (Drop target for files; the paperclip is the keyboard path.) -->
 <div
   class="composer"
   data-nano-composer="surface"
   class:composer--busy={busy}
-  class:composer--drop={workspace && (htmlDragging || composerDropTargets.dragging)}
+  class:composer--drop={workspace && (htmlDragging || desktopDrops?.dragging)}
   ondragover={(event) => {
     if (!carriesFiles(event)) return;
     event.preventDefault();
@@ -1522,7 +1534,7 @@
       </button>
     </div>
   </div>
-  {#if workspace && (htmlDragging || composerDropTargets.dragging)}
+  {#if workspace && (htmlDragging || desktopDrops?.dragging)}
     <div class="composer__drop" aria-hidden="true">{$t('Drop images or files to attach')}</div>
   {/if}
 </div>
