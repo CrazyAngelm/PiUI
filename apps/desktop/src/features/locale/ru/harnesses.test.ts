@@ -82,6 +82,8 @@ it('translates the Connect dialog and every terminal failure, keeping the placeh
   for (const message of [
     'Connect',
     'Connect {0}',
+    'Pi lets you run chats with your own model provider. Chats through Nano use your Nano account.',
+    'After /login, choose the service where you already have access to the model you want. Finish signing in there, then select Check again.',
     'Open terminal',
     'Copy command',
     'Then type {0} there.',

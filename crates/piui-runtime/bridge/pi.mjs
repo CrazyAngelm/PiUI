@@ -1310,8 +1310,15 @@ export async function createPiAdapter(config, emit, _coordinatorRequest, _boardR
       if (serviceTier != null) throw fail("unsupported-settings", "This harness does not support service tiers.");
       if (!requested?.id || !requested?.provider) throw fail("invalid-request", "Pi model selection requires a provider and model id.");
       if (nano && (requested.provider !== nanoProvider || thinkingLevel)) throw fail("unsupported-settings", "Nano sessions keep their model source and have no thinking levels.");
-      model = mapModel(await request("set_model", { provider: requested.provider, modelId: requested.id }));
+      // Pi applies the model's defaults on set_model. Read its current model
+      // because it can also change in Pi independently of the Desktop picker.
+      state = await request("get_state");
+      if (state.model?.provider !== requested.provider || state.model?.id !== requested.id) {
+        await request("set_model", { provider: requested.provider, modelId: requested.id });
+      }
       if (thinkingLevel) await request("set_thinking_level", { level: thinkingLevel });
+      // The RPC acknowledges the request without returning the level. The
+      // caller's snapshot reads Pi's effective level and the model's levels.
     },
     async respond({ requestId, decision, text }) {
       const item = approvals.get(requestId);

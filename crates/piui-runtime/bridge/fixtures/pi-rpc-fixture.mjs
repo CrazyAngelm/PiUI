@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 let pending = Buffer.alloc(0);
 const toolFlag = process.argv.indexOf("--tools");
 const textOnly = process.argv.includes("--text-only-model");
@@ -16,6 +16,25 @@ const modelFlag = process.argv.indexOf("--model");
 const chosenModel = providerFlag >= 0 && modelFlag >= 0
   ? { provider: process.argv[providerFlag + 1], id: process.argv[modelFlag + 1], name: process.argv[modelFlag + 1], input: ["text"] }
   : null;
+const reasoningFlag = process.argv.indexOf("--reasoning-state");
+const reasoningPath = reasoningFlag < 0 ? undefined : process.argv[reasoningFlag + 1];
+const sessionFlag = process.argv.indexOf("--session");
+const thinkingFlag = process.argv.indexOf("--thinking");
+const reasoningModels = [
+  { provider: "fixture", id: "model", name: "Fixture Model", input: ["text"] },
+  { provider: "second-provider", id: "model", name: "Second Provider", input: ["text"] },
+];
+const currentLevels = () => reasoning.model.provider === "fixture"
+  ? ["off", "low", "medium", "high"]
+  : ["off", "low"];
+const defaultLevel = () => reasoning.model.provider === "fixture" ? "medium" : "low";
+const reasoning = reasoningPath && (sessionFlag >= 0
+  ? JSON.parse(readFileSync(process.argv[sessionFlag + 1], "utf8"))
+  : { model: reasoningModels[0], thinkingLevel: thinkingFlag < 0 ? "medium" : process.argv[thinkingFlag + 1], commands: [] });
+function recordReasoningCommand(type) {
+  reasoning.commands.push(type);
+  writeFileSync(reasoningPath, JSON.stringify(reasoning));
+}
 let sessionName = process.argv.includes("--no-tools") ? "no-tools" : toolFlag >= 0 ? process.argv[toolFlag + 1] : "Fixture";
 // A scenario step `{ busyProbes: n }` makes the next n `get_state` replies
 // report a streaming run, like a runtime still busy after `agent_end`.
@@ -424,14 +443,26 @@ process.stdin.on("data", (chunk) => {
       sessionName = `images:${request.type}:${request.images.map((image) => `${image.type}/${image.mimeType}/${image.data}`).join(",")}`;
       write({ type: "message_start", message: { id: `user-${request.id}`, role: "user", content: [{ type: "text", text: request.message }, ...request.images] } });
     }
-    if (request.type === "get_state") write({ id: request.id, type: "response", command: request.type, success: true, data: { sessionId: branchedBefore === undefined ? "native-fixture" : "native-branch", sessionFile: branchedBefore === undefined ? "host/private.jsonl" : "host/branch.jsonl", sessionName, isStreaming: busyNow(), isCompacting: false, pendingMessageCount: 0, thinkingLevel: "medium", model: chosenModel ?? (restoredNano ? { provider: "nano", id: "smart", name: "Smart", input: ["text"] } : { provider: "fixture", id: "model", name: "Fixture Model", input: textOnly ? ["text"] : ["text", "image"] }) } }, true);
+    if (reasoning && request.type === "get_available_thinking_levels") {
+      recordReasoningCommand(request.type);
+      write({ id: request.id, type: "response", command: request.type, success: true, data: { levels: currentLevels() } });
+    } else if (reasoning && request.type === "set_model") {
+      reasoning.model = reasoningModels.find((model) => model.provider === request.provider && model.id === request.modelId);
+      reasoning.thinkingLevel = defaultLevel();
+      recordReasoningCommand(request.type);
+      write({ id: request.id, type: "response", command: request.type, success: true, data: reasoning.model });
+    } else if (reasoning && request.type === "set_thinking_level") {
+      reasoning.thinkingLevel = currentLevels().includes(request.level) ? request.level : defaultLevel();
+      recordReasoningCommand(request.type);
+      write({ id: request.id, type: "response", command: request.type, success: true });
+    } else if (request.type === "get_state") write({ id: request.id, type: "response", command: request.type, success: true, data: { sessionId: branchedBefore === undefined ? "native-fixture" : "native-branch", sessionFile: reasoningPath ?? (branchedBefore === undefined ? "host/private.jsonl" : "host/branch.jsonl"), sessionName, isStreaming: busyNow(), isCompacting: false, pendingMessageCount: 0, thinkingLevel: reasoning?.thinkingLevel ?? "medium", model: reasoning?.model ?? chosenModel ?? (restoredNano ? { provider: "nano", id: "smart", name: "Smart", input: ["text"] } : { provider: "fixture", id: "model", name: "Fixture Model", input: textOnly ? ["text"] : ["text", "image"] }) } }, true);
     else if (request.type === "get_commands") write({ id: request.id, type: "response", command: request.type, success: true, data: { commands: [
       { name: "skill:review", description: "Review a diff", source: "skill", location: "user", path: "/home/SECRET-MUST-NOT-LEAK/skills/review/SKILL.md" },
       { name: "fix-tests", description: "Fix failing tests", source: "prompt", location: "project", path: "/home/SECRET-MUST-NOT-LEAK/prompts/fix-tests.md" },
       { name: "session-name", description: "Set or clear session name", source: "extension", path: "/home/SECRET-MUST-NOT-LEAK/ext.ts" },
       { name: "settings", source: "builtin" },
     ] } });
-    else if (request.type === "get_available_models") write({ id: request.id, type: "response", command: request.type, success: true, data: { models: process.argv.includes("--catalog-many")
+    else if (request.type === "get_available_models") write({ id: request.id, type: "response", command: request.type, success: true, data: { models: reasoning ? reasoningModels : process.argv.includes("--catalog-many")
       ? [{ provider: "fixture", id: "alpha", name: "Alpha" }, { provider: "fixture", id: "model", name: "Fixture Model" }, { provider: "fixture", id: "zeta", name: "Zeta" }]
       : [{ provider: "fixture", id: "model", name: "Fixture Model" }] } });
     else if (request.type === "get_entries" && twoTurns) {

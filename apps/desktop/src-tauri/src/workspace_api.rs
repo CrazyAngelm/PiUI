@@ -3138,11 +3138,11 @@ impl WorkspaceHost {
         thinking_level: Option<String>,
         publisher: &WorkspaceEventPublisher,
     ) -> Result<(), WorkspaceError> {
-        validate_model(&model, thinking_level.as_deref())?;
         // The model source is part of a session: it never changes
         // between its native source and the Nano source (a new session picks
         // the other source).
         let recorded = self.record(session_id)?;
+        validate_runtime_model(recorded.harness, &model, thinking_level.as_deref())?;
         if recorded.harness == HarnessKind::Nano
             && external_model_id(recorded.model.as_ref()) != external_model_id(Some(&model))
         {
@@ -3170,11 +3170,23 @@ impl WorkspaceHost {
             .set_model(model.clone(), thinking_level.clone(), None)
             .await
             .map_err(|_| WorkspaceError::runtime())?;
-        let remembered_model = model.clone();
-        let remembered_level = thinking_level.clone();
+        let explicit_level = thinking_level.is_some();
+        let (remembered_model, remembered_level) = if recorded.harness == HarnessKind::Pi {
+            let actual = runtime
+                .snapshot()
+                .await
+                .map_err(|_| WorkspaceError::runtime())?;
+            (actual.model.unwrap_or(model), actual.thinking_level)
+        } else {
+            (model, thinking_level)
+        };
         self.update_record(session_id, |record| {
-            record.model = Some(model);
-            record.thinking_level = thinking_level;
+            record.model = Some(remembered_model.clone());
+            record.thinking_level = if explicit_level {
+                remembered_level.clone()
+            } else {
+                None
+            };
             record.updated_at = now_string();
         })?;
         if recorded.run_id.is_none() {
@@ -4235,7 +4247,7 @@ async fn runtime_settings(
             .iter()
             .find(|candidate| candidate.id == model.id && candidate.provider == model.provider)
             .ok_or_else(WorkspaceError::invalid)?;
-        validate_model(candidate, thinking_level.as_deref())?;
+        validate_runtime_model(record.harness, candidate, thinking_level.as_deref())?;
         if service_tier.is_some()
             && (matches!(record.harness, HarnessKind::Pi | HarnessKind::Nano)
                 || !matches!(service_tier.as_deref(), Some("standard" | "fast")))
@@ -6464,6 +6476,24 @@ fn validate_text(value: &str) -> Result<(), WorkspaceError> {
         Err(WorkspaceError::invalid())
     } else {
         Ok(())
+    }
+}
+
+fn validate_runtime_model(
+    harness: HarnessKind,
+    model: &WorkspaceModel,
+    thinking_level: Option<&str>,
+) -> Result<(), WorkspaceError> {
+    // Pi normalizes the requested level against the model's live support.
+    // A stale catalog must not prevent Pi from returning its actual choice.
+    if harness == HarnessKind::Pi {
+        validate_model(model, None)?;
+        if let Some(level) = thinking_level {
+            validate_token(level)?;
+        }
+        Ok(())
+    } else {
+        validate_model(model, thinking_level)
     }
 }
 
@@ -10696,7 +10726,7 @@ mod native_host_tests {
         const models = [{id:'default',name:'Default',thinkingLevels:['low','high']}];
         if (!title.includes('gone')) models.push({id:'chosen',name:'Chosen',thinkingLevels:['low','high']});
         let model = models[0];
-        let thinkingLevel;
+        let thinkingLevel = title.includes('pi-fallback') ? 'low' : undefined;
         let catalogLoaded = !title.includes('lazy');
         return {
           snapshot() {
@@ -10711,7 +10741,7 @@ mod native_host_tests {
             if (!found) throw new Error('model unavailable');
             model = found;
             if (level && title.includes('partial')) throw new Error('reasoning unavailable');
-            if (level) thinkingLevel = level;
+            if (level) thinkingLevel = title.includes('pi-fallback') ? 'low' : level;
             return null;
           },
           rename() { return null; },
@@ -11018,6 +11048,65 @@ mod native_host_tests {
             Some("default")
         );
         assert_eq!(settings.thinking_level, None);
+        host.workspace.shutdown_all().await;
+        cleanup(host, root);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn pi_persists_the_effective_reasoning_level_even_with_a_stale_catalog() {
+        let root = test_root("pi-reasoning-fallback");
+        let host = Arc::new(HostState::open(&root, false).expect("host state"));
+        flagged_spawner(&host.workspace, "pi-fallback");
+        let id = session_of(
+            dispatch(
+                &host,
+                WorkspaceCommand::CreateSession {
+                    workspace_id: host.personal_workspace.project_id.clone(),
+                    harness: HarnessKind::Pi,
+                    title: None,
+                    model: None,
+                    permission_mode: PermissionMode::Native,
+                },
+            )
+            .await,
+        )
+        .session
+        .id;
+        let automatic = native_settings(&host, &id).await;
+        assert_eq!(automatic.thinking_level.as_deref(), Some("low"));
+        let model = automatic.model.expect("native model");
+        assert!(
+            !model
+                .thinking_levels
+                .as_ref()
+                .unwrap()
+                .contains(&"max".to_owned())
+        );
+        let applied = runtime_settings(
+            &host,
+            RuntimeSettingsCommand::Set {
+                session_id: id.clone(),
+                model,
+                thinking_level: Some("max".into()),
+                service_tier: None,
+            },
+        )
+        .await
+        .expect("Pi decides how to handle an unsupported level");
+        assert_eq!(applied.thinking_level.as_deref(), Some("low"));
+        // The registry field also records explicit launch options for native
+        // transfer. A Pi picker readback belongs to the settings store.
+        assert_eq!(host.workspace.record(&id).unwrap().thinking_level, None);
+        assert_eq!(
+            host.workspace
+                .inner
+                .settings
+                .get(&id)
+                .unwrap()
+                .thinking_level
+                .as_deref(),
+            Some("low")
+        );
         host.workspace.shutdown_all().await;
         cleanup(host, root);
     }

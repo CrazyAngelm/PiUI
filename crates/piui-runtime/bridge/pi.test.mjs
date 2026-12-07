@@ -95,6 +95,47 @@ test("Pi catalog uses one model request and skips state and history even if skil
   }
 });
 
+test("Pi keeps a same-model effort change native and reads provider fallback on reopen", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "piui-pi-effort-"));
+  const nativePath = join(directory, "reasoning.jsonl");
+  const options = config({ sessionDir: directory, runtimeArgs: [fixture, "--reasoning-state", nativePath] });
+  const commands = async () => JSON.parse(await readFile(nativePath, "utf8")).commands;
+  let adapter;
+  try {
+    adapter = await createPiAdapter(options, () => {});
+    const automatic = await adapter.snapshot();
+    assert.equal(automatic.thinkingLevel, "medium", "Auto preserves the native default");
+    assert.deepEqual(await commands(), ["get_available_thinking_levels"]);
+
+    await adapter.setModel({ model: automatic.model, thinkingLevel: "high" });
+    assert.equal((await adapter.snapshot()).thinkingLevel, "high");
+    assert.deepEqual((await commands()).slice(1), ["set_thinking_level", "get_available_thinking_levels"]);
+
+    const other = (await adapter.models()).find((model) => model.provider === "second-provider");
+    await adapter.setModel({ model: other });
+    const switched = await adapter.snapshot();
+    assert.equal(switched.model.provider, "second-provider");
+    assert.equal(switched.thinkingLevel, "low");
+    assert.deepEqual(switched.model.thinkingLevels, ["off", "low"]);
+    assert.deepEqual((await commands()).slice(-2), ["set_model", "get_available_thinking_levels"]);
+
+    await adapter.setModel({ model: switched.model, thinkingLevel: "high" });
+    assert.equal((await adapter.snapshot()).thinkingLevel, "low", "read back Pi's replacement");
+    assert.deepEqual((await commands()).slice(-2), ["set_thinking_level", "get_available_thinking_levels"]);
+    await adapter.dispose();
+
+    adapter = await createPiAdapter({ ...options, nativeId: switched.nativeId, nativePath }, () => {});
+    const reopened = await adapter.snapshot();
+    assert.equal(reopened.nativeId, switched.nativeId);
+    assert.equal(reopened.model.provider, "second-provider");
+    assert.equal(reopened.thinkingLevel, "low");
+    assert.deepEqual((await commands()).slice(-3), ["set_thinking_level", "get_available_thinking_levels", "get_available_thinking_levels"]);
+  } finally {
+    await adapter?.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("Pi RPC adapter snapshots history and returns prompt admission", async () => {
   const events = [];
   const adapter = await createPiAdapter(config(), (event) => events.push(event));
