@@ -3176,10 +3176,7 @@ impl WorkspaceHost {
                 .snapshot()
                 .await
                 .map_err(|_| WorkspaceError::runtime())?;
-            (
-                actual.model.ok_or_else(WorkspaceError::runtime)?,
-                actual.thinking_level,
-            )
+            (actual.model.unwrap_or(model), actual.thinking_level)
         } else {
             (model, thinking_level)
         };
