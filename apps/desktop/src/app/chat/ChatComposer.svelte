@@ -23,6 +23,7 @@
   import ExecutorPicker, { type Executor } from '../chatPipelines/ExecutorPicker.svelte';
   import PipelineInputsBar from '../chatPipelines/PipelineInputsBar.svelte';
   import { chatPipelines, type ChatPipelineDetail } from '../chatPipelines/chatPipelines.svelte';
+  import { lazyPipelines } from '../chatPipelines/lazyPipelines.svelte';
   import AttachButton from './composer/AttachButton.svelte';
   import DictateButton from '../nano/DictateButton.svelte';
   import DictationPending from '../nano/DictationPending.svelte';
@@ -316,6 +317,9 @@
     const scope = { sessionId, workspaceId };
     busy = true;
     try {
+      // Background chat events can observe the choice once its lazy module is available.
+      await lazyPipelines.load();
+      if (sessionId !== scope.sessionId || workspaceId !== scope.workspaceId || !canChooseAutomatically) return;
       await chatPipelines.setChatPipeline(scope.sessionId, scope.workspaceId, undefined);
       if (sessionId === scope.sessionId && workspaceId === scope.workspaceId && canChooseAutomatically) automaticFor = scope;
     } catch (cause) {

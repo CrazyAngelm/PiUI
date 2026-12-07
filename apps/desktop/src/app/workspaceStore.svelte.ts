@@ -18,7 +18,7 @@ import { harnessRegistryHost } from '../host-api/harnessRegistry';
 import { fusionHost } from '../host-api/fusionClient';
 import { fusionMembership } from './fusion/fusionMembership.svelte';
 import { marks } from './marks/marks.svelte';
-import { chatPipelines } from './chatPipelines/chatPipelines.svelte';
+import { lazyPipelines } from './chatPipelines/lazyPipelines.svelte';
 /** Fusion's own words for its refusals load with the first one. */
 const fusionErrorText = async (error: unknown) => (await import('./fusion/fusionCopy')).fusionErrorText(error);
 import {
@@ -596,7 +596,7 @@ export class WorkspaceStore {
       next.sessions = next.sessions.filter((session) => !this.deleted.has(session.id));
       rememberHarnessNames(next.harnesses);
       this.catalog = next;
-      chatPipelines.recheckAutomatic((workspaceId, sessionId) => this.automaticAllowed(workspaceId, sessionId));
+      lazyPipelines.code?.chatPipelines.recheckAutomatic((workspaceId, sessionId) => this.automaticAllowed(workspaceId, sessionId));
       // Chats whose lead is gone (deleted from another window or a restart) lose their cached Fusion role.
       fusionMembership.prune(new Set(next.sessions.map((session) => session.id)));
       // The project chosen for Home, not the open chat's, which only shadows it while the chat is open.
@@ -632,7 +632,7 @@ export class WorkspaceStore {
 
   private observeAutomatic(snapshot: SessionSnapshot): void {
     const { id, workspaceId } = snapshot.session;
-    chatPipelines.observeAutomatic(snapshot, () =>
+    lazyPipelines.code?.chatPipelines.observeAutomatic(snapshot, () =>
       this.automaticAllowed(workspaceId, id) ? this.snapshots[id] : undefined);
   }
 
@@ -644,7 +644,7 @@ export class WorkspaceStore {
     this.snapshots = { ...this.snapshots, [next.session.id]: next };
     if (this.pendingAcceptedSessionId === next.session.id) this.pendingAcceptedSessionId = '';
     this.catalog = mergeCatalogSession(this.catalog, next.session);
-    chatPipelines.observeAutomaticStatus(next.session.id, next.session.status);
+    lazyPipelines.code?.chatPipelines.observeAutomaticStatus(next.session.id, next.session.status);
     const queued = allowClosedReopen ? [] : (this.pendingEvents.get(next.session.id) ?? []);
     this.pendingEvents.delete(next.session.id);
     if (queued.length > 0) {
@@ -716,10 +716,10 @@ export class WorkspaceStore {
         snapshots = { ...snapshots, [incoming.sessionId]: result.snapshot };
         if (incoming.event.type === 'session') catalog = mergeCatalogSession(catalog, result.snapshot.session);
         if (incoming.event.type === 'error') {
-          chatPipelines.cancelAutomatic(incoming.sessionId);
+          lazyPipelines.code?.chatPipelines.cancelAutomatic(incoming.sessionId);
           this.reportSessionError(incoming.sessionId, incoming.event.message);
         }
-        chatPipelines.observeAutomaticStatus(incoming.sessionId, result.snapshot.session.status);
+        lazyPipelines.code?.chatPipelines.observeAutomaticStatus(incoming.sessionId, result.snapshot.session.status);
         updatedSessions.add(incoming.sessionId);
         changed = true;
       } else if (result.type === 'gap') {
@@ -988,7 +988,7 @@ export class WorkspaceStore {
 
   async interrupt(sessionId = this.selectedSessionId): Promise<boolean> {
     if (!sessionId || this.interruptBusy) return false;
-    chatPipelines.cancelAutomatic(sessionId);
+    lazyPipelines.code?.chatPipelines.cancelAutomatic(sessionId);
     this.interruptBusy = true;
     try {
       // A Fusion pair stops through the broker (ADR-043, decision D9). The
@@ -1063,7 +1063,7 @@ export class WorkspaceStore {
     if (this.sessionActionBusy) return;
     const closing = this.catalog.sessions.find((session) => session.id === sessionId);
     if (!closing) return;
-    chatPipelines.cancelAutomatic(sessionId);
+    lazyPipelines.code?.chatPipelines.cancelAutomatic(sessionId);
     this.sessionActionBusy = true;
     // The host routes the close of the sidekick in use through the broker (its open round
     // stops and its report is withdrawn); there is no second path from here. A refusal is
@@ -1097,7 +1097,7 @@ export class WorkspaceStore {
 
   async deleteChat(sessionId: string): Promise<void> {
     refuseRemote();
-    chatPipelines.cancelAutomatic(sessionId);
+    lazyPipelines.code?.chatPipelines.cancelAutomatic(sessionId);
     await deleteWorkspaceSession(sessionId);
     this.deleted.add(sessionId);
     marks.forgetSession(sessionId);
