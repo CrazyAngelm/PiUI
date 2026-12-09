@@ -190,8 +190,12 @@ test('message controls use owner actions and credit labels with keyboard and pen
   await expect(question.getByRole('group', {name:'Message actions'})).toBeVisible();
   await expect(answer.getByText('7 credits', {exact:true})).toHaveAttribute('title', 'Owner supplied usage');
   await expect(root.getByRole('button', {name:'Copy answer',exact:true})).toHaveCount(0);
+  await page.evaluate(() => window.nanoConversationFixture.hold('message'));
   await question.getByRole('button', {name:'Copy message',exact:true}).focus();
   await page.keyboard.press('Enter');
+  await expect(question.getByRole('button', {name:'Copy message',exact:true})).toHaveAttribute('aria-busy','true');
+  await expect(question.getByRole('status')).toBeEmpty();
+  await page.evaluate(() => window.nanoConversationFixture.settle('message'));
   await expect(question.getByRole('button', {name:'Copied',exact:true})).toBeVisible();
   await page.keyboard.press('Tab');
   await expect(question.getByRole('button', {name:'Edit and send again',exact:true})).toBeFocused();
@@ -208,10 +212,15 @@ test('message controls use owner actions and credit labels with keyboard and pen
   await branch.focus(); await page.keyboard.press('Enter');
   await expect(branch).toBeDisabled();
   await expect(branch).toHaveAttribute('aria-busy','true');
+  await expect(question.getByRole('status')).toHaveText('Creating branch…');
+  await page.mouse.move(0,0);
+  await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
+  await expect(question.getByRole('group', {name:'Message actions'})).toHaveCSS('opacity','1');
   await page.keyboard.press('Enter');
   expect((await page.evaluate(() => window.nanoConversationFixture.calls())).filter(call => call.name === 'message').map(call => (call.payload as {action:string}).action)).toEqual(['copy','edit','refresh','repeat','branch']);
   await page.evaluate(() => window.nanoConversationFixture.settle('message'));
   await expect(branch).toBeEnabled();
+  await expect(question.getByText('Creating branch…')).toHaveCount(0);
   await root.screenshot({path:testInfo.outputPath('owner-message-actions.png')});
   await page.evaluate(() => window.nanoConversationFixture.dispose());
 });

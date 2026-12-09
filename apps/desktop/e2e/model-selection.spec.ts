@@ -27,6 +27,22 @@ async function stopClock(page: Page): Promise<void> {
   await page.clock.pauseAt(origin + CLOCK_LEAD_MS);
 }
 
+test('a signed-in fresh project uses Nano after another project used Pi', async ({ lab, page }) => {
+  await stopClock(page);
+  await page.addInitScript(() => {
+    localStorage.setItem('piui.shell.newchat.last.v1', JSON.stringify({ harness: 'pi' }));
+  });
+  await lab.open('demo', '&nano=signed-in');
+  const home = page.getByRole('region', { name: 'What should we work on?' });
+  await home.getByRole('textbox', { name: 'Message' }).fill('Start with my Nano account');
+  await expect(home.getByRole('button', { name: 'Start chat' })).toBeDisabled();
+  await page.clock.runFor(NANO_START_MS);
+  await expect(home.getByRole('button', { name: 'Nano', exact: true })).toBeVisible();
+  await page.clock.resume();
+  await home.getByRole('button', { name: 'Start chat' }).click();
+  await expect(page.getByRole('region', { name: 'Conversation messages' })).toContainText('Start with my Nano account');
+});
+
 test('a cold remembered model blocks the first send until its own catalog answers', async ({ lab, page }) => {
   await page.addInitScript(({ workspace, modelKey }) => {
     localStorage.setItem('piui.shell.newchat.v1', JSON.stringify({

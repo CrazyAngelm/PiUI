@@ -30,6 +30,7 @@
   import { ChatFilesStore } from '../chat/files/chatFiles.svelte';
   import { createChatFilePlacer } from '../chat/files/placeChatFiles';
   import { errorMessage } from '../workspaceStore.svelte';
+  import { piProviderError } from '../chat/piProviderError';
   import { hasActiveComputerUseRequest, sessionActivity } from '../chat/activity/sessionActivity';
   import SearchIcon from '@lucide/svelte/icons/search';
   import GitCompare from '@lucide/svelte/icons/git-compare';
@@ -56,6 +57,7 @@
   import SidekickOfBadge from '../fusion/SidekickOfBadge.svelte';
   import { fusionMembership } from '../fusion/fusionMembership.svelte';
   import NanoPetStatus from '../nano/NanoPetStatus.svelte';
+  import { nanoAccount } from '../nano/nanoAccount.svelte';
   import { isNativeWorkHarness, NANO_WORK_STATUS_COPY, nanoWorkRecovery } from '../nano/nanoWorkRecovery.svelte';
   import { remoteMode } from '../nano/remoteMode';
   import type { InteractiveAppTarget, InteractiveReplyBlock } from '../interactive/decorate';
@@ -493,8 +495,15 @@
 
       {#if loadError}
         <div class="banner" role="alert">
-          <span>{$t(loadError)}</span>
+          <span>{$t(loadError)}
+            {#if session.harness === 'pi' && snapshot?.session.model?.provider && piProviderError(loadError)}
+              {$t('Selected provider: {0}', [snapshot.session.model.provider])}
+            {/if}
+          </span>
           <div class="banner__actions">
+            {#if session.harness === 'pi' && piProviderError(loadError) && !store.safeMode && !remoteMode && nanoAccount.availableModes.length && store.catalog.harnesses.some(item => item.kind === 'nano' && item.status === 'available')}
+              <Button size="sm" variant="ghost" onclick={() => store.goHome(session.workspaceId, 'nano')}>{$t('New chat with Nano')}</Button>
+            {/if}
             <Button size="sm" variant="ghost" disabled={checkingStatus} onclick={() => void checkStatus()}>{$t(checkingStatus ? 'Checking…' : 'Check status')}</Button>
             <IconButton label={$t('Dismiss notice')} onclick={() => store.dismissSessionError(sessionId)}><X /></IconButton>
           </div>

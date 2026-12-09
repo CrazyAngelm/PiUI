@@ -283,7 +283,14 @@ test("names the likely cause of a failed turn and keeps the provider text privat
     ["err-settings", "The selected Pi model rejected the request settings."],
     ["err-context", "The request is too long for the selected Pi model."],
     ["err-model-403", "The selected Pi model is unavailable."],
-    ["err-billing-timeout", "The Pi runtime could not reach the model provider."],
+    ["err-billing-timeout", "The Pi provider request timed out."],
+    ["err-dns", "The Pi provider address could not be resolved."],
+    ["err-tls", "The secure connection to the Pi provider failed."],
+    ["err-tls-code", "The secure connection to the Pi provider failed."],
+    ["err-expired-cert", "The secure connection to the Pi provider failed."],
+    ["err-dns-code", "The Pi provider address could not be resolved."],
+    ["err-refused", "The Pi provider refused the connection."],
+    ["err-fetch", "The Pi runtime could not reach the model provider."],
     ["err-long", "The Pi turn failed."],
   ]) {
     const events = [];

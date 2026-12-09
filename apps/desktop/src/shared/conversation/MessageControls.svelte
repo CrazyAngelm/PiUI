@@ -26,6 +26,8 @@
   const dispatch = untrack(() => onAction);
   const labels = { copy: 'Copy message', edit: 'Edit and send again', branch: 'Branch into a new chat', repeat: 'Repeat request', refresh: 'Refresh conversation' };
   const icons = { copy: Copy, edit: Pencil, branch: GitBranch, repeat: RotateCcw, refresh: RefreshCw };
+  const branching = $derived(Boolean(controls.actions.find(action => action.kind === 'branch')?.busy
+    || busyActions[messageActionKey(controls.id, 'branch')]));
   let localError = $state('');
   let disposed = false;
   onDestroy(() => { disposed = true; });
@@ -42,7 +44,7 @@
 </script>
 
 {#if controls.actions.length || controls.usage || createdAt}
-  <div class="message-controls" role="group" aria-label={$t('Message actions')}>
+  <div class="message-controls" class:message-controls--branching={branching} role="group" aria-label={$t('Message actions')}>
     {#if createdAt}<time datetime={createdAt}>{new Date(createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>{/if}
     {#if controls.usage}<span class="usage" title={controls.usage.description}>{controls.usage.label}</span>{/if}
     {#each controls.actions as action (action.kind)}
@@ -50,7 +52,10 @@
       {@const Icon = action.kind === 'copy' && controls.copied ? Check : icons[action.kind]}
       <IconButton size="sm" label={$t(action.kind === 'copy' && controls.copied ? 'Copied' : labels[action.kind])}
         disabled={!available || action.disabled || busy} aria-busy={busy ? 'true' : undefined}
-        onclick={() => void perform(action.kind)}><Icon size={14} /></IconButton>
+        onclick={() => void perform(action.kind)}>
+        {#if busy && action.kind === 'branch'}<span class="branch-spinner" aria-hidden="true"></span>{:else}<Icon size={14} />{/if}
+      </IconButton>
+      {#if action.kind === 'branch'}<span class="branch-status" role="status">{busy ? $t('Creating branch…') : ''}</span>{/if}
     {/each}
   </div>
 {/if}
@@ -58,6 +63,10 @@
 
 <style>
   .message-controls { display: flex; align-items: center; flex-wrap: wrap; gap: var(--piui-space-2); color: var(--piui-text-muted); }
-  time, .usage { font-size: var(--piui-text-xs); }
+  .branch-status:empty { position: absolute; }
+  .branch-spinner { display: inline-block; box-sizing: border-box; width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: branch-spin .8s linear infinite; }
+  @keyframes branch-spin { to { transform: rotate(1turn); } }
+  @media (prefers-reduced-motion: reduce) { .branch-spinner { animation: none; } }
+  .branch-status, time, .usage { font-size: var(--piui-text-xs); }
   .message-error { color: var(--piui-danger); font-size: var(--piui-text-sm); margin: var(--piui-space-1) 0; }
 </style>

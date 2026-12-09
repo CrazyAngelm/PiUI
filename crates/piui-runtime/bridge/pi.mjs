@@ -832,7 +832,14 @@ export async function createPiAdapter(config, emit, _coordinatorRequest, _boardR
     if (/rate[ _-]?limit|quota|too many requests|\b429\b|overloaded|capacity/.test(detail)) {
       return "The Pi model provider is temporarily unavailable.";
     }
-    if (/network|fetch failed|connection|econn|dns|socket|timed? out|timeout|tls|certificate/.test(detail)) {
+    // Native Node/OpenSSL codes use underscores (ERR_TLS_*, CERT_HAS_EXPIRED).
+    // Normalize their separators once for the connection classes below.
+    const transport = detail.replaceAll("_", " ");
+    if (/enotfound|eai again|\bdns\b|getaddrinfo/.test(transport)) return "The Pi provider address could not be resolved.";
+    if (/\btls\b|certificate|\bcert\b|unable to verify leaf signature/.test(transport)) return "The secure connection to the Pi provider failed.";
+    if (/etimedout|timed? out|timeout/.test(detail)) return "The Pi provider request timed out.";
+    if (/econnrefused|connection refused/.test(detail)) return "The Pi provider refused the connection.";
+    if (/network|fetch failed|connection|econn|socket/.test(detail)) {
       return "The Pi runtime could not reach the model provider.";
     }
     return "The Pi turn failed.";

@@ -32,6 +32,29 @@ async function openFromTab(lab: Lab, title: string, item: 'Open to the right' | 
 }
 
 test.describe('chat tabs', () => {
+  test('a failed Pi chat can open an empty Nano draft in the same project', async ({ lab, page }) => {
+    await lab.open('demo', '&nano=signed-in');
+    await openChats(lab, [LISBON]);
+    const chat = pane(lab, LISBON);
+    await page.evaluate(async (path) => {
+      const { workspaceHost } = await import(path);
+      const snapshot = workspaceHost.snapshot;
+      workspaceHost.snapshot = () => {
+        workspaceHost.snapshot = snapshot;
+        return Promise.reject(new Error('The Pi provider request timed out.'));
+      };
+    }, '/src/host-api/workspaceClient.ts');
+    await chat.getByRole('button', { name: 'Chat actions' }).click();
+    await page.getByRole('menuitem', { name: 'Refresh from history' }).click();
+    const notice = chat.getByRole('alert').filter({ hasText: 'The Pi provider request timed out.' });
+    await expect(notice).toContainText('Selected provider: anthropic-lab');
+    await notice.getByRole('button', { name: 'New chat with Nano' }).click();
+    const home = page.getByRole('region', { name: 'What should we work on?' });
+    await expect(home.getByRole('button', { name: 'Nano', exact: true })).toBeVisible();
+    await expect(home.getByRole('textbox', { name: 'Message' })).toHaveValue('');
+    await expect(tab(lab, LISBON)).toBeVisible();
+  });
+
   test('checking chat status clears a stale error and the notice can also be dismissed', async ({ lab, page }) => {
     await lab.open();
     await openChats(lab, [LISBON]);

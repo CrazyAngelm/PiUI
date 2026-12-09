@@ -6,6 +6,14 @@ Nano Desktop is currently a developer preview. Versions before 1.0 may change wi
 
 ## [Unreleased]
 
+## [0.3.22] - 2026-12-09
+
+### Fixed
+
+- New projects start with the signed-in Nano account even after another project used a separate Pi provider. Failed Pi chats show the selected provider and offer a new Nano chat without copying the conversation.
+- Pi reports DNS, TLS, refused connections and timeouts separately when the runtime provides that detail.
+- Creating a conversation branch shows progress in the message controls.
+
 ## [0.3.21] - 2026-12-07
 
 ### Added
@@ -513,7 +521,8 @@ PiUI is now a desktop workbench for native agent harnesses and multi-agent pipel
 - Added cache-first session discovery, bounded transcript rendering, explicit project trust, personal chats, and typed local Pi RPC streaming.
 - Added safe rebuildable indexing, versioned host contracts, extension manifest validation, fake runtime scenarios, and platform/security foundations.
 
-[Unreleased]: https://github.com/CrazyAngelm/PiUI/compare/v0.3.21...HEAD
+[Unreleased]: https://github.com/CrazyAngelm/PiUI/compare/v0.3.22...HEAD
+[0.3.22]: https://github.com/CrazyAngelm/PiUI/compare/v0.3.21...v0.3.22
 [0.3.21]: https://github.com/CrazyAngelm/PiUI/compare/v0.3.20...v0.3.21
 [0.3.20]: https://github.com/CrazyAngelm/PiUI/compare/v0.3.19...v0.3.20
 [0.3.19]: https://github.com/CrazyAngelm/PiUI/compare/v0.3.18...v0.3.19

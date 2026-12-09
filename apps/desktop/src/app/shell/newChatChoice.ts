@@ -39,6 +39,8 @@ export function readChoices(storage: Pick<Storage, 'getItem'> | undefined = unde
 /** What the new-chat composer remembers per project (local UI metadata). */
 export interface NewChatChoice {
   harness?: HarnessKind;
+  /** A fallback used on send before the person selected an agent or model. */
+  automaticHarness?: boolean;
   modelKey?: string;
   thinkingLevel?: string;
   fast?: boolean;
@@ -56,8 +58,14 @@ export interface NewChatChoices {
  * A project's own choice, else the latest one made in any project: a new project starts like
  * the last one, except for the executor, which is project-scoped.
  */
-export function choiceFor(choices: NewChatChoices, workspaceId: string): NewChatChoice | undefined {
+export function choiceFor(choices: NewChatChoices, workspaceId: string, preferNano = false): NewChatChoice | undefined {
   const own = choices.projects[workspaceId];
+  // A signed-in account supplies the default for new projects. It also replaces
+  // an automatic local fallback when account discovery finishes after startup.
+  if (preferNano && !own) return undefined;
+  if (preferNano && own?.automaticHarness && own.harness !== 'nano') {
+    return { ...(own.executor ? { executor: own.executor } : {}), ...(own.permissionMode ? { permissionMode: own.permissionMode } : {}) };
+  }
   if (own) return own;
   const last = choices.last;
   if (!last?.executor) return last;

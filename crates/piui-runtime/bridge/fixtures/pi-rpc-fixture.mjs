@@ -390,6 +390,20 @@ const scenarios = {
     { type: "agent_end", willRetry: false },
     { type: "agent_settled" },
   ],
+  ...Object.fromEntries(Object.entries({
+    "err-dns": "getaddrinfo ENOTFOUND",
+    "err-tls": "unable_to_verify_leaf_signature",
+    "err-tls-code": "fetch failed: ERR_TLS_CERT_ALTNAME_INVALID",
+    "err-expired-cert": "CERT_HAS_EXPIRED",
+    "err-dns-code": "ERR_DNS_SERVER_FAILED",
+    "err-refused": "connect ECONNREFUSED",
+    "err-fetch": "fetch failed",
+  }).map(([name, error]) => [name, [
+    { type: "agent_start" },
+    { type: "message_end", message: { role: "assistant", stopReason: "error", errorMessage: error + " SECRET-MUST-NOT-LEAK" } },
+    { type: "agent_end", willRetry: false },
+    { type: "agent_settled" },
+  ]])),
   // "billing" alone is not a quota signal.
   "err-billing-timeout": [
     { type: "agent_start" },

@@ -812,7 +812,8 @@
   .message-footer :global(.message-controls) { opacity: 0; transition: opacity var(--piui-duration-fast) var(--piui-ease-out); }
   .item:hover .message-footer :global(.message-controls),
   .item:focus-within .message-footer :global(.message-controls),
-  .message-footer--latest :global(.message-controls) { opacity: 1; }
+  .message-footer--latest :global(.message-controls),
+  .message-footer :global(.message-controls--branching) { opacity: 1; }
   @media (hover: none) { .message-footer :global(.message-controls) { opacity: 1; } }
   .item--controls > .user, .item--controls > .assistant { margin-bottom: 2px; }
   .attachments { display: flex; flex-wrap: wrap; gap: var(--piui-space-2); padding: 0; margin: 0 0 var(--piui-space-2); list-style: none; }

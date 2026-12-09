@@ -30,6 +30,13 @@ Dictation works in every mode with the source chosen in Settings (section 10).
 Local projects can also [open existing native sessions](NATIVE_SESSIONS.md)
 from the installed harnesses without signing into Nano.
 
+When the account offers a mode, a project without its own agent choice starts with
+Nano. An automatic local fallback yields to Nano once the account is ready.
+An explicit agent and model selected for the project remain in place.
+A provider error in an existing Pi chat identifies its selected provider when
+known. A signed-in user can open a fresh Nano chat in the same project without
+transferring the failed conversation or retrying its messages.
+
 ## 2. Components
 
 ```

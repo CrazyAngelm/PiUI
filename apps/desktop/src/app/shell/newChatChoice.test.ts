@@ -74,6 +74,17 @@ describe('remembered choices', () => {
     expect(choiceFor({ projects: { a: first } }, 'b')).toBeUndefined();
   });
 
+  it('uses Nano for a new signed-in project and replaces an automatic local fallback', () => {
+    const automatic = { ...second, automaticHarness: true, executor: { pipeline: '' } };
+    const choices = { projects: { local: automatic, explicit: first }, last: second };
+    expect(choiceFor(choices, 'fresh', true)).toBeUndefined();
+    expect(choiceFor(choices, 'explicit', true)).toBe(first);
+    const before = restoredSelection(choiceFor(choices, 'local'), ['pi', 'nano'], false);
+    const after = reconcileSelection(before, ['pi', 'nano'], choiceFor(choices, 'local', true), true);
+    expect(after).toMatchObject({ harness: 'nano', modelKey: '', permissionMode: 'read-only' });
+    expect(choiceFor(choices, 'fresh', false)).toBe(second);
+  });
+
   it('remembering a pick sets the project and the latest choice and keeps other projects', () => {
     const one = withChoice({ projects: {} }, 'a', first);
     expect(one).toEqual({ projects: { a: first }, last: first });

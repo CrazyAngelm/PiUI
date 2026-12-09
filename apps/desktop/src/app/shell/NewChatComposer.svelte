@@ -71,7 +71,7 @@
   const store = useWorkspace();
   const DRAFT_KEY = 'new-chat';
   // Kept in memory too: a pick stays remembered for this composer even when storage refuses the write.
-  let choices = readChoices();
+  let choices = $state.raw(readChoices());
 
   let text = $state(store.draftFor(DRAFT_KEY));
   let caret = $state(store.draftFor(DRAFT_KEY).length);
@@ -264,7 +264,7 @@
     const preferNano = remoteMode ? undefined : !store.safeMode && nanoAccount.availableModes.length > 0;
     untrack(() => {
       const current: NewChatSelection = { harness, modelKey, thinkingLevel, fast, permissionMode };
-      const choice = choiceFor(choices, id);
+      const choice = choiceFor(choices, id, preferNano);
       const next = restoredFor === id
         ? reconcileSelection(current, kinds, choice, preferNano)
         : restoredSelection(choice, kinds, preferNano);
@@ -619,10 +619,12 @@
    * message. The executor is remembered only when one is chosen or a chat starts: any other
    * pick keeps what the project remembered (the composer may not have settled on it yet).
    */
-  function remember(executor: RememberedExecutor | undefined = undefined): void {
+  function remember(executor: RememberedExecutor | undefined = undefined, onSend = false): void {
     if (!workspaceId) return;
     const kept = executor ?? executorOf(choices.projects[workspaceId]);
-    persist(withChoice(choices, workspaceId, { harness: harness || undefined, modelKey, thinkingLevel, fast, permissionMode, ...(kept ? { executor: kept } : {}) }));
+    const prior = choices.projects[workspaceId];
+    const automatic = onSend && (prior?.automaticHarness === true || prior?.harness !== harness);
+    persist(withChoice(choices, workspaceId, { harness: harness || undefined, ...(automatic ? { automaticHarness: true } : {}), modelKey, thinkingLevel, fast, permissionMode, ...(kept ? { executor: kept } : {}) }));
   }
 
   /** The executor of a project's chat as it is remembered: the saved pipeline, or empty for the harness, with the project's default at that time. */
@@ -710,6 +712,19 @@
     }
     remember(executorMemory(workspaceId, ''));
   }
+
+  // Open a fresh direct chat on explicit recovery. The failed transcript stays
+  // in its own session and no message is replayed.
+  $effect(() => {
+    const request = store.newChatRequest;
+    if (request?.harness !== 'nano' || request.workspaceId !== workspaceId) return;
+    if (remoteMode || store.safeMode || !nanoAccount.availableModes.length || !available.some(item => item.kind === 'nano')) return;
+    untrack(() => {
+      fusionMode = false;
+      chooseExecutor({ kind: 'direct', harness: 'nano' });
+      store.newChatRequest = { workspaceId: request.workspaceId, seq: request.seq };
+    });
+  });
 
   /** The entry is offered only where a signed-in Nano chat can really start on this computer. */
   const webDialogEntry = $derived(
@@ -908,6 +923,11 @@
   const explicitModelReady = $derived(
     catalogFor === JSON.stringify([workspaceId, harness]) && modelsResolved && !modelsProvisional && Boolean(model),
   );
+  // Account status is restored after first paint. Never dispatch the first
+  // direct message through a guessed local provider while that lookup is pending.
+  const projectChoice = $derived(choices.projects[workspaceId]);
+  const awaitingAccountDefault = $derived(!remoteMode && !nanoAccount.loaded && !nanoAccount.error
+    && (!projectChoice?.harness || projectChoice.automaticHarness === true));
   // Images alone are a message: the host takes no empty text, so they go with a short line that says what to look at.
   const imageOnly = $derived(!text.trim() && attachments.images.length > 0 && !(usesPipeline && !fusionMode));
   const imageOnlyText = $derived($t(attachments.images.length === 1 ? 'See the attached image.' : 'See the attached images.'));
@@ -929,7 +949,7 @@
             ? Boolean(draft?.detail.accepts) && available.length > 0
             : pipelineId
               ? Boolean(pipelineDetail?.accepts) && available.length > 0
-              : Boolean(harness) && (modelKey ? explicitModelReady || catalogBlocked : canUseDefaultModel)),
+              : !awaitingAccountDefault && Boolean(harness) && (modelKey ? explicitModelReady || catalogBlocked : canUseDefaultModel)),
   );
 
   function setText(value: string): void {
@@ -1144,19 +1164,19 @@
       return;
     }
     if (templateChoice) {
-      remember();
+      remember(undefined, true);
       await sendThroughTemplate();
       return;
     }
     if (pipelineId) {
-      remember(executorMemory(workspaceId, pipelineId));
+      remember(executorMemory(workspaceId, pipelineId), true);
       await sendThroughPipeline();
       return;
     }
     if (!harness) return;
     busy = true;
     // A direct start that was forced (no pipelines here, or their code did not load) is not a choice: the project keeps what it remembered.
-    remember(pipelinesAllowed ? executorMemory(workspaceId, '') : undefined);
+    remember(pipelinesAllowed ? executorMemory(workspaceId, '') : undefined, true);
     // Started now, with the text as it is: the macro rules may still be loading when the chat is created.
     const message = expanded(imageOnly ? imageOnlyText : text, macros.list, skillSyntax);
     const title = chatTitle(text);
