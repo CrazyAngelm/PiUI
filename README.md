@@ -49,24 +49,24 @@ Settings → Harnesses shows what Nano Desktop found on this computer, the versi
 ### Windows 10/11 (recommended)
 
 1. Install at least one harness and sign in with its own tool.
-2. Open the [Nano Desktop releases](https://github.com/CrazyAngelm/PiUI/releases) and choose **v0.3.2**.
-3. Download `NanoDesktop_0.3.2_x64-setup.exe` and `SHA256SUMS.txt`.
+2. Open the [Nano Desktop releases](https://github.com/CrazyAngelm/PiUI/releases) and open the newest versioned Nano Desktop release.
+3. Download the installer ending in `_x64-setup.exe` and its release’s `SHA256SUMS.txt` into an empty folder.
 4. Verify the checksum, run the installer (per-user, no administrator rights) and open **Nano Desktop** from the Start menu.
 
 ```powershell
-Get-FileHash .\NanoDesktop_0.3.2_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\NanoDesktop_*_x64-setup.exe -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
 
-The hash printed by `Get-FileHash` must match the installer's line in `SHA256SUMS.txt`. If the release notes say the build is not code-signed, Windows may warn about an unknown publisher; verify the checksum first, or [build from source](#build-from-source). The portable `NanoDesktop_0.3.2_windows_x86_64.exe` runs without installing.
+The hash printed by `Get-FileHash` must match the installer's line in `SHA256SUMS.txt`. If the release notes say the build is not code-signed, Windows may warn about an unknown publisher; verify the checksum first, or [build from source](#build-from-source). The portable executable ending in `_windows_x86_64.exe` runs without installing.
 
 ### Linux (x64)
 
-Download `NanoDesktop_0.3.2_amd64.deb` (install with `sudo apt install ./NanoDesktop_0.3.2_amd64.deb`) or `NanoDesktop_0.3.2_amd64.AppImage` (make it executable and run it), and check it with `sha256sum --check --ignore-missing SHA256SUMS.txt`. The packages need WebKitGTK 4.1 (Ubuntu 22.04 or newer). Native agent lifecycle containment is not yet verified on Linux, so harnesses show as not verified there.
+From the newest versioned [Nano Desktop release](https://github.com/CrazyAngelm/PiUI/releases), download the `_amd64.deb` or `_amd64.AppImage` package and its release’s `SHA256SUMS.txt` into an empty folder. In that folder, run `sha256sum --check --ignore-missing SHA256SUMS.txt` and confirm the package reports `OK`. Install the Debian package with `sudo apt install ./NanoDesktop_*_amd64.deb`, or make the AppImage executable and run it. The packages need WebKitGTK 4.1 (Ubuntu 22.04 or newer). Native agent lifecycle containment is not yet verified on Linux, so harnesses show as not verified there.
 
 ### macOS (experimental)
 
-When a release lists `NanoDesktop_0.3.2_universal.dmg`, it runs on Apple Silicon and Intel Macs. It is ad-hoc signed and not notarized: open it with right-click → **Open** the first time.
+When a release lists a disk image ending in `_universal.dmg`, it runs on Apple Silicon and Intel Macs. It is ad-hoc signed and not notarized: open it with right-click → **Open** the first time.
 
 ### Updating
 
